@@ -18,7 +18,7 @@
 import type { CommandFailure } from '@lace-cloud/canvas/engine';
 import type * as vscode from 'vscode';
 import { type Account, SELECT_ORGANIZATION, SIGN_IN } from '../account/account';
-import { type CommandOutcome, failureText } from '../engine/command-outcome';
+import { type CommandOutcome, failureOf, failureText } from '../engine/command-outcome';
 import {
   loaded,
   moduleKey,
@@ -128,20 +128,17 @@ export function createRegistryView(options: RegistryViewOptions): RegistryView {
     let next: Listing | Unlisted;
     try {
       const [list, organization] = await Promise.all([reads.list(), reads.organization()]);
-      reportFailure(list, toReport);
-      if (list.kind === 'failure') next = failedListState(list.failure);
-      else {
-        next = {
-          rows: list.document.items,
-          truncated: list.document.truncated,
-          organization: organizationOf(reportFailure(organization, toReport)),
-          publishingGuideUrl: list.document.publishingGuideUrl,
-          records: {},
-        };
-      }
+      next = {
+        rows: list.items,
+        truncated: list.truncated,
+        organization: organizationOf(reportFailure(organization, toReport)),
+        publishingGuideUrl: list.publishingGuideUrl,
+        records: {},
+      };
     } catch (error) {
       toReport(error);
-      next = { kind: 'failed', message: failureText(error) };
+      const failure = failureOf(error);
+      next = failure ? failedListState(failure) : { kind: 'failed', message: failureText(error) };
     }
     if (turn !== reading) return;
     shown = next;

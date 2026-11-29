@@ -5,7 +5,8 @@
 // revealed first, without taking focus, so the developer has the place that
 // shows the edit and the session never rests on this call alone; the call
 // then holds the session for its own duration and applies one
-// `place_module`.
+// `place_module`, which names the module by its address, its author, name
+// and system, and the version placed.
 //
 // A placement the engine refuses says why by its reason: signed out offers
 // Sign In; any other names the module and the reason, with Show Details on
@@ -21,15 +22,15 @@ import type { RootSessions } from '../engine/root-sessions';
 import {
   isDeprecated,
   type Latest,
+  latestOf,
   loaded,
   moduleKey,
   newestPublishedNote,
+  type PlacedModule,
   versionTitle,
 } from '../protocol/registry-protocol';
 import { rootLabel, rootPath, rootToAct, type StartingSources } from '../roots/authoring-roots';
 import { asRead, type RegistryReads } from './registry-reads';
-
-export type PlacedModule = { author: string; name: string; version: string };
 
 // Places a module at the status the registry lists its version with, which the
 // engine is not sent, and, when the caller has read it, the module's latest.
@@ -122,7 +123,7 @@ export function placeModule(options: PlaceOptions): Place {
         (error) => log.appendLine(`Reading the latest version of ${key}: ${failureText(error)}`),
       );
       if (read.kind === 'failed') return { advice: UNREAD_NEWEST, unread: true };
-      latest = loaded(read)?.latest;
+      latest = latestOf(loaded(read));
     }
     const note = newestPublishedNote(latest, module.version);
     return { advice: note ? `${note}; place that one instead.` : NO_NEWER, unread: false };
@@ -153,7 +154,7 @@ export function placeModule(options: PlaceOptions): Place {
   }
 
   return async (module, status, latest) => {
-    const named = `${module.author}/${module.name} ${versionTitle(module.version, status)}`;
+    const named = `${moduleKey(module)} ${versionTitle(module.version, status)}`;
     const root = await rootToAct(sources, api.window, `add ${named} to`);
     if (!root) return;
     const label = rootLabel(root, sources.folders());
