@@ -96,9 +96,11 @@ const NO_AGENT = {
   pending: 0,
   bound: 0,
 };
-// A gate no Binding decided, which applies the Run as it is.
+// A gate no Binding decided, which applies the Run as it is, with the words
+// `lace stack preview` prints for its mode.
 const NO_GATE = {
   mode: 'auto_apply',
+  modeWords: 'auto-apply',
   decidedBy: [],
   isAuthoringTimePreview: true,
   bindings: [],
@@ -115,7 +117,7 @@ const PROD_PREVIEW = {
   advisories: NO_AGENT,
 };
 const PROD_PREVIEW_TEXT =
-  'Preview of prod (tree h1)\n\n+ aws_s3_bucket.b\n\nGate: auto_apply — no binding decided\n\nAdvisories: no Agent is installed and bound at Preview\n';
+  'Preview of prod (tree h1)\n\n+ aws_s3_bucket.b\n\nGate: auto-apply — no binding decided\n\nAdvisories: no Agent is installed and bound at Preview\n';
 const COMPLETED = '2026-09-01T01:00:00Z';
 const applyResult = (error: string | null = null) => ({
   type: 'result',

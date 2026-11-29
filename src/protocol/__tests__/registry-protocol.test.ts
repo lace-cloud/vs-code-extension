@@ -3,35 +3,58 @@ import {
   DEPRECATED,
   detailMessageOf,
   isDeprecated,
+  latestOf,
   moduleKey,
   newestPublishedNote,
+  placement,
   sidebarMessageOf,
   statusOf,
   versionTitle,
 } from '../registry-protocol';
-import { versionEntry } from './registry-fixtures';
+import { record, row, versionEntry } from './registry-fixtures';
 
 describe('the registry protocol', () => {
-  test('a module is keyed by its author and name', () => {
-    expect(moduleKey({ author: 'lace', name: 'vpc' })).toBe('lace/vpc');
+  test('a module is keyed by its address: its author, name and system', () => {
+    expect(moduleKey({ author: 'lace', name: 'vpc', system: 'aws' })).toBe('lace/vpc/aws');
+  });
+
+  test('two modules that differ only in system are keyed apart', () => {
+    expect(moduleKey({ author: 'lace', name: 'vpc', system: 'aws' })).not.toBe(
+      moduleKey({ author: 'lace', name: 'vpc', system: 'google' }),
+    );
+  });
+
+  test("placing a row's version names the module by its author, name and system, at that version", () => {
+    const vpc = row({ system: 'google', sourceAddress: 'lace.cloud/acme/vpc/google' });
+    expect(placement(vpc, 'v1.1.0', record())).toEqual([
+      { author: 'acme', name: 'vpc', system: 'google', version: 'v1.1.0' },
+      'published',
+      record().latest,
+    ]);
+  });
+
+  test('a record that names no latest gives no latest, and so does no record', () => {
+    expect(latestOf({ latest: null })).toBeUndefined();
+    expect(latestOf(undefined)).toBeUndefined();
+    expect(placement(row(), 'v2.0.0', { ...record(), latest: null })[2]).toBeUndefined();
   });
 
   test.each([
     [{ op: 'ready' }, { op: 'ready' }],
     [{ op: 'openPublishingGuide', url: 'https://evil' }, { op: 'openPublishingGuide' }],
     [
-      { op: 'showDetail', key: 'lace/vpc' },
-      { op: 'showDetail', key: 'lace/vpc' },
+      { op: 'showDetail', key: 'lace/vpc/aws' },
+      { op: 'showDetail', key: 'lace/vpc/aws' },
     ],
     [
-      { op: 'place', key: 'lace/vpc', version: '1.2.0' },
-      { op: 'place', key: 'lace/vpc', version: '1.2.0' },
+      { op: 'place', key: 'lace/vpc/aws', version: '1.2.0' },
+      { op: 'place', key: 'lace/vpc/aws', version: '1.2.0' },
     ],
     [
-      { op: 'place', key: 'lace/vpc', version: '1.2.0', status: 'published' },
-      { op: 'place', key: 'lace/vpc', version: '1.2.0' },
+      { op: 'place', key: 'lace/vpc/aws', version: '1.2.0', status: 'published' },
+      { op: 'place', key: 'lace/vpc/aws', version: '1.2.0' },
     ],
-    [{ op: 'place', key: 'lace/vpc' }, null],
+    [{ op: 'place', key: 'lace/vpc/aws' }, null],
     [{ op: 'versions', key: 3 }, null],
     [{ op: 'run', key: 'x' }, null],
     ['ready', null],

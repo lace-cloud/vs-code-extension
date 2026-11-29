@@ -303,29 +303,32 @@ function decisionWhy({ ruleId, rulesFired }: Decider): string {
   return why.length === 0 ? 'no rule decided' : why.join(', ');
 }
 
-// One Binding's own answer: its decision, that an observing Binding's block
-// never blocks the Run, and the reason it gives.
-function bindingAnswer({ mode, decision, reason }: GateBinding): string {
+// One Binding's own answer: its decision in the words the preview carries
+// for it, that an observing Binding's block never blocks the Run, and the
+// reason it gives.
+function bindingAnswer({ mode, decision, decisionWords, reason }: GateBinding): string {
   const observed =
     mode === 'observing' && decision === 'blocked'
       ? ' (observing: an observing binding never blocks the Run)'
       : '';
-  return `${decision}${observed}${reason === '' ? '' : ` — ${reason}`}`;
+  return `${decisionWords}${observed}${reason === '' ? '' : ` — ${reason}`}`;
 }
 
-// The gate's resolution as `lace stack preview` states it: its mode, that no
-// Binding decided when none did, the reason of a block or of an answer
-// decided at apply, then one line per Binding that decided it; when several
-// Bindings answer, one line per Binding with its own answer.
-function gateText({ mode, reason, decidedBy, bindings }: Resolution): string {
+// The gate's resolution as `lace stack preview` states it, each answer in the
+// words the preview carries for it (`lace stack preview -o json`), never its
+// code: its mode, that no Binding decided when none did, the reason of a
+// block or of an answer decided at apply, then one line per Binding that
+// decided it; when several Bindings answer, one line per Binding, by its name,
+// with its own answer.
+function gateText({ mode, modeWords, reason, decidedBy, bindings }: Resolution): string {
   const why = mode === 'blocked' || mode === 'decided_at_apply' ? (reason ?? '') : '';
   return [
-    `Gate: ${mode}${decidedBy.length === 0 ? ' — no binding decided' : ''}${why === '' ? '' : `: ${why}`}`,
+    `Gate: ${modeWords}${decidedBy.length === 0 ? ' — no binding decided' : ''}${why === '' ? '' : `: ${why}`}`,
     ...decidedBy.map((decider) => `      binding ${decider.bindingId} — ${decisionWhy(decider)}`),
     ...(bindings.length > 1
       ? bindings.map(
           (binding) =>
-            `  ${binding.bindingId}  ${binding.name} (${binding.handler}, ${binding.mode}): ${bindingAnswer(binding)}`,
+            `  ${binding.name} (${binding.handler}, ${binding.mode}): ${bindingAnswer(binding)}`,
         )
       : []),
   ].join('\n');

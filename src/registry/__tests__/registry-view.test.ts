@@ -162,11 +162,11 @@ describe('the registry reads', () => {
       'registry describe': { documents: [described] },
     });
     const reads = registryReads(commands);
-    await reads.get('acme/vpc');
-    await reads.describe('acme/vpc', '1.0.0');
+    await reads.get('acme/vpc/aws');
+    await reads.describe('acme/vpc/aws', '1.0.0');
     expect(invoked.map(({ path, args }) => ({ path, args }))).toEqual([
-      { path: 'registry get', args: { artifact: 'module/acme/vpc' } },
-      { path: 'registry describe', args: { artifact: 'module/acme/vpc', version: '1.0.0' } },
+      { path: 'registry get', args: { artifact: 'module/acme/vpc/aws' } },
+      { path: 'registry describe', args: { artifact: 'module/acme/vpc/aws', version: '1.0.0' } },
     ]);
   });
 });
@@ -226,6 +226,17 @@ describe('the registry sidebar', () => {
     expect(reports).toEqual([expect.objectContaining({ message: 'Authentication required' })]);
   });
 
+  test('a list that holds a row naming no system is refused, said in words, and reported once', async () => {
+    const { page, reports } = setup({
+      'registry list': { documents: [list([VPC, { ...DB, system: null }])] },
+    });
+    await settled();
+    const said =
+      'The registry listed acme/db with no system, and a module is named by its author, name and system.';
+    expect(page.last()).toEqual({ kind: 'failed', message: said });
+    expect(reports).toEqual([expect.objectContaining({ message: said })]);
+  });
+
   test('a failure is named by its reason, never by its text', () => {
     expect(
       failedListState({
@@ -276,15 +287,15 @@ describe('the registry sidebar', () => {
       'registry get': { documents: [record({ versions: ['2.0.0', '1.0.0'] })] },
     });
     await settled();
-    await page.send({ op: 'versions', key: 'acme/vpc' });
+    await page.send({ op: 'versions', key: 'acme/vpc/aws' });
     expect(invoked).toContainEqual({
       cwd: HOME,
       path: 'registry get',
-      args: { artifact: 'module/acme/vpc' },
+      args: { artifact: 'module/acme/vpc/aws' },
     });
     expect(page.last()).toMatchObject({
       versions: {
-        'acme/vpc': { kind: 'loaded', value: [{ version: '2.0.0' }, { version: '1.0.0' }] },
+        'acme/vpc/aws': { kind: 'loaded', value: [{ version: '2.0.0' }, { version: '1.0.0' }] },
       },
     });
   });
@@ -298,9 +309,9 @@ describe('the registry sidebar', () => {
       }),
     });
     await settled();
-    await page.send({ op: 'versions', key: 'acme/vpc' });
+    await page.send({ op: 'versions', key: 'acme/vpc/aws' });
     expect(page.last()).toMatchObject({
-      versions: { 'acme/vpc': { kind: 'failed', message: 'the registry has no acme/vpc' } },
+      versions: { 'acme/vpc/aws': { kind: 'failed', message: 'the registry has no acme/vpc' } },
     });
     expect(reports).toEqual([expect.objectContaining({ message: 'the registry has no acme/vpc' })]);
   });
@@ -308,10 +319,10 @@ describe('the registry sidebar', () => {
   test('places the row the page names, at the version it names, and nothing for an unknown key', async () => {
     const { page, place } = setup({ 'registry list': { documents: [list([VPC])] } });
     await settled();
-    await page.send({ op: 'place', key: 'acme/vpc', version: '1.0.0' });
+    await page.send({ op: 'place', key: 'acme/vpc/aws', version: '1.0.0' });
     await page.send({ op: 'place', key: 'evil/thing', version: '1.0.0' });
     expect(place.mock.calls).toEqual([
-      [{ author: 'acme', name: 'vpc', version: '1.0.0' }, '', undefined],
+      [{ author: 'acme', name: 'vpc', system: 'aws', version: '1.0.0' }, '', undefined],
     ]);
   });
 
@@ -326,9 +337,9 @@ describe('the registry sidebar', () => {
     });
     await settled();
     const placeAt = (version: string) =>
-      page.send({ op: 'place', key: 'acme/vpc', version, status: 'published' });
+      page.send({ op: 'place', key: 'acme/vpc/aws', version, status: 'published' });
     await placeAt('v1.0.0');
-    await page.send({ op: 'versions', key: 'acme/vpc' });
+    await page.send({ op: 'versions', key: 'acme/vpc/aws' });
     await settled();
     for (const version of ['v2.0.0', 'v1.5.0', 'v1.0.0']) await placeAt(version);
     expect(place.mock.calls.map(([module, status]) => [module.version, status])).toEqual([
@@ -354,11 +365,11 @@ describe('the registry sidebar', () => {
       },
     });
     await settled();
-    await page.send({ op: 'versions', key: 'acme/vpc' });
+    await page.send({ op: 'versions', key: 'acme/vpc/aws' });
     await settled();
     const reads = timesRun(invoked, 'registry get');
 
-    await page.send({ op: 'place', key: 'acme/vpc', version: 'v1.0.0' });
+    await page.send({ op: 'place', key: 'acme/vpc/aws', version: 'v1.0.0' });
 
     expect(place.mock.calls[0][2]).toMatchObject({ version: 'v3.0.0', status: 'published' });
     expect(timesRun(invoked, 'registry get')).toBe(reads);
@@ -367,38 +378,38 @@ describe('the registry sidebar', () => {
   test('passes no latest for a row whose versions were not read', async () => {
     const { page, place } = setup({ 'registry list': { documents: [list([VPC])] } });
     await settled();
-    await page.send({ op: 'place', key: 'acme/vpc', version: '1.0.0' });
+    await page.send({ op: 'place', key: 'acme/vpc/aws', version: '1.0.0' });
     expect(place.mock.calls[0][2]).toBeUndefined();
   });
 
-  test('a favourite is keyed on author and name, so a new latest version keeps it', async () => {
+  test('a favourite is keyed on author, name and system, so a new latest version keeps it', async () => {
     const marks = registryMarks(memento());
     const { page } = setup({ 'registry list': { documents: [list([VPC])] } }, marks);
     await settled();
-    await page.send({ op: 'toggleFavourite', key: 'acme/vpc' });
-    expect(page.last()).toMatchObject({ favourites: ['acme/vpc'] });
+    await page.send({ op: 'toggleFavourite', key: 'acme/vpc/aws' });
+    expect(page.last()).toMatchObject({ favourites: ['acme/vpc/aws'] });
 
     const next = setup(
       { 'registry list': { documents: [list([row({ id: 'man_3', version: '3.0.0' })])] } },
       marks,
     );
     await settled();
-    expect(next.page.last()).toMatchObject({ favourites: ['acme/vpc'] });
+    expect(next.page.last()).toMatchObject({ favourites: ['acme/vpc/aws'] });
   });
 
   test('draws recently used as a placement anywhere records it', async () => {
     const marks = registryMarks(memento());
     const { page } = setup({ 'registry list': { documents: [list([VPC, DB])] } }, marks);
     await settled();
-    await marks.placed('acme/db');
-    await marks.placed('acme/vpc');
-    expect(page.last()).toMatchObject({ recents: ['acme/vpc', 'acme/db'] });
+    await marks.placed('acme/db/aws');
+    await marks.placed('acme/vpc/aws');
+    expect(page.last()).toMatchObject({ recents: ['acme/vpc/aws', 'acme/db/aws'] });
   });
 
   test('opens module detail for the row the page names', async () => {
     const { page, showDetail } = setup({ 'registry list': { documents: [list([VPC])] } });
     await settled();
-    await page.send({ op: 'showDetail', key: 'acme/vpc' });
+    await page.send({ op: 'showDetail', key: 'acme/vpc/aws' });
     expect(showDetail).toHaveBeenCalledWith(VPC);
   });
 

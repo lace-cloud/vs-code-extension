@@ -9,15 +9,23 @@
 // of `unknown` before any field on it is read.
 import type { JsonOf } from '@lace-cloud/canvas/engine';
 
-export type RegistryRow = JsonOf<'registry list'>['items'][number];
+// A row of the module axis: `registry list`'s row, which names the system its
+// module is published for (the list read narrows each row to one,
+// `registry-reads.ts`).
+export type RegistryRow = JsonOf<'registry list'>['items'][number] & { system: string };
 export type RegistryRecord = JsonOf<'registry get'>;
 export type RegistryVersion = RegistryRecord['versions'][number];
 export type ModuleInterface = JsonOf<'registry describe'>;
 
-// A module as favourites, recently used and module detail name it: its
-// author and name, which every version it publishes keeps.
-export const moduleKey = (module: { author: string; name: string }): string =>
-  `${module.author}/${module.name}`;
+// A module's address, as favourites, recently used, module detail and the
+// registry commands name it: its author, name and system, the
+// `lace.cloud/<author>/<name>/<system>` source it is published at. Modules
+// can differ only in system, each address has versions of its own, and every
+// version keeps it (the Terraform module registry protocol, "Module
+// Addresses" and "Module Versions":
+// https://developer.hashicorp.com/terraform/internals/module-registry-protocol).
+export const moduleKey = (module: { author: string; name: string; system: string }): string =>
+  `${module.author}/${module.name}/${module.system}`;
 
 // What a module is called where it is shown.
 export const moduleLabel = (module: { displayName: string; name: string }): string =>
@@ -31,6 +39,12 @@ const isPublished = (status: string): boolean => status === 'published';
 
 // The version the registry names as a module's latest, and its status.
 export type Latest = Pick<RegistryVersion, 'version' | 'status'>;
+
+// The latest of a record the caller has read; none for no record, and for an
+// artifact the view holds no version of, whose record names no latest.
+export const latestOf = (
+  record: Pick<RegistryRecord, 'latest'> | undefined,
+): Latest | undefined => record?.latest ?? undefined;
 
 // The note that another version is the newest the registry has published, when
 // `latest` is a published version other than `version`.
@@ -55,16 +69,19 @@ export const statusOf = (
 ): string =>
   version === row.version ? row.status : (listed?.find((v) => v.version === version)?.status ?? '');
 
+// A module at one of its versions, as a placement names it to the engine.
+export type PlacedModule = { author: string; name: string; system: string; version: string };
+
 // What placing one of a row's versions is given: the module at that version,
 // its status, and the module's latest when the caller has read the record.
 export const placement = (
   row: RegistryRow,
   version: string,
   record: Pick<RegistryRecord, 'versions' | 'latest'> | undefined,
-): [module: { author: string; name: string; version: string }, status: string, latest?: Latest] => [
-  { author: row.author, name: row.name, version },
+): [module: PlacedModule, status: string, latest?: Latest] => [
+  { author: row.author, name: row.name, system: row.system, version },
   statusOf(row, record?.versions, version),
-  record?.latest,
+  latestOf(record),
 ];
 
 // A read the host started for the page: under way, its document, or what

@@ -1,6 +1,10 @@
 // Registry documents as the CLI's `-o json` prints them, for the registry's
 // host and page tests.
+import type { JsonOf } from '@lace-cloud/canvas/engine';
 import type { ModuleInterface, RegistryRecord, RegistryRow } from '../registry-protocol';
+
+// A row as `registry list` prints it, whose system may be null.
+type ListedRow = JsonOf<'registry list'>['items'][number];
 
 export function row(over: Partial<RegistryRow> = {}): RegistryRow {
   return {
@@ -36,7 +40,7 @@ export const authorProfile = (logoUrl: string | null): RegistryRow['authorProfil
 
 export const GUIDE = 'https://portal.example/docs/registry-publishing';
 
-export const list = (items: RegistryRow[], truncated = false) => ({
+export const list = (items: ListedRow[], truncated = false) => ({
   items,
   truncated,
   publishingGuideUrl: GUIDE,
@@ -67,6 +71,7 @@ export function record(
     axis: 'module',
     author: latest.author,
     name: latest.name,
+    system: latest.system,
     treeHash: 'h',
     repo: '',
     commit: '',
@@ -90,7 +95,7 @@ export function record(
       publishedBy: null,
       createdAt: '2026-09-30T10:00:00Z',
       updatedAt: '2026-09-30T10:00:00Z',
-      system: 'aws',
+      system: latest.system,
       sourceAddress: latest.sourceAddress,
       sourceVersion: latest.version,
       treeHash: 'h',
@@ -109,6 +114,7 @@ export function record(
 export const described: ModuleInterface = {
   author: 'acme',
   name: 'vpc',
+  system: 'aws',
   version: 'v2.0.0',
   source: 'lace.cloud/acme/vpc/aws',
   treeHash: 'h',

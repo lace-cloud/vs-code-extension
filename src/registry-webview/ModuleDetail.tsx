@@ -17,6 +17,7 @@ import type {
 } from '../protocol/registry-protocol';
 import {
   isDeprecated,
+  latestOf,
   loaded,
   moduleLabel,
   newestPublishedNote,
@@ -89,7 +90,7 @@ const TAB_KEYS: Record<string, (at: number) => number> = {
 // What the page says of a deprecated version: that it is, and the newest
 // version the registry has published when that is another.
 const deprecation = (row: DetailState['row'], record: RegistryRecord | undefined): string => {
-  const newest = newestPublishedNote(record?.latest, row.version);
+  const newest = newestPublishedNote(latestOf(record), row.version);
   return newest ? `This version is deprecated. ${newest}.` : 'This version is deprecated.';
 };
 
@@ -111,12 +112,14 @@ export function ModuleDetail({ state, send }: { state: DetailState; send: SendDe
   const { row } = state;
   const record = loaded(state.record);
   const described = loaded(state.describe);
-  const description = record?.latest.description || row.description;
+  // A record with no latest (the view holds no version of the module) says
+  // nothing of it, and the row it was opened from does.
+  const description = record?.latest?.description || row.description;
   return (
     <>
       <div className="header">
         <ModuleIcon
-          author={record?.latest.authorProfile ?? row.authorProfile}
+          author={record?.latest?.authorProfile ?? row.authorProfile}
           className="header-icon"
         />
         <div className="header-main">

@@ -16,13 +16,15 @@ import {
 } from '../stack-rows';
 import { run, stack } from './stack-fixtures';
 
-// One Binding's own answer at the gate, and one Binding that decided it.
+// One Binding's own answer at the gate, with the words `lace stack preview`
+// prints for it, and one Binding that decided it.
 type Binding = {
   bindingId: string;
   name: string;
   handler: string;
   mode: string;
   decision: string;
+  decisionWords: string;
   reason: string;
 };
 type Decider = { bindingId: string; ruleId?: string; rulesFired: string[] };
@@ -49,12 +51,14 @@ const HUMAN = [
   'Plan: 1 to add, 0 to change, 0 to destroy.',
 ].join('\n');
 
-// A preview whose gate resolution gives `reason`: awaiting approval, decided
-// by one Binding's rule, unless `more` says otherwise.
+// A preview whose gate resolution gives `reason`: awaiting approval, which
+// `lace stack preview` words "approval required", decided by one Binding's
+// rule, unless `more` says otherwise.
 const preview = (
   reason: string,
   more: {
     mode?: string;
+    modeWords?: string;
     decidedBy?: Decider[];
     approvalMode?: string;
     bindings?: Binding[];
@@ -70,6 +74,7 @@ const preview = (
     },
     resolution: {
       mode: 'awaiting_approval',
+      modeWords: 'approval required',
       reason,
       decidedBy: [{ bindingId: 'hbnd_prod', ruleId: 'prod-apply', rulesFired: [] }],
       isAuthoringTimePreview: true,
@@ -104,16 +109,17 @@ describe("a preview's document", () => {
     ]);
     expect(lines.slice(0, 11)).toEqual(['Preview of prod (tree h1)', '', ...HUMAN.split('\n'), '']);
     expect(gate(text)).toEqual([
-      'Gate: awaiting_approval',
+      'Gate: approval required',
       '      binding hbnd_prod — rule prod-apply decided',
     ]);
   });
 });
 
-// The gate's resolution as `lace stack preview` states it: its mode, the
-// reason of a block or of an answer decided at apply, one line per Binding
-// that decided it, then, when several Bindings answer, one answer per
-// Binding.
+// The gate's resolution as `lace stack preview` states it, each answer in
+// the words the preview carries for it, never its code: its mode, the reason
+// of a block or of an answer decided at apply, one line per Binding that
+// decided it, then, when several Bindings answer, one answer per Binding, by
+// its name.
 describe("a preview's gate resolution", () => {
   test('names each Binding that decided it, with the rule that decided and the conditions that fired', () => {
     const text = previewText(
@@ -125,19 +131,21 @@ describe("a preview's gate resolution", () => {
       }),
     );
     expect(gate(text)).toEqual([
-      'Gate: awaiting_approval',
+      'Gate: approval required',
       '      binding hbnd_prod — rule prod decided, condition(s) no-deletes, big-change fired',
       '      binding hbnd_security — condition(s) changes-iam fired',
     ]);
   });
 
   test('says when no Binding decided it, and when a Binding decided it by no rule', () => {
-    expect(gate(previewText(preview('', { mode: 'auto_apply', decidedBy: [] })))).toEqual([
-      'Gate: auto_apply — no binding decided',
-    ]);
+    expect(
+      gate(
+        previewText(preview('', { mode: 'auto_apply', modeWords: 'auto-apply', decidedBy: [] })),
+      ),
+    ).toEqual(['Gate: auto-apply — no binding decided']);
     expect(
       gate(previewText(preview('', { decidedBy: [{ bindingId: 'hbnd_drift', rulesFired: [] }] }))),
-    ).toEqual(['Gate: awaiting_approval', '      binding hbnd_drift — no rule decided']);
+    ).toEqual(['Gate: approval required', '      binding hbnd_drift — no rule decided']);
   });
 
   test('gives the reason of a block, with no dangling colon when it gives none', () => {
@@ -146,6 +154,7 @@ describe("a preview's gate resolution", () => {
         previewText(
           preview(reason, {
             mode: 'blocked',
+            modeWords: 'blocked',
             decidedBy: [
               { bindingId: 'hbnd_freeze', ruleId: 'r_freeze', rulesFired: ['block-adds'] },
             ],
@@ -162,10 +171,11 @@ describe("a preview's gate resolution", () => {
         previewText(
           preview('it reads the stack’s drift when the run reaches the gate', {
             mode: 'decided_at_apply',
+            modeWords: 'decided at apply',
           }),
         ),
       )[0],
-    ).toBe('Gate: decided_at_apply: it reads the stack’s drift when the run reaches the gate');
+    ).toBe('Gate: decided at apply: it reads the stack’s drift when the run reaches the gate');
   });
 
   test('gives no reason for an answer that is neither a block nor decided at apply, whatever approval it asks for', () => {
@@ -175,10 +185,10 @@ describe("a preview's gate resolution", () => {
           preview('a change to prod needs approval', { approvalMode: 'single_approver' }),
         ),
       ),
-    ).toEqual(['Gate: awaiting_approval', '      binding hbnd_prod — rule prod-apply decided']);
+    ).toEqual(['Gate: approval required', '      binding hbnd_prod — rule prod-apply decided']);
   });
 
-  test('when several Bindings answer, is followed by one line per Binding with its own answer', () => {
+  test('when several Bindings answer, is followed by one line per Binding, by its name, with its own answer in the words the preview carries for it', () => {
     const text = previewText(
       preview('', {
         bindings: [
@@ -188,6 +198,7 @@ describe("a preview's gate resolution", () => {
             handler: 'lace/approval-policy',
             mode: 'gating',
             decision: 'awaiting_approval',
+            decisionWords: 'approval required',
             reason: 'a change to prod needs approval',
           },
           {
@@ -196,6 +207,7 @@ describe("a preview's gate resolution", () => {
             handler: 'acme/cost',
             mode: 'observing',
             decision: 'blocked',
+            decisionWords: 'blocked',
             reason: 'over budget',
           },
           {
@@ -204,6 +216,7 @@ describe("a preview's gate resolution", () => {
             handler: 'acme/tags',
             mode: 'gating',
             decision: 'abstain',
+            decisionWords: 'no opinion',
             reason: '',
           },
           {
@@ -212,18 +225,19 @@ describe("a preview's gate resolution", () => {
             handler: 'acme/actor',
             mode: 'gating',
             decision: 'decided_at_apply',
+            decisionWords: 'decided at apply',
             reason: 'reads the submitting actor',
           },
         ],
       }),
     );
     expect(gate(text)).toEqual([
-      'Gate: awaiting_approval',
+      'Gate: approval required',
       '      binding hbnd_prod — rule prod-apply decided',
-      '  hbnd_prod  prod-gate (lace/approval-policy, gating): awaiting_approval — a change to prod needs approval',
-      '  hbnd_cost  cost (acme/cost, observing): blocked (observing: an observing binding never blocks the Run) — over budget',
-      '  hbnd_tags  tags (acme/tags, gating): abstain',
-      '  hbnd_actor  actor (acme/actor, gating): decided_at_apply — reads the submitting actor',
+      '  prod-gate (lace/approval-policy, gating): approval required — a change to prod needs approval',
+      '  cost (acme/cost, observing): blocked (observing: an observing binding never blocks the Run) — over budget',
+      '  tags (acme/tags, gating): no opinion',
+      '  actor (acme/actor, gating): decided at apply — reads the submitting actor',
     ]);
   });
 
@@ -237,13 +251,14 @@ describe("a preview's gate resolution", () => {
             handler: 'lace/approval-policy',
             mode: 'gating',
             decision: 'awaiting_approval',
+            decisionWords: 'approval required',
             reason: '',
           },
         ],
       }),
     );
     expect(gate(text)).toEqual([
-      'Gate: awaiting_approval',
+      'Gate: approval required',
       '      binding hbnd_prod — rule prod-apply decided',
     ]);
   });
@@ -397,7 +412,7 @@ describe("a stack row's look", () => {
         system: 'aws',
         version: '1.4.0',
       }),
-    ).toBe('Source: lace/aws-role 1.4.0');
+    ).toBe('Source: lace/aws-role/aws 1.4.0');
     expect(sourceOf(null)).toBe('Source: none');
   });
 });

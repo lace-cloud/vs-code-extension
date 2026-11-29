@@ -444,6 +444,7 @@ function canvasOver(w: ReturnType<typeof window>) {
     claimSaving: w.keeper.claimSaving,
     offers: {} as never,
     validate: async () => {},
+    lock: async () => {},
     importResources: async () => {},
     generated: async () => {},
     report: (_what, error) => w.log.push(String(error)),

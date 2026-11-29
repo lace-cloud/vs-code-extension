@@ -56,7 +56,7 @@ const buttonClasses = (html: string): string[] =>
 
 describe('the registry sidebar page', () => {
   test('makes every control a button of its own, so each is announced and reached as one', () => {
-    const html = sidebar(loaded({ rows: [VPC, DB], favourites: ['acme/db'] }));
+    const html = sidebar(loaded({ rows: [VPC, DB], favourites: ['acme/db/gcp'] }));
     expect(html).not.toContain('role="button"');
     expect(buttonDepth(html)).toBe(1);
   });
@@ -113,13 +113,24 @@ describe('the registry sidebar page', () => {
     );
   });
 
-  test('favourites and recently used are drawn by author and name, starred', () => {
+  test('favourites and recently used are drawn by address, starred', () => {
     const html = sidebar(
-      loaded({ rows: [VPC, DB], favourites: ['acme/vpc', 'gone/module'], recents: ['acme/db'] }),
+      loaded({
+        rows: [VPC, DB],
+        favourites: ['acme/vpc/aws', 'gone/module/aws'],
+        recents: ['acme/db/gcp'],
+      }),
     );
     expect(html).toContain('FAVORITES');
     expect(html).toContain('RECENTLY USED');
     expect(html).toContain('module-star starred');
+  });
+
+  test('a favourite stars the module of its system alone, never one of the same author and name for another system', () => {
+    const GCP_VPC = row({ id: 'man_7', system: 'gcp', sourceAddress: 'lace.cloud/acme/vpc/gcp' });
+    const html = sidebar(loaded({ rows: [VPC, GCP_VPC], favourites: ['acme/vpc/aws'] }));
+    // The favourite is starred once under FAVORITES and once under its system.
+    expect(html.match(/module-star starred/g)).toHaveLength(2);
   });
 
   test('the organization picker shows the CLI’s selection, or the public registry', () => {
@@ -318,7 +329,7 @@ describe('what the registry sidebar says to a screen reader', () => {
 
   test("headings' glyphs are hidden, and the favourites heading is no control", () => {
     const html = sidebar(
-      loaded({ rows: [VPC, DB], favourites: ['acme/vpc'], recents: ['acme/db'] }),
+      loaded({ rows: [VPC, DB], favourites: ['acme/vpc/aws'], recents: ['acme/db/gcp'] }),
     );
     expect(html).toContain('<span class="chevron" aria-hidden="true">▾</span>');
     expect(html).toContain('<span aria-hidden="true">\u{1F552}</span>');
@@ -421,6 +432,17 @@ describe('the module detail page', () => {
       <ModuleDetail state={detail({ record: loadedRecord() })} send={nothing} />,
     );
     expect(html).toContain('A VPC module');
+  });
+
+  test("a record that names no latest draws the row's description and author", () => {
+    const html = renderToStaticMarkup(
+      <ModuleDetail
+        state={detail({ record: { kind: 'loaded', value: { ...record(), latest: null } } })}
+        send={nothing}
+      />,
+    );
+    expect(html).toContain('A VPC module');
+    expect(html).toContain(`<img src="${LOGO}"`);
   });
 
   test('no install count: a Module has none', () => {
@@ -597,6 +619,13 @@ describe('a deprecated version on the module detail page', () => {
   test('has a banner that names no latest version when the registry has since published this one as the latest', () => {
     const latest = { version: 'v0.4.0', status: 'published' };
     expect(bannerOf(page(detail({ row: BLOCKS, record: loadedRecord({ latest }) })))).toBe(
+      'This version is deprecated.',
+    );
+  });
+
+  test('has a banner that names no latest version when the record names no latest', () => {
+    const unlisted = { kind: 'loaded' as const, value: { ...record(), latest: null } };
+    expect(bannerOf(page(detail({ row: BLOCKS, record: unlisted })))).toBe(
       'This version is deprecated.',
     );
   });

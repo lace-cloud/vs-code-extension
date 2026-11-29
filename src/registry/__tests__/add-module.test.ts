@@ -66,8 +66,9 @@ describe('Lace: Add Module to Canvas', () => {
     });
     expect(picks[0].items).toHaveLength(2);
     expect(place).toHaveBeenCalledWith(
-      { author: 'acme', name: 'db', version: '1.4.0' },
+      { author: 'acme', name: 'db', system: 'aws', version: '1.4.0' },
       'published',
+      undefined,
     );
   });
 
@@ -81,12 +82,13 @@ describe('Lace: Add Module to Canvas', () => {
     const { run, place, picks } = setup({ documents: [list([row(), old])] }, (items) => items[1]);
     await run();
     expect(picks[0].items.map((item) => item.description)).toEqual([
-      'acme/vpc v2.0.0',
-      'acme/db v1.0.0 (Deprecated)',
+      'acme/vpc/aws v2.0.0',
+      'acme/db/aws v1.0.0 (Deprecated)',
     ]);
     expect(place).toHaveBeenCalledWith(
-      { author: 'acme', name: 'db', version: 'v1.0.0' },
+      { author: 'acme', name: 'db', system: 'aws', version: 'v1.0.0' },
       'deprecated',
+      undefined,
     );
   });
 
@@ -100,8 +102,9 @@ describe('Lace: Add Module to Canvas', () => {
     commands.held[0].finish([list([row()])]);
     await adding;
     expect(place).toHaveBeenCalledWith(
-      { author: 'acme', name: 'vpc', version: 'v2.0.0' },
+      { author: 'acme', name: 'vpc', system: 'aws', version: 'v2.0.0' },
       'published',
+      undefined,
     );
   });
 
@@ -116,6 +119,23 @@ describe('Lace: Add Module to Canvas', () => {
       { level: 'error', text: 'Authentication required', buttons: ['Sign In'] },
     ]);
     expect(offers.signIn).toHaveBeenCalledTimes(1);
+    expect(picks[0]).toMatchObject({ visible: false, items: [] });
+    expect(place).not.toHaveBeenCalled();
+  });
+
+  test('a list that holds a row naming no system closes the pick, says so, and places nothing', async () => {
+    const { run, place, messages, picks, report } = setup({
+      documents: [list([row(), { ...row({ name: 'db' }), system: null }])],
+    });
+    await run();
+    expect(messages).toEqual([
+      {
+        level: 'error',
+        text: 'The registry listed acme/db with no system, and a module is named by its author, name and system.',
+        buttons: [],
+      },
+    ]);
+    expect(report).toHaveBeenCalledTimes(1);
     expect(picks[0]).toMatchObject({ visible: false, items: [] });
     expect(place).not.toHaveBeenCalled();
   });
