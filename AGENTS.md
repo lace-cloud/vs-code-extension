@@ -286,7 +286,7 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   failed, which is logged once and offers Show Details on the "Lace" Output channel as a refusal does. The status bar
   says only that the module was added. Module detail shows the `.error-banner` "This version is deprecated." above its
   tabs, with the same note.
-- Favourites and recently used (five) are keyed on `author/name`, so a new version keeps its star.
+- Favourites and recently used (five) are keyed on the module's address, `author/name/system`, so a new version keeps its star.
 - Add Module to Canvas (`add-module.ts`) is a pick of the module axis, on screen while `registry list` is read; a list
   that cannot be read closes it and says why with the ways out its reason names (and is written once to the "Lace"
   Output channel), and an empty registry closes it and offers the publishing guide the list carries. The module
@@ -353,9 +353,10 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   change-management system keeps, by the system's kind and the record's reference, with the state Lace last read and
   its page, or that it is not opened yet; each record with a page is offered as **Open <kind> <reference>**, which
   opens that page. A preview opens as a read-only `lace-preview:` document once its plan lands: the plan as terraform
-  shows it, ending with terraform's own summary; the gate's resolution as `lace stack preview` states it, its mode
-  and a block's reason or why it is decided at apply, one line per Binding that decided it with the rule that decided
-  and the conditions that fired, then one line per Binding with its own answer when several answer; and the
+  shows it, ending with terraform's own summary; the gate's resolution as `lace stack preview` states it, each
+  answer in the words its JSON carries (`modeWords`, `decisionWords`), never the code: its mode and a block's reason or
+  why it is decided at apply, one line per Binding that decided it with the rule that decided and the conditions that
+  fired, then, when several answer, one line per Binding, by its name, with its own answer; and the
   Advisories. The
   document is set to the language `lace-plan` as it opens; the manifest contributes that language with no file of its
   own and with `editor.wordWrap` on, so its lines wrap.
@@ -520,8 +521,8 @@ a handler on chat-core's one tool contract.
   `moduleToolSchemas`, chat-core's data, read with no ports): `pnpm manifest:tools` writes them, and
   `__tests__/lm-tools.manifest.test.ts` fails on any hand edit. No entry has a `when` clause.
 
-Registration is feature-detected: where `vscode.lm.registerTool` is absent (Cursor and other forks) the extension
-activates without its tools. No tool returns `confirmationMessages`; the chat shows the row with its invocation message.
+Registration is feature-detected: where `vscode.lm.registerTool` is absent the extension activates without its
+tools. No tool returns `confirmationMessages`; the chat shows the row with its invocation message.
 A result chat-core marks as an error is thrown, which is how a Language Model Tool fails.
 
 **A canvas tool set per call.** chat-core's `canvasTools` keeps nothing between calls: a tool reads the session's frames
@@ -615,7 +616,7 @@ It names no tool, so it is true wherever the tools are absent (`src/__tests__/in
   tree, the organization and team) is unit-tested over scripted commands.
 - **Repository tests** in `src/__tests__/`: the manifest against the features (and each run row's menu against the
   run's state), the tracked pins (published versions only, and a lockfile that locks exactly what the manifests name),
-  the configuration (every tsconfig include holds tracked files, every workflow runs on `develop` or `main`), the host
+  the configuration (every tsconfig include holds tracked files, every workflow runs on `develop` or `main`, and the release publishes a version to the Marketplace before it tags it), the host
   bundle's imports (only `vscode`, `node:*`, `@lace-cloud/host`, `@lace-cloud/canvas/engine`, `@lace-cloud/proto`,
   `@lace-cloud/chat-core`), the bundles (one React per page, no canvas or engine in the registry pages, the host bundle
   loading in Node with `vscode` stubbed), the text-level instructions, and the README naming every command, setting and

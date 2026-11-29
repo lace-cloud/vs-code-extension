@@ -154,6 +154,7 @@ function toolsWindow(module: Record<string, string> = MODULE) {
     claimSaving: () => () => {},
     offers: {} as never,
     validate: async () => {},
+    lock: async () => {},
     importResources: async () => {},
     generated: async () => {},
     report,
