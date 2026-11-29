@@ -38,6 +38,7 @@ describe('the ways out of a failure', () => {
     expect(offersFor(failure('no_certification'))).toEqual([{ kind: 'validate' }]);
     expect(offersFor(failure('stale_certification'))).toEqual([{ kind: 'validate' }]);
     expect(offersFor(failure('source_refused'))).toEqual([{ kind: 'validate' }]);
+    expect(offersFor(failure('no_lockfile'))).toEqual([{ kind: 'lock' }]);
     expect(offersFor(failure('not_git_repository'))).toEqual([]);
     expect(offersFor(failure('tool_missing', 'https://terraform-docs.io'))).toEqual([
       { kind: 'install', url: 'https://terraform-docs.io' },
@@ -92,6 +93,25 @@ describe('the ways out of a failure', () => {
     );
     expect(shownBy(named.showErrorMessage)).toEqual([['no certification', 'Validate']]);
     expect(validate).toHaveBeenCalledWith({ kind: 'validate' });
+  });
+
+  test('Lock providers is offered only by a notice that names its root, and locks that root', async () => {
+    const failure: CommandFailure = { reason: 'no_lockfile', message: 'no lockfile' };
+    const unnamed = window('Lock providers');
+    await notice({ window: unnamed } as never, actions(), 'warn', 'no lockfile', offersFor(failure));
+    expect(shownBy(unnamed.showWarningMessage)).toEqual([['no lockfile']]);
+
+    const named = window('Lock providers');
+    const lock = vi.fn();
+    await notice(
+      { window: named } as never,
+      { ...actions(), lock },
+      'warn',
+      'no lockfile',
+      offersFor(failure),
+    );
+    expect(shownBy(named.showWarningMessage)).toEqual([['no lockfile', 'Lock providers']]);
+    expect(lock).toHaveBeenCalledWith({ kind: 'lock' });
   });
 
   test("one click is one choice: a button of the notice's own titled as an offer runs no offer", async () => {

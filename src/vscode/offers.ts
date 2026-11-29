@@ -16,7 +16,13 @@
 // about offers Validate on that root, the palette's Validate. A notice of
 // the window's runner names the root its run's `RunCtx` names, when that
 // root is under a workspace folder.
-import type { CommandFailure, PresenterPort } from '@lace-cloud/canvas/engine';
+//
+// Lock providers acts on a root too: a notice that names its root and is
+// about no run offers it on that root, the palette's Lock Providers. That is
+// a canvas page's notice, whose Validate names the refusal a Run of the tree
+// meets (`no_lockfile`); a notice of a run offers the package's own Lock
+// providers, which answers the same refusal.
+import { type CommandFailure, LOCK_LABEL, type PresenterPort } from '@lace-cloud/canvas/engine';
 import type * as vscode from 'vscode';
 import { type ByReason, byReason } from '../engine/command-outcome';
 import type { FailureAnswer, RunnerHost, RunnerPresenter } from '../engine/runner-host';
@@ -28,6 +34,7 @@ export type Offer =
   | { kind: 'selectOrganization' }
   | { kind: 'selectTeam' }
   | { kind: 'validate' }
+  | { kind: 'lock' }
   // A page in the portal: where the missing thing is made, as the failure
   // carries it, or the held Run's, where its requirements are decided.
   | { kind: 'openPortal'; url: string }
@@ -47,8 +54,10 @@ type WayOut = Exclude<OfferKind, 'openRecord'>;
 // represent as written, which the developer fixes and validates again;
 // `tool_missing` a command that runs a tool the developer installs and the
 // machine lacks (terraform-docs, for Generate Docs), named with the page it
-// installs from; Lace does not install it. `not_git_repository` names no way out the host takes:
-// the message says to run `git init`.
+// installs from; Lace does not install it. `no_lockfile` a root that keeps
+// no lockfile, which a Run of it is refused for and Lock providers writes.
+// `not_git_repository` names no way out the host takes: the message says to
+// run `git init`.
 const OFFERS: ByReason<readonly WayOut[]> = {
   unauthenticated: ['signIn'],
   no_organization: ['selectOrganization'],
@@ -57,6 +66,7 @@ const OFFERS: ByReason<readonly WayOut[]> = {
   stale_certification: ['validate'],
   source_refused: ['validate'],
   tool_missing: ['install'],
+  no_lockfile: ['lock'],
 };
 
 export const OFFER_LABELS: Readonly<Record<WayOut, string>> = {
@@ -64,6 +74,7 @@ export const OFFER_LABELS: Readonly<Record<WayOut, string>> = {
   selectOrganization: 'Select Organization',
   selectTeam: 'Select Team',
   validate: 'Validate',
+  lock: LOCK_LABEL,
   openPortal: 'Open Portal',
   install: 'Install',
 };
@@ -83,10 +94,11 @@ export function offersFor(failure: CommandFailure | undefined): Offer[] {
 
 type OfferAction<K extends OfferKind> = (offer: Extract<Offer, { kind: K }>) => unknown;
 
-// The window's actions for each way out, Validate only where a notice names
-// its root.
-export type OfferActions = { [K in Exclude<OfferKind, 'validate'>]: OfferAction<K> } & {
-  validate?: OfferAction<'validate'>;
+// The window's actions for each way out, Validate and Lock providers only
+// where a notice names its root.
+type OnRoot = 'validate' | 'lock';
+export type OfferActions = { [K in Exclude<OfferKind, OnRoot>]: OfferAction<K> } & {
+  [K in OnRoot]?: OfferAction<K>;
 };
 
 type NoticeApi = {

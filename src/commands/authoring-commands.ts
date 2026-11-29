@@ -198,6 +198,8 @@ export type ModuleCommands = {
   table: Record<string, (pointedAt?: vscode.Uri) => Promise<void>>;
   // Lace: Validate Module on `root`.
   validate: (root: AuthoringRoot) => Promise<void>;
+  // Lace: Lock Providers on `root`.
+  lock: (root: AuthoringRoot) => Promise<void>;
   // What a Generate of `root` that succeeded shows, wherever it ran, from
   // what the package reads of the tree it wrote.
   generated: (root: AuthoringRoot, tree: GeneratedTree) => Promise<void>;
@@ -410,5 +412,5 @@ export function authoringCommands(options: AuthoringCommandsOptions): ModuleComm
   };
   const validate = (root: AuthoringRoot) => table[VALIDATE_MODULE](rootUri(root));
   const lock = (root: AuthoringRoot) => table[LOCK_MODULE](rootUri(root));
-  return { table, validate, generated };
+  return { table, validate, lock, generated };
 }

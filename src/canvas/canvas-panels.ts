@@ -57,7 +57,8 @@
 // pick and each tick (a run the host started settled) as an event; it
 // reports its focus, which the autosave policy reads. A notice the page
 // sends is shown with the ways out the failure it carries names; its
-// Validate validates the panel's root. The canvas's own Generate ends with
+// Validate validates the panel's root, and its Lock providers locks the
+// providers of the panel's root. The canvas's own Generate ends with
 // the notice Lace: Generate shows, Show Changes among it. Open source on a
 // Diagnostics row asks the host to open a file of the root at a line and
 // column, in the editor beside the canvas. Import existing resources on the
@@ -166,9 +167,11 @@ export type CanvasPanelsOptions = {
   // another holder made since the page drew), says the keeper does not save
   // that state.
   claimSaving: AutosaveKeeper['claimSaving'];
-  // What a notice from a page offers, and Validate on a root.
+  // What a notice from a page offers, and Validate and Lock providers on a
+  // root.
   offers: OfferActions;
   validate: (root: AuthoringRoot) => Promise<void>;
+  lock: (root: AuthoringRoot) => Promise<void>;
   // Import Existing Resources on a root.
   importResources: (root: AuthoringRoot) => Promise<void>;
   // What the page's own Generate that succeeded shows, from what the
@@ -213,6 +216,7 @@ export function createCanvasPanels(options: CanvasPanelsOptions): CanvasPanels {
     claimSaving,
     offers,
     validate,
+    lock,
     importResources,
     generated,
     report,
@@ -509,7 +513,7 @@ export function createCanvasPanels(options: CanvasPanelsOptions): CanvasPanels {
         else if (n.op === 'arrangement') return rootState.arrange(root, n.value);
         else if (n.op === 'generated') return generated(root, n.tree);
         else {
-          const actions = { ...offers, validate: () => validate(root) };
+          const actions = { ...offers, validate: () => validate(root), lock: () => lock(root) };
           return showNotice(api, actions, n.level, n.text, offersFor(n.failure)).then(() => {});
         }
       },

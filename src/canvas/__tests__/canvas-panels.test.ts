@@ -124,7 +124,9 @@ function setup(
       activeTextEditor: undefined as { viewColumn?: number } | undefined,
       ...editors.window,
       showInformationMessage: vi.fn(async () => undefined),
-      showWarningMessage: vi.fn(async () => undefined),
+      showWarningMessage: vi.fn(
+        async (_text: string, ..._buttons: Button[]): Promise<Button | undefined> => undefined,
+      ),
       showErrorMessage: vi.fn(
         async (_text: string, ..._buttons: Button[]): Promise<Button | undefined> => undefined,
       ),
@@ -198,6 +200,7 @@ function setup(
     openRecord: vi.fn(),
   };
   const validate = vi.fn(async () => {});
+  const lock = vi.fn(async () => {});
   // Import Existing Resources on a root, which settles when the test says.
   const imported: { root: AuthoringRoot; end: () => void }[] = [];
   const importResources = vi.fn(
@@ -218,6 +221,7 @@ function setup(
     claimSaving,
     offers,
     validate,
+    lock,
     importResources,
     generated,
     report: (what, error) => reports.push({ what, error }),
@@ -250,6 +254,7 @@ function setup(
     pageFocus,
     offers,
     validate,
+    lock,
     importResources,
     imported,
     generated,
@@ -480,6 +485,7 @@ describe('ensure', () => {
       claimSaving: vi.fn(),
       offers: {} as never,
       validate: vi.fn(),
+      lock: vi.fn(),
       importResources: vi.fn(),
       generated: vi.fn(),
       report: vi.fn(),
@@ -624,6 +630,33 @@ describe('the page and the host', () => {
       kind: 'openPortal',
       url: 'https://portal/teams/new',
     });
+  });
+
+  test("the page's Validate that names the refusal a Run of the tree meets for keeping no lockfile offers Lock providers, which locks the providers of the panel's root", async () => {
+    const { canvasPanels, panels, api, lock, validate } = setup();
+    api.window.showWarningMessage.mockImplementation(async (_text, ...buttons) =>
+      clicked(buttons, 'Lock providers'),
+    );
+    await canvasPanels.ensure(prod);
+    panels[0].receive({
+      ch: 'host',
+      frame: {
+        kind: 'notice',
+        notice: {
+          op: 'notify',
+          level: 'warn',
+          text: 'Valid for Lace — lossless. This tree keeps no lockfile.',
+          failure: { reason: 'no_lockfile', message: 'This tree keeps no lockfile.' },
+        },
+      },
+    });
+    await macrotask();
+    expect(shownBy(api.window.showWarningMessage)).toContainEqual([
+      'Valid for Lace — lossless. This tree keeps no lockfile.',
+      'Lock providers',
+    ]);
+    expect(lock).toHaveBeenCalledWith(prod);
+    expect(validate).not.toHaveBeenCalled();
   });
 
   test("Import existing resources on the banner runs Import Existing Resources on the panel's root, and the call answers once it has ended", async () => {
