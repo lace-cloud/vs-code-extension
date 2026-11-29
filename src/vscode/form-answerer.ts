@@ -115,7 +115,7 @@ export function formAnswerer(options: FormAnswererOptions): Answerer {
           listed.then(({ items, createUrl }) => ({
             items: items.map((connection) => ({
               label: connection.name,
-              description: `${connection.provider_type} · ${connection.status} · ${connection.id}`,
+              description: `${connection.cloud} · ${connection.status} · ${connection.id}`,
               id: connection.id,
             })),
             none: () =>

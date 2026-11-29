@@ -116,8 +116,8 @@ opens a VS Code window for a few seconds each; CI runs it under a virtual displa
 - **Every push to `develop` that touches extension source publishes a Marketplace pre-release** (`pre-release.yml`).
   Nothing is pushed to `develop` without the owner's word.
 - **`main`** accepts PRs only from `develop`. `release-guard.yml` requires the `package.json` version to have moved
-  against `main`. A push to `main` runs `release.yml`: build, package, tag `vX.Y.Z`, `vsce publish`, and a GitHub
-  Release with the `.vsix` attached.
+  against `main`. A push to `main` runs `release.yml`: build, package, `vsce publish`, the `vX.Y.Z` tag once the
+  Marketplace holds the version, and a GitHub Release with the `.vsix` attached.
 - **Versions** follow VS Code's pre-release convention: stable uses even minors (`0.4.0`, `0.4.1`; bump a minor with
   `pnpm version <MAJOR>.<MINOR+2>.0 --no-git-tag-version`, a patch with `pnpm version patch`), and a pre-release is
   `<major>.<stable minor + 1>.<github.run_number>`, stamped by the workflow and never committed.

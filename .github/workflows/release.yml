@@ -3,9 +3,13 @@ name: Release
 # Push-to-main ships the extension:
 #   1. Build rspack bundles
 #   2. `vsce package` → .vsix
-#   3. Tag `vX.Y.Z` on main
-#   4. `vsce publish` to VS Code Marketplace (stable channel)
+#   3. `vsce publish` to VS Code Marketplace (stable channel)
+#   4. Tag `vX.Y.Z` on main, once the Marketplace holds the version
 #   5. GitHub Release with .vsix attached
+#
+# A `vX.Y.Z` tag therefore means the Marketplace holds that version, and
+# its tree's LACE_CLI_VERSION names the Lace CLI release that version was
+# tested on.
 #
 # The PR-to-main version-bumped gate lives in release-guard.yml.
 
@@ -66,27 +70,41 @@ jobs:
         # `npm install` against our pnpm workspace, which fails.
         run: npx @vscode/vsce package --no-dependencies --out lace-cloud.vsix
 
+      - name: Publish to VS Code Marketplace
+        # Before the tag, so a tag is pushed only for a version the
+        # Marketplace holds. A re-run after a later step failed finds the
+        # version already published: --skip-duplicate makes vsce log
+        # "Version … is already published. Skipping publish." and exit 0
+        # (vscode-vsce v4.1.1, src/main.ts:256, src/publish.ts:245-251 and
+        # 261-266).
+        run: npx @vscode/vsce publish --packagePath lace-cloud.vsix --no-dependencies --skip-duplicate
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+
       - name: Create Git tag
         run: |
           set -euo pipefail
           VERSION="${{ needs.check-version.outputs.version }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          # Idempotent: a prior run may have pushed the tag before
-          # failing on a later step (e.g., Marketplace publish).
-          # A workflow re-run then hits "tag already exists"; skip
-          # cleanly and let the remaining steps re-attempt.
-          if git rev-parse "v$VERSION" >/dev/null 2>&1; then
-            echo "Tag v$VERSION already exists locally; skipping tag step."
+          # Idempotent: a prior run may have pushed the tag before failing
+          # on a later step (the GitHub Release). The tag is looked up on
+          # origin, because this job's checkout fetches no tags
+          # (actions/checkout v6: fetch-depth 1, fetch-tags false, every
+          # fetch `--no-tags`), and origin refuses a push that updates an
+          # existing tag (git-push, PUSH RULES). `git ls-remote
+          # --exit-code` exits 2 when origin holds no matching ref
+          # (git-ls-remote); any other failure stops the step.
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+            echo "Tag v$VERSION is already on origin; skipping tag step."
           else
+            status=$?
+            if [ "$status" -ne 2 ]; then
+              exit "$status"
+            fi
             git tag -a "v$VERSION" -m "Release v$VERSION"
             git push origin "v$VERSION"
           fi
-
-      - name: Publish to VS Code Marketplace
-        run: npx @vscode/vsce publish --packagePath lace-cloud.vsix --no-dependencies
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3

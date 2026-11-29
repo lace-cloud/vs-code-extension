@@ -422,8 +422,7 @@ function languageModelTool(
 
 // Makes the tools and registers every one with VS Code's chat, until the
 // returned disposable drops them. A host without the Language Model Tools
-// API (Cursor and the other forks) runs the extension without its tools;
-// their developers' assistants work at the text level.
+// API runs the extension without its tools.
 export function registerLaceTools(
   api: LanguageModelApi,
   ports: LaceToolPorts,

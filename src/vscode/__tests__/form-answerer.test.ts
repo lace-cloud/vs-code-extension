@@ -21,10 +21,13 @@ const PROD = '/work/repo/infra/prod';
 const STACK = { id: 'stk_1', slug: 'prod' };
 const PORTAL = 'https://portal/o/acme/t/platform/connections/new';
 
-const connection = (id: string, name: string, status = 'ready') => ({
+// A team's connection as `lace connection list` lists it: the cloud it is in,
+// and the API's status (`pending`, `connected` or `error`).
+const connection = (id: string, name: string, status = 'connected', cloud = 'aws') => ({
   id,
   name,
-  provider_type: 'aws',
+  cloud,
+  kind: 'team',
   status,
   status_reason: null,
   created_at: '2026-09-01T00:00:00Z',
@@ -199,12 +202,18 @@ describe('the answerer', () => {
     expect(form.submit).toHaveBeenCalledWith({ slug: 'prod' });
   });
 
-  test('asks for the connection by a pick of what the CLI lists, nothing filtered, and submits the id picked', async () => {
+  // Each item says its connection's own cloud, status and id, as the CLI
+  // lists them: a description read from a field the CLI does not print says
+  // `undefined`.
+  test('asks for the connection by a pick of what the CLI lists, nothing filtered, each with its cloud, and submits the id picked', async () => {
     const t = setup({
       scripts: {
         'connection list': {
           documents: [
-            connections(connection('conn_1', 'AWS prod'), connection('conn_2', 'Old', 'failed')),
+            connections(
+              connection('conn_1', 'AWS prod'),
+              connection('conn_2', 'Old', 'error', 'gcp'),
+            ),
           ],
         },
       },
@@ -222,8 +231,8 @@ describe('the answerer', () => {
           placeholder: 'The cloud connection',
         },
         items: [
-          { label: 'AWS prod', description: 'aws · ready · conn_1', id: 'conn_1' },
-          { label: 'Old', description: 'aws · failed · conn_2', id: 'conn_2' },
+          { label: 'AWS prod', description: 'aws · connected · conn_1', id: 'conn_1' },
+          { label: 'Old', description: 'gcp · error · conn_2', id: 'conn_2' },
         ],
       },
     ]);

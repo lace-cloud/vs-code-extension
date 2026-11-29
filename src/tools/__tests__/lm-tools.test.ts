@@ -283,13 +283,16 @@ describe('the tools', () => {
 
     const searched = await tool('lace_search_module_registry').call(prod, { query: 'vpc' });
     expect(searched.isError).toBe(false);
-    await tool('lace_describe_registry_module').call(prod, { module: 'acme/vpc' });
+    await tool('lace_describe_registry_module').call(prod, { module: 'acme/vpc/aws' });
     expect(lace.invoked.map(({ cwd, path }) => [cwd, path])).toEqual([
       [fsPath('/work/repo/infra/prod'), 'module validate'],
       [HOME, 'registry list'],
       [HOME, 'registry describe'],
     ]);
     expect(lace.invoked[1].args).toMatchObject({ axis: 'module', query: 'vpc' });
+    // A module is named by its author, name and system, the address the CLI's
+    // `registry describe` takes.
+    expect(lace.invoked[2].args).toMatchObject({ artifact: 'module/acme/vpc/aws' });
     expect(acquired).toEqual([]);
     expect(panels.ensure).not.toHaveBeenCalled();
   });
@@ -546,7 +549,7 @@ describe('registration', () => {
 
     const call = tools.get('lace_change_module_canvas')?.invoke(
       {
-        input: { root: 'infra/prod', changes: [{ operation: 'place', module: 'acme/vpc' }] },
+        input: { root: 'infra/prod', changes: [{ operation: 'place', module: 'acme/vpc/aws' }] },
         toolInvocationToken: undefined,
       },
       cancellation.token,
@@ -626,7 +629,7 @@ describe('registration', () => {
       tools
         .get(name)
         ?.invoke(
-          { input: { root: 'infra/prod', module: 'acme/vpc' }, toolInvocationToken: undefined },
+          { input: { root: 'infra/prod', module: 'acme/vpc/aws' }, toolInvocationToken: undefined },
           cancellation.token,
         ),
     ).catch((error: Error) => error);
@@ -689,7 +692,7 @@ describe('registration', () => {
 
     const call = tools.get(name)?.invoke(
       {
-        input: { root: 'infra/prod', ...DELETE_DB, query: 'vpc', module: 'acme/vpc' },
+        input: { root: 'infra/prod', ...DELETE_DB, query: 'vpc', module: 'acme/vpc/aws' },
         toolInvocationToken: undefined,
       },
       cancellation.token,
@@ -963,7 +966,7 @@ describe('registration', () => {
     const call = tools
       .get('lace_describe_registry_module')
       ?.invoke(
-        { input: { root: 'infra/prod', module: 'acme/vpc' }, toolInvocationToken: undefined },
+        { input: { root: 'infra/prod', module: 'acme/vpc/aws' }, toolInvocationToken: undefined },
         token,
       );
     await expect(call).rejects.toThrow(
