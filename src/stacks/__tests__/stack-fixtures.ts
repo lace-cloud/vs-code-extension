@@ -22,6 +22,7 @@ export const stack = (id: string, slug: string): Stack => ({
   lastDriftScanAt: null,
   lastDriftStatus: null,
   lastDriftCount: 0,
+  lastDriftSuppressedCount: 0,
   lastDriftStale: false,
   lastDriftConfirmedAt: null,
   lastDriftUndeterminedReason: null,
