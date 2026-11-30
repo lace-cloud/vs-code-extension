@@ -56,8 +56,12 @@
 // The page boots with the stack picked for its root, and hears each later
 // pick and each tick (a run the host started settled) as an event; it
 // reports its focus, which the autosave policy reads. A notice the page
-// sends is shown with the ways out the failure it carries names; its
-// Validate validates the panel's root. The canvas's own Generate ends with
+// sends is shown with the ways out the failure it carries names, its
+// Validate validating the panel's root, then each package action that
+// answers that failure (`failureAnswers`), run through the window's runner
+// over a `RunCtx` naming the panel's root: the page's Validate of a tree a
+// Run refuses for keeping no lockfile offers Lock providers, which locks
+// the providers of the panel's root. The canvas's own Generate ends with
 // the notice Lace: Generate shows, Show Changes among it. Open source on a
 // Diagnostics row asks the host to open a file of the root at a line and
 // column, in the editor beside the canvas. Import existing resources on the
@@ -77,6 +81,7 @@ import { failureText } from '../engine/command-outcome';
 import type { Engine } from '../engine/engine';
 import { applyErrorsText, refusedText } from '../engine/refusal';
 import type { RootHold, RootSessions } from '../engine/root-sessions';
+import { failureAnswers, type RunnerHost } from '../engine/runner-host';
 import {
   type Boot,
   type HostNotice,
@@ -97,7 +102,7 @@ import {
   sameRoot,
 } from '../roots/authoring-roots';
 import type { RootState } from '../state/root-state';
-import { type OfferActions, offersFor, notice as showNotice } from '../vscode/offers';
+import { type OfferActions, offersFor, runNotice } from '../vscode/offers';
 import { canvasHtml } from '../vscode/webview-html';
 
 export const CANVAS_VIEW_TYPE = 'lace.canvas';
@@ -138,6 +143,7 @@ type PanelsApi = {
     | 'showErrorMessage'
     | 'showTextDocument'
     | 'tabGroups'
+    | 'withProgress'
   >;
   workspace: Pick<
     typeof vscode.workspace,
@@ -146,6 +152,7 @@ type PanelsApi = {
   commands: Pick<typeof vscode.commands, 'executeCommand'>;
   EventEmitter: typeof vscode.EventEmitter;
   ViewColumn: Pick<typeof vscode.ViewColumn, 'Active' | 'Beside'>;
+  ProgressLocation: Pick<typeof vscode.ProgressLocation, 'Notification'>;
   Range: typeof vscode.Range;
   TabInputCustom: typeof vscode.TabInputCustom;
 };
@@ -169,6 +176,9 @@ export type CanvasPanelsOptions = {
   // What a notice from a page offers, and Validate on a root.
   offers: OfferActions;
   validate: (root: AuthoringRoot) => Promise<void>;
+  // The window's runner, which runs a package action that answers the
+  // failure a notice from a page carries.
+  runner: Pick<RunnerHost, 'run'>;
   // Import Existing Resources on a root.
   importResources: (root: AuthoringRoot) => Promise<void>;
   // What the page's own Generate that succeeded shows, from what the
@@ -213,6 +223,7 @@ export function createCanvasPanels(options: CanvasPanelsOptions): CanvasPanels {
     claimSaving,
     offers,
     validate,
+    runner,
     importResources,
     generated,
     report,
@@ -510,7 +521,10 @@ export function createCanvasPanels(options: CanvasPanelsOptions): CanvasPanels {
         else if (n.op === 'generated') return generated(root, n.tree);
         else {
           const actions = { ...offers, validate: () => validate(root) };
-          return showNotice(api, actions, n.level, n.text, offersFor(n.failure)).then(() => {});
+          const said = { level: n.level, text: n.text, offers: offersFor(n.failure) };
+          const answers =
+            n.failure === undefined ? [] : failureAnswers({ root: rootPath(root) }, n.failure);
+          return runNotice(api, runner, actions, said, answers).then(() => {});
         }
       },
     );

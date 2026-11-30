@@ -17,7 +17,7 @@ import { registryReads } from '../registry-reads';
 const repo = folder('/work/repo');
 const prod: AuthoringRoot = { folder: repo, relative: 'infra/prod' };
 // A module as the registry names it: its version as the registry spells it.
-const VPC = { author: 'acme', name: 'vpc', version: 'v2.0.0' };
+const VPC = { author: 'acme', name: 'vpc', system: 'aws', version: 'v2.0.0' };
 
 // The roots placement can name: the active canvas's, the canvases open, or
 // in a workspace that holds no Terraform the folder the module starts in.
@@ -129,13 +129,13 @@ describe('placing a registry module', () => {
     });
     await place(VPC, 'published');
     expect(api.window.setStatusBarMessage).toHaveBeenLastCalledWith(
-      'Lace: added acme/vpc v2.0.0 to infra/prod',
+      'Lace: added acme/vpc/aws v2.0.0 to infra/prod',
       5000,
     );
     const deprecated = { ...VPC, version: 'v1.0.0' };
     await place(deprecated, 'deprecated');
     expect(api.window.setStatusBarMessage).toHaveBeenLastCalledWith(
-      'Lace: added acme/vpc v1.0.0 (Deprecated) to infra/prod',
+      'Lace: added acme/vpc/aws v1.0.0 (Deprecated) to infra/prod',
       5000,
     );
     expect(sent('ApplyAction').map((s) => s.request.actions)).toEqual([
@@ -154,7 +154,7 @@ describe('placing a registry module', () => {
       api.window.setStatusBarMessage.mock.lastCall?.[0];
     const warned = (api: ReturnType<typeof setup>['api']) =>
       api.window.showWarningMessage.mock.calls.map(([text]) => text);
-    const ADDED = 'Lace: added acme/vpc v1.0.0 (Deprecated) to infra/prod';
+    const ADDED = 'Lace: added acme/vpc/aws v1.0.0 (Deprecated) to infra/prod';
 
     test('names the newest published version in a warning notice, keeps the status bar to the added line, and still places it', async () => {
       const { place, api, sent, reads } = setup({ get: latest('v2.0.0', 'published') });
@@ -165,7 +165,7 @@ describe('placing a registry module', () => {
       expect(api.window.showWarningMessage.mock.calls[0]).toHaveLength(1);
       expect(api.window.setStatusBarMessage.mock.calls).toEqual([[ADDED, 5000]]);
       expect(sent('ApplyAction').map((s) => s.request.actions)).toEqual([[{ placeModule: OLD }]]);
-      expect(reads()).toHaveLength(1);
+      expect(reads().map((run) => run.args)).toEqual([{ artifact: 'module/acme/vpc/aws' }]);
     });
 
     test.each([
@@ -177,6 +177,13 @@ describe('placing a registry module', () => {
       expect(bar(api)).toBe(ADDED);
       expect(warned(api)).toEqual([`${ADDED}. No newer version is published.`]);
       expect(api.window.showWarningMessage.mock.calls[0]).toHaveLength(1);
+    });
+
+    test('says no newer version is published when the record it reads names no latest', async () => {
+      const { place, api } = setup({ get: { documents: [{ ...record(), latest: null }] } });
+      await place(OLD, 'deprecated');
+      expect(bar(api)).toBe(ADDED);
+      expect(warned(api)).toEqual([`${ADDED}. No newer version is published.`]);
     });
 
     test('uses the latest the caller already read, and reads nothing', async () => {
@@ -236,7 +243,7 @@ describe('placing a registry module', () => {
       const { place, log } = setup({ get });
       await place(OLD, 'deprecated');
       expect(log.appendLine.mock.calls).toEqual([
-        [`Reading the latest version of acme/vpc: ${why}`],
+        [`Reading the latest version of acme/vpc/aws: ${why}`],
       ]);
     });
 
@@ -249,7 +256,7 @@ describe('placing a registry module', () => {
       expect(placed).toHaveBeenCalledWith(OLD);
       expect(rootSessions.held()).toMatchObject([{ holders: 1 }]);
       expect(api.window.setStatusBarMessage.mock.calls).toEqual([
-        ['Lace: added acme/vpc v1.0.0 (Deprecated) to infra/prod', 5000],
+        ['Lace: added acme/vpc/aws v1.0.0 (Deprecated) to infra/prod', 5000],
       ]);
       expect(api.window.showWarningMessage).not.toHaveBeenCalled();
 
@@ -266,7 +273,7 @@ describe('placing a registry module', () => {
       await place(OLD, 'deprecated');
 
       expect(api.window.showErrorMessage).toHaveBeenCalledWith(
-        'Lace could not add acme/vpc v1.0.0 (Deprecated) to infra/prod: no such input',
+        'Lace could not add acme/vpc/aws v1.0.0 (Deprecated) to infra/prod: no such input',
       );
       expect(api.window.setStatusBarMessage).not.toHaveBeenCalled();
       expect(api.window.showWarningMessage).not.toHaveBeenCalled();
@@ -278,7 +285,7 @@ describe('placing a registry module', () => {
       const { place, api } = setup({ get: latest('v2.0.0', 'deprecated') });
       await place(OLD, 'deprecated');
       expect(api.window.setStatusBarMessage.mock.calls).toEqual([
-        ['Lace: added acme/vpc v1.0.0 (Deprecated) to infra/prod', 5000],
+        ['Lace: added acme/vpc/aws v1.0.0 (Deprecated) to infra/prod', 5000],
       ]);
     });
 
@@ -292,7 +299,7 @@ describe('placing a registry module', () => {
 
       expect(api.window.setStatusBarMessage.mock.calls.map(([text]) => text)).toEqual([
         ADDED,
-        'Lace: added acme/vpc v2.0.0 to infra/prod',
+        'Lace: added acme/vpc/aws v2.0.0 to infra/prod',
       ]);
       expect(warned(api)).toEqual([
         `${ADDED}. v2.0.0 is the newest published version; place that one instead.`,
@@ -308,7 +315,7 @@ describe('placing a registry module', () => {
     test('is a published version that is placed with no extra read', async () => {
       const { place, api, reads } = setup();
       await place(VPC, 'published');
-      expect(bar(api)).toBe('Lace: added acme/vpc v2.0.0 to infra/prod');
+      expect(bar(api)).toBe('Lace: added acme/vpc/aws v2.0.0 to infra/prod');
       expect(reads()).toEqual([]);
     });
   });
@@ -348,7 +355,7 @@ describe('placing a registry module', () => {
     expect(panels.ensure).not.toHaveBeenCalled();
     expect(sent('SessionOpen')).toEqual([]);
     expect(api.window.showInformationMessage).toHaveBeenCalledWith(
-      'No module to add acme/vpc v2.0.0 to: no folder is open. Open the folder that holds the module first.',
+      'No module to add acme/vpc/aws v2.0.0 to: no folder is open. Open the folder that holds the module first.',
     );
   });
 
@@ -370,7 +377,7 @@ describe('placing a registry module', () => {
     engine.refuse('ApplyAction', String(reason), 'the engine says so', apiCode);
     await place(VPC, 'published');
     expect(api.window.showErrorMessage).toHaveBeenCalledWith(
-      `Lace could not add acme/vpc v2.0.0 to infra/prod: ${why}.`,
+      `Lace could not add acme/vpc/aws v2.0.0 to infra/prod: ${why}.`,
       'Show Details',
     );
     expect(api.window.showWarningMessage).not.toHaveBeenCalled();
@@ -395,7 +402,7 @@ describe('placing a registry module', () => {
     );
     await place(VPC, 'published');
     expect(api.window.showErrorMessage).toHaveBeenCalledWith(
-      'Sign in to add acme/vpc v2.0.0 from the Lace registry.',
+      'Sign in to add acme/vpc/aws v2.0.0 from the Lace registry.',
       'Sign In',
     );
     expect(api.commands.executeCommand).toHaveBeenCalledWith('lace.signIn');
@@ -406,7 +413,7 @@ describe('placing a registry module', () => {
     engine.refuse('SessionOpen', 'REASON_ROOT_LOCKED');
     await expect(place(VPC, 'published')).resolves.toBeUndefined();
     expect(api.window.showErrorMessage).toHaveBeenCalledWith(
-      'Lace could not add acme/vpc v2.0.0 to infra/prod: the engine refused it.',
+      'Lace could not add acme/vpc/aws v2.0.0 to infra/prod: the engine refused it.',
       'Show Details',
     );
   });

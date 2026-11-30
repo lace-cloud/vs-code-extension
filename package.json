@@ -2,7 +2,7 @@
   "name": "lace-cloud",
   "displayName": "Lace Cloud",
   "description": "",
-  "version": "0.34.0",
+  "version": "0.36.0",
   "packageManager": "pnpm@10.29.3",
   "publisher": "LaceCloudInc",
   "repository": {
@@ -477,7 +477,7 @@
                   },
                   "module": {
                     "type": "string",
-                    "description": "The registry module a place adds, as `author/name`, and `author/name@version` to place a version other than the one the registry lists."
+                    "description": "The registry module a place adds, as `author/name/system` (or `author/name`, or its name alone, where the registry lists one module of that name), and `author/name/system@version` to place a version other than the one the registry lists."
                   },
                   "value": {
                     "description": "The literal the developer gave for this change: an input's value, an instance's new name, or the name of the variable an input is bound to (`var.<name>`)."
@@ -582,7 +582,7 @@
         "displayName": "Search module registry",
         "toolReferenceName": "laceSearchModuleRegistry",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "Searches the Lace module registry. Returns each published module as `author/name` with its latest version, its description, its system and its categories.",
+        "modelDescription": "Searches the Lace module registry. Returns each published module as `author/name/system` with its latest version, its description, its system and its categories.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -624,7 +624,7 @@
             },
             "module": {
               "type": "string",
-              "description": "The module, as `author/name`."
+              "description": "The module, as `author/name/system`."
             },
             "version": {
               "type": "string",
@@ -675,11 +675,11 @@
     ]
   },
   "dependencies": {
-    "@lace-cloud/canvas": "0.43.0",
-    "@lace-cloud/chat-core": "0.43.0",
-    "@lace-cloud/design-tokens": "0.43.0",
-    "@lace-cloud/host": "0.43.0",
-    "@lace-cloud/proto": "0.43.0",
+    "@lace-cloud/canvas": "0.48.0",
+    "@lace-cloud/chat-core": "0.48.0",
+    "@lace-cloud/design-tokens": "0.48.0",
+    "@lace-cloud/host": "0.48.0",
+    "@lace-cloud/proto": "0.48.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^10.1.0",

@@ -1,7 +1,8 @@
 // Favourites and recently used modules, kept in the extension's global
 // state: the developer's own, in every window. Each names a module by its
-// author and name (`moduleKey`), which every version it publishes keeps, so
-// a new latest version keeps its star and its place among the recent.
+// address, its author, name and system (`moduleKey`), which every version it
+// publishes keeps, so a new latest version keeps its star and its place among
+// the recent.
 import type * as vscode from 'vscode';
 
 const FAVOURITES = 'lace.registry.favourites';

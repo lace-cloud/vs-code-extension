@@ -142,6 +142,7 @@ function toolsWindow(module: Record<string, string> = MODULE) {
       commands: editors.commands as never,
       EventEmitter: editors.EventEmitter as never,
       ViewColumn: { Active: -1, Beside: -2 },
+      ProgressLocation: { Notification: 15 },
       Range: class {} as never,
       TabInputCustom: editors.TabInputCustom as never,
     },
@@ -154,6 +155,7 @@ function toolsWindow(module: Record<string, string> = MODULE) {
     claimSaving: () => () => {},
     offers: {} as never,
     validate: async () => {},
+    runner: {} as never,
     importResources: async () => {},
     generated: async () => {},
     report,
@@ -251,8 +253,11 @@ const DESCRIBE_REGISTRY_MODULE = 'lace_describe_registry_module';
 
 // Signed out, the CLI reads the public catalog: a search answers its
 // modules, and a describe of a module it does not hold fails as signed out.
+// The tool names the module by its author, name and system (`acme/vpc/aws`),
+// and the CLI's refusal names the artifact it found no row of
+// (`module/acme/vpc/aws`).
 const NOT_PUBLIC =
-  /^lace registry describe failed \(reason unauthenticated\): resolve acme\/vpc: acme\/vpc is not in the public registry/;
+  /^lace registry describe failed \(reason unauthenticated\): resolve acme\/vpc\/aws: module\/acme\/vpc\/aws is not in the public registry/;
 
 // A search's answer: the trimmed list of registry modules.
 const SEARCHED = { modules: expect.any(Array), truncated: expect.any(Boolean) };
@@ -352,7 +357,7 @@ describe('the chat tools on the real engine', () => {
       JSON.parse(await window.invoke(SEARCH_REGISTRY, { root: ROOT, query: 'vpc' })),
     ).toMatchObject(SEARCHED);
     await expect(
-      window.invoke(DESCRIBE_REGISTRY_MODULE, { root: ROOT, module: 'acme/vpc' }),
+      window.invoke(DESCRIBE_REGISTRY_MODULE, { root: ROOT, module: 'acme/vpc/aws' }),
     ).rejects.toThrow(NOT_PUBLIC);
   });
 
@@ -559,9 +564,9 @@ describe('the registry tools in the home, signed out', () => {
       JSON.parse(await window.invoke(SEARCH_REGISTRY, { root: ROOT, query: 'vpc' })),
     ).toMatchObject(SEARCHED);
     await expect(
-      window.invoke(DESCRIBE_REGISTRY_MODULE, { root: ROOT, module: 'acme/vpc' }),
+      window.invoke(DESCRIBE_REGISTRY_MODULE, { root: ROOT, module: 'acme/vpc/aws' }),
     ).rejects.toThrow(
-      "acme/vpc is not in the public registry; sign in (`lace login`) to use your organization's modules",
+      "module/acme/vpc/aws is not in the public registry; sign in (`lace login`) to use your organization's modules",
     );
     expect(window.invoked.map(({ cwd, path }) => [cwd, path])).toEqual([
       [window.home, 'registry list'],
@@ -575,9 +580,9 @@ describe('the registry tools in the home, signed out', () => {
     const window = toolsWindow();
 
     await expect(
-      window.invoke(DESCRIBE_REGISTRY_MODULE, { root: ROOT, module: 'acme/vpc' }),
+      window.invoke(DESCRIBE_REGISTRY_MODULE, { root: ROOT, module: 'acme/vpc/aws' }),
     ).rejects.toThrow(
-      "lace registry describe failed (reason unauthenticated): resolve acme/vpc: acme/vpc is not in the public registry; sign in (`lace login`) to use your organization's modules",
+      "lace registry describe failed (reason unauthenticated): resolve acme/vpc/aws: module/acme/vpc/aws is not in the public registry; sign in (`lace login`) to use your organization's modules",
     );
   });
 });

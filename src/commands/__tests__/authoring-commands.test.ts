@@ -12,6 +12,7 @@ import {
   type Script,
   type Scripts,
 } from '../../engine/__tests__/fake-commands';
+import { createRunnerHost } from '../../engine/runner-host';
 import { folder, fsPath, uri } from '../../roots/__tests__/fake-uri';
 import type { AuthoringRoot, RootSources } from '../../roots/authoring-roots';
 import { VALIDATED } from '../../tools/__tests__/fake-session';
@@ -137,6 +138,18 @@ function setup(
     install: vi.fn(),
     openRecord: vi.fn(),
   };
+  // The window's runner over the same commands, with what its notices say.
+  const ranNotices: [string, string][] = [];
+  const runner = createRunnerHost({
+    commands: () => lace.commands.anywhere(),
+    presenter: () => ({
+      notify: (level, text) => {
+        ranNotices.push([level, text]);
+      },
+    }),
+    answerer: (form) => form.cancel(),
+    onRunLog: () => {},
+  });
   const { table } = authoringCommands({
     api: api as unknown as AuthoringApi,
     sources: sources(
@@ -152,8 +165,9 @@ function setup(
     commands: lace.commands,
     log,
     offers,
+    runner,
   });
-  return { api, textDocuments, invoked: lace.invoked, log, table, sessions, offers };
+  return { api, textDocuments, invoked: lace.invoked, log, table, sessions, offers, ranNotices };
 }
 
 // `module validate`'s report of a loss, as the CLI prints one: it stops at
@@ -184,6 +198,18 @@ const refusedTree = (diagnostics: object[]) => ({
   diagnostics,
 });
 const VALIDATION_FAILED = new CommandExitError(1, 'Module validation failed\n');
+
+// The refusal a Run of a root that keeps no lockfile meets, in the words
+// `stack preview` and `stack apply` refuse it with, and `module validate`'s
+// report of that root: a tree that passed, with exit 0, naming the refusal
+// as `runRefusal`.
+const NO_LOCKFILE: CommandFailure = {
+  reason: 'no_lockfile',
+  message: `${PROD} has no .terraform.lock.hcl — run \`lace module lock\` there and commit the lockfile it writes`,
+};
+const lockless: Script = {
+  documents: [{ ...VALIDATED, root: PROD, treeHash: 'h', runRefusal: NO_LOCKFILE }],
+};
 
 // The lock of the root, as `module lock` writes it and `module convert`
 // writes it for the tree it wrote: the lockfile beside the tree, and the
@@ -513,6 +539,69 @@ describe('Validate and Scan', () => {
 
     expect(api.window.showErrorMessage).toHaveBeenCalledWith('no such directory');
     expect(offers.install).not.toHaveBeenCalled();
+  });
+});
+
+describe('Validate of a tree a Run refuses', () => {
+  const LOCKED =
+    'Locked 1 provider in .terraform.lock.hcl. Commit it beside the tree. Then run the refused command again.';
+
+  // Catches a palette Validate that drops the refusal its result names, and
+  // a Lock providers that is not the package's or runs outside the root.
+  test("says the refusal after the report, and the package's Lock providers locks the root's providers through the window's runner", async () => {
+    const { table, api, invoked, ranNotices } = setup(
+      { 'module validate': lockless, 'module lock': { documents: [LOCK] } },
+      { answer: 'Lock providers' },
+    );
+    await table[VALIDATE_MODULE]();
+
+    expect(shownBy(api.window.showWarningMessage)).toEqual([
+      [
+        `Validated infra/prod: already-lace-style, 0 diagnostics. ${NO_LOCKFILE.message}`,
+        'Lock providers',
+        'Show Report',
+      ],
+    ]);
+    expect(invoked.map(({ cwd, path }) => [cwd, path])).toEqual([
+      [fsPath(PROD), 'module validate'],
+      [fsPath(PROD), 'module lock'],
+    ]);
+    expect(api.window.withProgress).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Lock providers: infra/prod' }),
+      expect.any(Function),
+    );
+    expect(ranNotices).toEqual([['info', LOCKED]]);
+  });
+
+  // Catches the refusal dropped when the report is left to Problems.
+  test("with the root's session held, says the refusal beside the report in Problems", async () => {
+    const { table, api, invoked } = setup({ 'module validate': lockless }, { open: true });
+    await table[VALIDATE_MODULE]();
+
+    expect(shownBy(api.window.showWarningMessage)).toEqual([
+      [
+        `Validated infra/prod: already-lace-style; the report is in Problems. ${NO_LOCKFILE.message}`,
+        'Lock providers',
+      ],
+    ]);
+    expect(api.window.setStatusBarMessage).not.toHaveBeenCalled();
+    expect(invoked.map(({ path }) => path)).toEqual(['module validate']);
+  });
+
+  // Catches a Show Report on the refusal's notice that writes nothing.
+  test('Show Report writes the report, the refusal with it, to the Output channel and locks nothing', async () => {
+    const { table, invoked, log, ranNotices } = setup(
+      { 'module validate': lockless },
+      { answer: 'Show Report' },
+    );
+    await table[VALIDATE_MODULE]();
+
+    expect(log.appendLine.mock.calls.map(([line]) => line)).toEqual([
+      `Validated infra/prod: already-lace-style, 0 diagnostics. ${NO_LOCKFILE.message}`,
+    ]);
+    expect(log.show).toHaveBeenCalled();
+    expect(invoked.map(({ path }) => path)).toEqual(['module validate']);
+    expect(ranNotices).toEqual([]);
   });
 });
 
