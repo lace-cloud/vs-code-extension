@@ -1,6 +1,7 @@
 // The documents the stack commands' tests script: a stack as `lace stack
-// list` lists it, and the list; a run as `lace run list` lists it, and the
-// list; and a `Memento` that keeps what the window keeps per root.
+// list` lists it, and the list; a run as `lace run list` lists it, with its
+// status in the words of its kind, and the list; and a `Memento` that keeps
+// what the window keeps per root.
 import type * as vscode from 'vscode';
 import type { Run, Stack } from '../stack-rows';
 
@@ -40,8 +41,25 @@ export const stacks = (...items: Stack[]) => ({
   hasMore: false,
 });
 
-// A run of `stk_1` in `status`; `more` sets what else its document says,
-// such as `completedAt` once it ended and the `url` of its page.
+// The words of each status of an apply Run, as the API declares them
+// (`RUN_STATUS_WORDS`, apps/api/src/kernel/storage/constants.ts in the Lace
+// repository) and `run list` prints them as `statusWords`.
+const APPLY_STATUS_WORDS: Readonly<Record<string, string>> = {
+  plan_succeeded: 'plan ready',
+  policy_eval: 'awaiting Verdicts',
+  policy_blocked: 'blocked',
+  auto_apply: 'auto-applying',
+  awaiting_approval: 'awaiting approval',
+  approved: 'approved (pending apply)',
+  applying: 'applying',
+  apply_succeeded: 'applied',
+  apply_failed: 'apply failed',
+  cancelled: 'cancelled',
+};
+
+// An apply run of `stk_1` in `status`, worded as `run list` words it;
+// `more` sets what else its document says, such as `completedAt` once it
+// ended and the `url` of its page.
 export const run = (
   id: string,
   status: string,
@@ -54,6 +72,7 @@ export const run = (
   teamId: 'team_1',
   kind: 'apply',
   status,
+  statusWords: APPLY_STATUS_WORDS[status],
   initiatedVia: 'cli',
   initiatingActor: { kind: 'user', id: null, name: null },
   runner: null,

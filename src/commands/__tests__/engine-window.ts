@@ -1,8 +1,10 @@
 // A window over the real engine, for the module commands with no canvas
 // open: the palette's module commands acting on the root `infra` of
-// `repository`, a workspace of one folder, whose notices a test reads.
+// `repository`, a workspace of one folder, whose notices a test reads, and
+// the window's runner over the same engine.
 import { vi } from 'vitest';
 import { realEngine } from '../../engine/__tests__/real-engine';
+import { createRunnerHost } from '../../engine/runner-host';
 import { folder } from '../../roots/__tests__/fake-uri';
 import type { RootSources } from '../../roots/authoring-roots';
 import { type AuthoringApi, authoringCommands } from '../authoring-commands';
@@ -35,6 +37,12 @@ export function window(repository: string) {
     pick: async () => undefined,
   };
   const { rootSessions, commands } = realEngine();
+  const runner = createRunnerHost({
+    commands: () => commands.anywhere(),
+    presenter: () => ({ notify: vi.fn() }),
+    answerer: (form) => form.cancel(),
+    onRunLog: () => {},
+  });
   const { table } = authoringCommands({
     api: api as unknown as AuthoringApi,
     sources,
@@ -49,6 +57,7 @@ export function window(repository: string) {
       install: vi.fn(),
       openRecord: vi.fn(),
     },
+    runner,
   });
   return { api, table };
 }

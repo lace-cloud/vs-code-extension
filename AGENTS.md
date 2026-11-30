@@ -53,7 +53,7 @@ each other: every contributed command, view and tool is one a feature registers,
 | A root's session: holders, `SessionOpen`, `SessionClose`, and what observers attach to it | `engine/root-sessions.ts` | canvas panels, tools, Save, Generate, placement, Problems, autosave |
 | A canvas tool call's tool set, over the ports of its hold's session | `tools/lm-tools.ts` | that call |
 | A command's working directory | `engine/commands-mapping.ts` | every command the host runs |
-| Running a package binding (Stacks rows, stack palette commands, Create Stack, Import Existing Resources, a failure's package answer); a run's form, what its context was answered, and its end | `engine/runner-host.ts` | the Stacks tree, Import Existing Resources, the offers |
+| Running a package binding (Stacks rows, stack palette commands, Create Stack, Import Existing Resources, a failure's package answer); a run's form, what its context was answered, and its end | `engine/runner-host.ts` | the Stacks tree, Import Existing Resources, the offers, the canvas panels, the palette's Validate |
 | How a run's form is answered: one VS Code prompt per argument name | `vscode/form-answerer.ts` (`formAnswerer`) | the window's runner |
 | A quick pick whose items come from a read: on screen at once, busy, and filled when the read settles; a read that finds none closes it and runs the caller's own empty path, and one that fails closes it and rejects for the caller's notice | `vscode/pick.ts` (`pickFrom`) | the organization and team picks, the stack pick, the connection prompt, Add Module to Canvas |
 | A run a trigger starts, under a progress notification until it ends; the title of a run's progress and prompts | `vscode/run-progress.ts` (`runUnderProgress`, `runTitle`) | Create Stack, Import Existing Resources, a run row's Cancel, a failure's package answer, the answerer |
@@ -162,8 +162,9 @@ over a restarted engine tells its ticks the same way. The host runs each binding
 - The window's presenter is told the `RunCtx` of the run a notice is about. A failure's notice offers the ways out its
   reason names, Validate on the run's root among them when that root is under a workspace folder, and after them each
   package action that answers the reason, as the package's `answering` lists them (`import-partial`, Import the rest,
-  on `import_residual`). The one chosen runs under a progress notification over the failed run's own `RunCtx` object, so
-  it reuses the statefile that run was given. The runner's requirement check gates it.
+  on `import_residual`; `lock-missing`, Lock providers, on `no_lockfile`). The one chosen runs under a progress
+  notification over the failed run's own `RunCtx` object, so it reuses the statefile that run was given. The runner's
+  requirement check gates it. The host's own ways out name no reason a package action answers (`vscode/offers.ts`).
 
 ## The canvas tab
 
@@ -209,7 +210,10 @@ over a restarted engine tells its ticks the same way. The host runs each binding
   panel's root (`importResources`), which answers once the import's run has ended.
 - A notice from the page is the shared notice of `vscode/offers.ts`: a failure the canvas's own commands hit (its toolbar's
   Convert stopped at Terraform it cannot represent) offers the ways out its reason names, and Validate validates the
-  panel's root with the palette's Validate.
+  panel's root with the palette's Validate. After them it offers each package action that answers the failure
+  (`failureAnswers`), run through the window's runner over a `RunCtx` naming the panel's root, under a progress
+  notification: the canvas's Validate of a tree a Run refuses for keeping no lockfile (its `runRefusal`, `no_lockfile`)
+  offers **Lock providers**, the package's `lock-missing`, `module lock` in that root.
 - The page's `editor` is the mapping's, its Generate telling the host what the package reads of the tree a Generate
   that succeeded wrote (`generatedTree`: the files it changed and removed, how many it left unchanged, whether the tree
   changed) as `generated`; the host shows the notice Lace: Generate ends with, **Show Changes** opening Source Control.
@@ -300,6 +304,9 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   context key `lace.stacks.choice`, set on each read of the tree). The view's description names it (`rootLabel`). A
   change of the workspace's folders reads the tree again, and a root whose folder left the workspace is dropped and
   found again.
+- A run row is labelled by its kind and id, and described by its status in the words of its kind as `run list` prints
+  them (`statusWords`: "auto-applying", "auto-destroying" for a destroy), never the code, then its plan counts; its
+  tooltip says the same words, and its icon is read from the status code.
 - Row actions are the canvas package's bindings run through the runner: `preview`, `apply`, `scan` on a stack,
   `follow-logs`, `run-cancel` on a run; Open in Portal opens the URL the CLI gave the run. Cancel runs under a progress
   notification titled by the run ("Cancel: <run id>") until its run ends, and ends with the package's notice: the run's
@@ -422,9 +429,13 @@ root with `findRoot`, which asks nothing, and shows why it found none by that re
   package's **Lock providers** (`LOCK_LABEL`) on the root. Format and Convert are the commands the CLI declares rewrites
   (`COMMANDS[path].effect`): they write the root's Terraform, so they first save its dirty `.tf` editors
   (`saveBuffersBefore`), as Generate does; Validate, Scan, Lock Providers (a write: it writes the lockfile beside the
-  tree) and Generate Docs read the files as they are on disk, as in a terminal. One operation behaves the same by every
-  trigger: the chat's validate tool and the canvas's Validate read the disk too, and a read writes nothing into the tree
-  (a save before it would, and with saved but ungenerated canvas edits it would raise the conflict unasked).
+  tree) and Generate Docs read the files as they are on disk, as in a terminal. A Validate whose tree a Run refuses (its
+  `runRefusal`: `no_lockfile` for a root that keeps no lockfile) says the refusal's message after its report at warn,
+  wherever the report lands, with the ways out its reason names and each package action that answers it
+  (`failureAnswers`), run through the window's runner over a `RunCtx` naming the root, as a canvas page's notice offers
+  them: **Lock providers**, `module lock` in the root. One operation behaves the same by every trigger: the chat's
+  validate tool and the canvas's Validate read the disk too, and a read writes nothing into the tree (a save before it
+  would, and with saved but ungenerated canvas edits it would raise the conflict unasked).
 - A report reaches Problems when this window holds the root's session (`operations.held`, which reads each held session's
   path back as the root it names and compares roots; the engine publishes the result to the session);
   otherwise it is the command's result: a notification with the verdict, when the run reached one (a tree Lace's rules or
@@ -435,9 +446,11 @@ root with `findRoot`, which asks nothing, and shows why it found none by that re
   represent as written) offers **Validate** of the same root, whose report names what is refused; `not_git_repository`
   offers nothing, its message says to run `git init`. A notice that names the root a failure is about offers Validate on
   that root: a module command's, a canvas page's, an apply's, and a notice of the window's runner, whose run's `RunCtx`
-  names it. Validate and Convert run through the commands mapping, not the runner: the package's bindings for them hand
-  the presenter a verdict line and no document. Generate Docs opens the markdown in an untitled editor and writes
-  nothing into the tree (a README beside the `.tf` would move the tree's hash).
+  names it. A canvas page's notice and the palette's Validate of a tree a Run refuses offer, after them, the package
+  actions that answer the failure, over a `RunCtx` naming the root. Validate and Convert run through the commands
+  mapping, not the runner: the package's bindings for them hand the presenter a verdict line and no document. Generate
+  Docs opens the markdown in an untitled editor and writes nothing into the tree (a README beside the `.tf` would move
+  the tree's hash).
 
 ## Problems
 
