@@ -131,19 +131,22 @@ const STATUS_ICONS: Readonly<Record<string, string>> = {
   rejected: 'error',
 };
 
-// A run row: kind and id, status and plan counts. Its actions follow its
-// `contextValue`, a list of tokens: `ended` once its document says when it
-// completed (`completedAt`, set when a run of any kind reaches its end),
-// else `running`; `portal` when the CLI gave it its page.
+// A run row: kind and id, its status in the words of its kind as `run list`
+// prints them (`statusWords`: "auto-destroying" for a destroy's
+// `auto_apply`), never the code, and plan counts; its icon is read from the
+// status code. Its actions follow its `contextValue`, a list of tokens:
+// `ended` once its document says when it completed (`completedAt`, set when
+// a run of any kind reaches its end), else `running`; `portal` when the CLI
+// gave it its page.
 export function runLook(run: Run): RowLook {
   const count = (n: number | null) => n ?? 0;
   return {
     label: `${run.kind} · ${run.id.slice(0, 12)}`,
-    description: `${run.status} · +${count(run.planResourceAdd)} ~${count(run.planResourceChange)} -${count(run.planResourceDestroy)}`,
+    description: `${run.statusWords} · +${count(run.planResourceAdd)} ~${count(run.planResourceChange)} -${count(run.planResourceDestroy)}`,
     tooltip: [
       `Run: ${run.id}`,
       `Kind: ${run.kind}`,
-      `Status: ${run.status}`,
+      `Status: ${run.statusWords}`,
       `Started: ${run.startedAt ?? 'not yet'}`,
       ...(run.completedAt ? [`Completed: ${run.completedAt}`] : []),
       ...(run.errorMessage ? [`Error: ${run.errorMessage}`] : []),

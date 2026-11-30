@@ -56,9 +56,9 @@ export type WindowBase = {
 // that answer its forms, the Output channels of its runs and what its
 // notices offer, the canvas panels, how a surface names its root (a surface
 // that starts a module adds its ask, `startingSources`), the one rule of
-// Save and of Generate, the palette's module commands, whose Validate and
-// Lock Providers a notice about a root offers, the one stack pick, and
-// Import Existing Resources, which the canvas's banner and the palette run.
+// Save and of Generate, the palette's module commands, whose Validate a
+// notice about a root offers, the one stack pick, and Import Existing
+// Resources, which the canvas's banner and the palette run.
 export type Host = WindowBase & {
   rootState: RootState;
   commands: CommandsMapping;
@@ -98,11 +98,11 @@ export function windowHost(base: WindowBase): Host {
     pageFocus: autosave.pageFocus,
     claimSaving: autosave.claimSaving,
     offers,
-    // The module commands and Import Existing Resources name roots through
-    // the panels, so they are built after them; a page's notice or banner
-    // action comes long after both exist.
+    // The runner, the module commands and Import Existing Resources name
+    // roots through the panels, so they are built after them; a page's
+    // notice or banner action comes long after all exist.
     validate: (root) => modules.validate(root),
-    lock: (root) => modules.lock(root),
+    runner: { run: (action, ctx, target) => runner.run(action, ctx, target) },
     importResources: (root) => importResources(root),
     generated: (root, tree) => modules.generated(root, tree),
     report,
@@ -112,6 +112,22 @@ export function windowHost(base: WindowBase): Host {
     openCanvases: panels.roots,
   });
   const operations = canvasOperations({ workspace: api.workspace, rootSessions });
+  const runner = createRunnerHost({
+    commands: () => commands.anywhere(),
+    presenter: offeringPresenter({
+      api,
+      actions: offers,
+      confirm: createConfirm(api.window),
+      // The module commands run a refusal's answers through the runner, so
+      // they are built after it; a notice of a run comes long after both
+      // exist.
+      validate: (root) => modules.validate(root),
+      sources,
+      report,
+    }),
+    answerer: formAnswerer({ api, commands, offers, sources, report }),
+    onRunLog: runOutput.append,
+  });
   const modules = authoringCommands({
     api,
     sources,
@@ -119,19 +135,7 @@ export function windowHost(base: WindowBase): Host {
     commands,
     log,
     offers,
-  });
-  const runner = createRunnerHost({
-    commands: () => commands.anywhere(),
-    presenter: offeringPresenter({
-      api,
-      actions: offers,
-      confirm: createConfirm(api.window),
-      validate: modules.validate,
-      sources,
-      report,
-    }),
-    answerer: formAnswerer({ api, commands, offers, sources, report }),
-    onRunLog: runOutput.append,
+    runner,
   });
   const pickStack = stackPick({ api, commands, rootState, sources, offers });
   const importResources = resourceImporter({ api, sources, runner, pickStack });

@@ -417,6 +417,24 @@ describe("a stack row's look", () => {
   });
 });
 
+describe("a run row's status", () => {
+  // Catches a row that prints the status code (`auto_apply`) where `run
+  // list` gives its words in the Run's kind, and an icon read from those
+  // words rather than from the code.
+  test('is said in the words of its kind, as run list prints them, and its icon is read from its code', () => {
+    const destroying = {
+      ...run('run_1', 'auto_apply'),
+      kind: 'destroy',
+      statusWords: 'auto-destroying',
+    };
+    const look = runLook(destroying);
+    expect(look.label).toBe('destroy · run_1');
+    expect(look.description).toBe('auto-destroying · +1 ~2 -0');
+    expect(look.tooltip.split('\n')).toContain('Status: auto-destroying');
+    expect(look.icon).toBe('sync~spin');
+  });
+});
+
 describe("a run row's actions", () => {
   const COMPLETED = '2026-09-01T01:00:00Z';
   const PAGE = 'https://portal/o/t/stacks/stk_1/runs/run_1';

@@ -1,4 +1,9 @@
-import type { ActionContribution, CommandFailure, LaceReason } from '@lace-cloud/canvas/engine';
+import {
+  type ActionContribution,
+  CORE_COMMAND_ACTIONS,
+  type CommandFailure,
+  type LaceReason,
+} from '@lace-cloud/canvas/engine';
 import { describe, expect, test, vi } from 'vitest';
 import type { Noticed } from '../../engine/runner-host';
 import { notice, type OfferActions, offeringPresenter, offersFor } from '../offers';
@@ -38,7 +43,6 @@ describe('the ways out of a failure', () => {
     expect(offersFor(failure('no_certification'))).toEqual([{ kind: 'validate' }]);
     expect(offersFor(failure('stale_certification'))).toEqual([{ kind: 'validate' }]);
     expect(offersFor(failure('source_refused'))).toEqual([{ kind: 'validate' }]);
-    expect(offersFor(failure('no_lockfile'))).toEqual([{ kind: 'lock' }]);
     expect(offersFor(failure('not_git_repository'))).toEqual([]);
     expect(offersFor(failure('tool_missing', 'https://terraform-docs.io'))).toEqual([
       { kind: 'install', url: 'https://terraform-docs.io' },
@@ -95,23 +99,13 @@ describe('the ways out of a failure', () => {
     expect(validate).toHaveBeenCalledWith({ kind: 'validate' });
   });
 
-  test('Lock providers is offered only by a notice that names its root, and locks that root', async () => {
-    const failure: CommandFailure = { reason: 'no_lockfile', message: 'no lockfile' };
-    const unnamed = window('Lock providers');
-    await notice({ window: unnamed } as never, actions(), 'warn', 'no lockfile', offersFor(failure));
-    expect(shownBy(unnamed.showWarningMessage)).toEqual([['no lockfile']]);
-
-    const named = window('Lock providers');
-    const lock = vi.fn();
-    await notice(
-      { window: named } as never,
-      { ...actions(), lock },
-      'warn',
-      'no lockfile',
-      offersFor(failure),
-    );
-    expect(shownBy(named.showWarningMessage)).toEqual([['no lockfile', 'Lock providers']]);
-    expect(lock).toHaveBeenCalledWith({ kind: 'lock' });
+  // Catches a host table that names a reason a package action answers, such
+  // as a Lock providers of the host's own on `no_lockfile` beside the
+  // package's `lock-missing`: two definitions of one way out.
+  test("name none for a reason a package action answers: the package's action is its way out", () => {
+    const answered = CORE_COMMAND_ACTIONS.flatMap((action) => action.answers ?? []);
+    expect(answered).toContain('no_lockfile');
+    for (const reason of answered) expect(offersFor({ reason, message: reason })).toEqual([]);
   });
 
   test("one click is one choice: a button of the notice's own titled as an offer runs no offer", async () => {
