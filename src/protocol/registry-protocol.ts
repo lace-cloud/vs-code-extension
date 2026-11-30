@@ -42,9 +42,8 @@ export type Latest = Pick<RegistryVersion, 'version' | 'status'>;
 
 // The latest of a record the caller has read; none for no record, and for an
 // artifact the view holds no version of, whose record names no latest.
-export const latestOf = (
-  record: Pick<RegistryRecord, 'latest'> | undefined,
-): Latest | undefined => record?.latest ?? undefined;
+export const latestOf = (record: Pick<RegistryRecord, 'latest'> | undefined): Latest | undefined =>
+  record?.latest ?? undefined;
 
 // The note that another version is the newest the registry has published, when
 // `latest` is a published version other than `version`.

@@ -19,7 +19,9 @@ const BRANCH_FLOW = ['develop', 'main'];
 // A workflow's named steps, in the order they run: each the text from its
 // `- name:` line to the next one.
 const namedSteps = (path: string): string[] =>
-  git('show', `:${path}`).split(/^\s*- name: /m).slice(1);
+  git('show', `:${path}`)
+    .split(/^\s*- name: /m)
+    .slice(1);
 
 describe('the configuration', () => {
   test('every directory a tsconfig includes holds tracked files', () => {

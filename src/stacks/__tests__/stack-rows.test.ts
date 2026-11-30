@@ -27,7 +27,12 @@ type Binding = {
   decisionWords: string;
   reason: string;
 };
-type Decider = { bindingId: string; ruleId?: string; rulesFired: string[] };
+type Decider = {
+  bindingId: string;
+  bindingName: string | null;
+  ruleId?: string;
+  rulesFired: string[];
+};
 
 // The Advisories of a preview: none, from one bound Agent that answered.
 const NO_ADVISORIES = {
@@ -76,7 +81,9 @@ const preview = (
       mode: 'awaiting_approval',
       modeWords: 'approval required',
       reason,
-      decidedBy: [{ bindingId: 'hbnd_prod', ruleId: 'prod-apply', rulesFired: [] }],
+      decidedBy: [
+        { bindingId: 'hbnd_prod', bindingName: 'prod-gate', ruleId: 'prod-apply', rulesFired: [] },
+      ],
       isAuthoringTimePreview: true,
       ...more,
       bindings: (more.bindings ?? []).map((binding) => ({
@@ -125,8 +132,13 @@ describe("a preview's gate resolution", () => {
     const text = previewText(
       preview('', {
         decidedBy: [
-          { bindingId: 'hbnd_prod', ruleId: 'prod', rulesFired: ['no-deletes', 'big-change'] },
-          { bindingId: 'hbnd_security', rulesFired: ['changes-iam'] },
+          {
+            bindingId: 'hbnd_prod',
+            bindingName: 'prod-gate',
+            ruleId: 'prod',
+            rulesFired: ['no-deletes', 'big-change'],
+          },
+          { bindingId: 'hbnd_security', bindingName: 'security', rulesFired: ['changes-iam'] },
         ],
       }),
     );
@@ -144,7 +156,13 @@ describe("a preview's gate resolution", () => {
       ),
     ).toEqual(['Gate: auto-apply — no binding decided']);
     expect(
-      gate(previewText(preview('', { decidedBy: [{ bindingId: 'hbnd_drift', rulesFired: [] }] }))),
+      gate(
+        previewText(
+          preview('', {
+            decidedBy: [{ bindingId: 'hbnd_drift', bindingName: null, rulesFired: [] }],
+          }),
+        ),
+      ),
     ).toEqual(['Gate: approval required', '      binding hbnd_drift — no rule decided']);
   });
 
@@ -156,7 +174,12 @@ describe("a preview's gate resolution", () => {
             mode: 'blocked',
             modeWords: 'blocked',
             decidedBy: [
-              { bindingId: 'hbnd_freeze', ruleId: 'r_freeze', rulesFired: ['block-adds'] },
+              {
+                bindingId: 'hbnd_freeze',
+                bindingName: 'freeze',
+                ruleId: 'r_freeze',
+                rulesFired: ['block-adds'],
+              },
             ],
           }),
         ),

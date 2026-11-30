@@ -4,8 +4,8 @@
 // (`moduleKey`), so these tests hold that address equal to the one the CLI's
 // registry commands take.
 import { describe, expect, test } from 'vitest';
-import { documentOf } from '../../engine/command-outcome';
 import { realEngine } from '../../engine/__tests__/real-engine';
+import { documentOf } from '../../engine/command-outcome';
 import { moduleKey } from '../../protocol/registry-protocol';
 import { registryReads } from '../registry-reads';
 

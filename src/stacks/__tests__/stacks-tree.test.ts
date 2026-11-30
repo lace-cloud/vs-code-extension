@@ -1199,8 +1199,9 @@ describe('Create Stack', () => {
       {
         id: 'conn_1',
         name: 'AWS prod',
-        provider_type: 'aws',
-        status: 'ready',
+        cloud: 'aws',
+        kind: 'team',
+        status: 'connected',
         status_reason: null,
         created_at: '2026-09-01T00:00:00Z',
         updated_at: '2026-09-01T00:00:00Z',
