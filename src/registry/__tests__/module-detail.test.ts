@@ -82,8 +82,8 @@ describe('module detail', () => {
     details.show(VPC);
     await settled();
     expect(invoked.map(({ path, args }) => ({ path, args }))).toEqual([
-      { path: 'registry get', args: { artifact: 'module/acme/vpc' } },
-      { path: 'registry describe', args: { artifact: 'module/acme/vpc', version: 'v2.0.0' } },
+      { path: 'registry get', args: { artifact: 'module/acme/vpc/aws' } },
+      { path: 'registry describe', args: { artifact: 'module/acme/vpc/aws', version: 'v2.0.0' } },
     ]);
     made[0].send({ op: 'ready' });
     const last = made[0].posted[made[0].posted.length - 1];
@@ -110,8 +110,8 @@ describe('module detail', () => {
   });
 
   test.each([
-    ['get', 'the details could not be loaded', 'reading acme/vpc from the registry'],
-    ['describe', 'acme/vpc 2.0.0 is not in Lace form', 'describing acme/vpc v2.0.0'],
+    ['get', 'the details could not be loaded', 'reading acme/vpc/aws from the registry'],
+    ['describe', 'acme/vpc 2.0.0 is not in Lace form', 'describing acme/vpc/aws v2.0.0'],
   ])('a refused %s is reported once, by what it read', async (path, message, what) => {
     const { details, report } = setup({
       'registry get':
@@ -138,7 +138,7 @@ describe('module detail', () => {
     made[0].send({ op: 'place', version: '1.0.0' });
     made[0].send({ op: 'place' });
     expect(place.mock.calls).toEqual([
-      [{ author: 'acme', name: 'vpc', version: '1.0.0' }, '', undefined],
+      [{ author: 'acme', name: 'vpc', system: 'aws', version: '1.0.0' }, '', undefined],
     ]);
   });
 
@@ -164,10 +164,23 @@ describe('module detail', () => {
     made[0].send({ op: 'place', version });
     expect(place.mock.calls).toEqual([
       [
-        { author: 'acme', name: 'vpc', version },
+        { author: 'acme', name: 'vpc', system: 'aws', version },
         listed,
         expect.objectContaining({ version: 'v2.0.0', status: 'published' }),
       ],
+    ]);
+  });
+
+  test('Add to Canvas of a module whose record names no latest places it with no latest', async () => {
+    const { details, made, place } = setup({
+      'registry get': { documents: [{ ...record(), latest: null }] },
+      'registry describe': { documents: [described] },
+    });
+    details.show(VPC);
+    await settled();
+    made[0].send({ op: 'place', version: 'v2.0.0' });
+    expect(place.mock.calls).toEqual([
+      [{ author: 'acme', name: 'vpc', system: 'aws', version: 'v2.0.0' }, 'published', undefined],
     ]);
   });
 

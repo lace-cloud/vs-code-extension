@@ -96,9 +96,11 @@ const NO_AGENT = {
   pending: 0,
   bound: 0,
 };
-// A gate no Binding decided, which applies the Run as it is.
+// A gate no Binding decided, which applies the Run as it is, with the words
+// `lace stack preview` prints for its mode.
 const NO_GATE = {
   mode: 'auto_apply',
+  modeWords: 'auto-apply',
   decidedBy: [],
   isAuthoringTimePreview: true,
   bindings: [],
@@ -115,7 +117,7 @@ const PROD_PREVIEW = {
   advisories: NO_AGENT,
 };
 const PROD_PREVIEW_TEXT =
-  'Preview of prod (tree h1)\n\n+ aws_s3_bucket.b\n\nGate: auto_apply — no binding decided\n\nAdvisories: no Agent is installed and bound at Preview\n';
+  'Preview of prod (tree h1)\n\n+ aws_s3_bucket.b\n\nGate: auto-apply — no binding decided\n\nAdvisories: no Agent is installed and bound at Preview\n';
 const COMPLETED = '2026-09-01T01:00:00Z';
 const applyResult = (error: string | null = null) => ({
   type: 'result',
@@ -383,6 +385,7 @@ function setup(options: Options) {
     commands: mapping,
     log,
     offers,
+    runner,
   });
   const tree = stacksTree({
     api: api as never,
@@ -509,7 +512,7 @@ describe('the stacks of the current root', () => {
     expect(runRows.map((row) => t.item(row))).toMatchObject([
       {
         label: 'apply · run_1',
-        description: 'apply_succeeded · +1 ~2 -0',
+        description: 'applied · +1 ~2 -0',
         contextValue: 'laceRun ended portal',
         iconPath: { id: 'pass-filled' },
       },
@@ -1196,8 +1199,9 @@ describe('Create Stack', () => {
       {
         id: 'conn_1',
         name: 'AWS prod',
-        provider_type: 'aws',
-        status: 'ready',
+        cloud: 'aws',
+        kind: 'team',
+        status: 'connected',
         status_reason: null,
         created_at: '2026-09-01T00:00:00Z',
         updated_at: '2026-09-01T00:00:00Z',
@@ -2198,7 +2202,7 @@ describe('a stack row as its apply settles', () => {
     expect(redrawn).toContain(a.row);
     expect(a.t.item(a.row)).toMatchObject({ description: 'prod', iconPath: { id: 'layers' } });
     expect(a.runRows()).toMatchObject([
-      { description: expect.stringMatching(/^apply_succeeded /), contextValue: 'laceRun ended' },
+      { description: expect.stringMatching(/^applied /), contextValue: 'laceRun ended' },
     ]);
   });
 
@@ -2215,7 +2219,7 @@ describe('a stack row as its apply settles', () => {
 
     expect(a.t.item(a.row).description).toBe('prod');
     expect(a.runRows().map(({ label }) => label)).toEqual(['apply · run_1', 'apply · run_0']);
-    expect(a.runRows()[1]).toMatchObject({ description: expect.stringMatching(/^apply_failed /) });
+    expect(a.runRows()[1]).toMatchObject({ description: expect.stringMatching(/^apply failed /) });
   });
 
   test('expanded, with a read of its runs already under way when it settles, is redrawn at once all the same', async () => {
@@ -2229,10 +2233,10 @@ describe('a stack row as its apply settles', () => {
     await a.answerUnderWay([runs(run('run_1', 'auto_apply'))]);
     expect(a.t.item(a.row).description).toBe('prod');
     expect((await a.t.children(a.row)).map((row) => a.t.item(row))).toMatchObject([
-      { description: expect.stringMatching(/^apply_succeeded /) },
+      { description: expect.stringMatching(/^applied /) },
     ]);
     expect(a.runRows()).toMatchObject([
-      { description: expect.stringMatching(/^apply_succeeded /), contextValue: 'laceRun ended' },
+      { description: expect.stringMatching(/^applied /), contextValue: 'laceRun ended' },
     ]);
 
     await a.answer([
@@ -2294,7 +2298,7 @@ describe('a stack row as its apply settles', () => {
     expect(t.item(prodRow).description).toBe('prod');
     expect(t.item(qaRow).description).toBe('qa');
     expect((await t.children(qaRow)).map((row) => t.item(row))).toMatchObject([
-      { description: expect.stringMatching(/^auto_apply /) },
+      { description: expect.stringMatching(/^auto-applying /) },
     ]);
   });
 
@@ -2320,14 +2324,14 @@ describe('a stack row as its apply settles', () => {
     await a.settle(ended('apply_succeeded'));
     await a.answer([runs(run('run_1', 'awaiting_approval'))]);
     expect(a.runRows()).toMatchObject([
-      { description: expect.stringMatching(/^awaiting_approval /) },
+      { description: expect.stringMatching(/^awaiting approval /) },
     ]);
 
     a.t.runner.store.detach('notify', {});
     await settled();
     await a.tree.answered();
     expect(a.runRows()).toMatchObject([
-      { description: expect.stringMatching(/^awaiting_approval /) },
+      { description: expect.stringMatching(/^awaiting approval /) },
     ]);
   });
 
@@ -2340,7 +2344,7 @@ describe('a stack row as its apply settles', () => {
       ],
     });
     expect(a.t.item(a.row).description).toBe('prod · applying: runner');
-    expect(a.runRows()).toMatchObject([{ description: expect.stringMatching(/^auto_apply /) }]);
+    expect(a.runRows()).toMatchObject([{ description: expect.stringMatching(/^auto-applying /) }]);
   });
 
   test('collapsed, is redrawn without applying when it settles', async () => {

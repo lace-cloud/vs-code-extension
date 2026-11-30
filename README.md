@@ -19,7 +19,7 @@ diagnostics in the Problems panel, and adds palette commands for everything that
   the executable whose full path the setting `lace.binaryPath` names. On Windows that executable is `lace.exe`, and
   `where.exe lace` prints its path; the extension runs no `.cmd` or `.bat` shim, so name the `.exe`. In a remote window
   (Remote - SSH, WSL, a dev container, Codespaces) or `code serve-web`, the setting is the machine's: set it under the
-  **Remote** tab of Settings, to the CLI's path on that machine. The extension runs Lace CLI v2.66.0. It speaks engine protocol 17, which Lace CLI v2.66.0 speaks, and reads the engine
+  **Remote** tab of Settings, to the CLI's path on that machine. The extension runs Lace CLI v2.69.0. It speaks engine protocol 22, which Lace CLI v2.69.0 speaks, and reads the engine
   contract that release serves; a CLI of another protocol or another contract is refused when the engine starts, and the
   extension says what to update.
 - The module's directory inside a git repository: Generate writes Terraform only there, and git is how you review what it
@@ -283,7 +283,7 @@ what was applied.
   assistant to `lace_search_module_registry` to find the module.
 - A connection that names no output and no input wires the two instances as the canvas does when you drag one onto the
   other; pairs that tie come back for you to choose between.
-- A registry module named with a version (`author/name@version`) is placed at that version.
+- A registry module named with a version (`author/name/system@version`) is placed at that version.
 
 - The change tool opens the module's canvas tab beside the file you are editing, or brings it forward, without taking
   focus, so every edit lands where you can see it, one undo step each.
@@ -292,8 +292,8 @@ what was applied.
   Describe and Generate open no tab; Save acts only on a canvas that is open, since unsaved edits exist only there.
 - The validate tool and the two registry tools run as commands and take no session.
 
-Where VS Code's Language Model Tools API is not available (Cursor and other forks), the extension runs without its
-tools; your assistant works on the `.tf` files and with the `lace` CLI, and the canvas follows the files.
+Where VS Code's Language Model Tools API is not available, the extension runs without its tools; your assistant works
+on the `.tf` files and with the `lace` CLI, and the canvas follows the files.
 
 Your assistant editing the `.tf` files directly is a level of its own. The extension contributes instructions for it that
 apply to `.tf` files: a Lace module stays in Lace style and `lace module validate` says whether it is, generate pending

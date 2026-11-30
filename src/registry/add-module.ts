@@ -5,10 +5,11 @@
 // with no module closes it and offers the publishing guide the list
 // carries.
 import type * as vscode from 'vscode';
-import { documentOf, failureOf, failureText } from '../engine/command-outcome';
+import { failureOf, failureText } from '../engine/command-outcome';
 import {
   moduleKey,
   moduleLabel,
+  placement,
   type RegistryRow,
   versionTitle,
 } from '../protocol/registry-protocol';
@@ -40,7 +41,7 @@ export function addModuleToCanvas(options: {
 }): () => Promise<void> {
   const { api, reads, place, offers, report } = options;
   return async () => {
-    const listed = reads.list().then(documentOf);
+    const listed = reads.list();
     let picked: (vscode.QuickPickItem & { row: RegistryRow }) | undefined;
     try {
       picked = await pickFrom<vscode.QuickPickItem & { row: RegistryRow }>(
@@ -69,7 +70,6 @@ export function addModuleToCanvas(options: {
       return;
     }
     if (!picked) return;
-    const { author, name, version, status } = picked.row;
-    await place({ author, name, version }, status);
+    await place(...placement(picked.row, picked.row.version, undefined));
   };
 }

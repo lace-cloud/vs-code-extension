@@ -5,21 +5,43 @@
 import type { BoundPath, JsonOf } from '@lace-cloud/canvas/engine';
 import {
   type CommandOutcome,
+  commandDocument,
   commandOutcome,
   documentOf,
   failedWith,
   failureText,
 } from '../engine/command-outcome';
 import type { CommandsMapping } from '../engine/commands-mapping';
-import type { Read } from '../protocol/registry-protocol';
+import type { Read, RegistryRow } from '../protocol/registry-protocol';
 
 export const LIST_LIMIT = 500;
 
-// A module's registry reference, as the registry commands take it.
+// A module's registry reference, as the registry commands take it: the
+// module axis and the module's address (`moduleKey`),
+// `module/<author>/<name>/<system>`.
 const artifact = (key: string): string => `module/${key}`;
 
+// `registry list`'s document, each of its rows a module's, naming its system.
+export type ModuleList = Omit<JsonOf<'registry list'>, 'items'> & { items: RegistryRow[] };
+
+// The rows of the module axis, each naming the system its module is published
+// for. A module is named by its author, name and system, so a row without a
+// system names no module, and the list is refused rather than read.
+function moduleRows(rows: JsonOf<'registry list'>['items']): RegistryRow[] {
+  return rows.map((row) => {
+    if (row.system === null) {
+      throw new Error(
+        `The registry listed ${row.author}/${row.name} with no system, and a module is named by its author, name and system.`,
+      );
+    }
+    return { ...row, system: row.system };
+  });
+}
+
 export type RegistryReads = {
-  list: () => Promise<CommandOutcome<'registry list'>>;
+  // The module list. Rejects as a command that failed does (`commandDocument`),
+  // and when the list holds a row that names no system.
+  list: () => Promise<ModuleList>;
   get: (key: string) => Promise<CommandOutcome<'registry get'>>;
   describe: (key: string, version: string) => Promise<CommandOutcome<'registry describe'>>;
   // The organization registry reads are scoped to: the CLI's selection.
@@ -28,11 +50,13 @@ export type RegistryReads = {
 
 export function registryReads(commands: Pick<CommandsMapping, 'anywhere'>): RegistryReads {
   return {
-    list: async () =>
-      commandOutcome(await commands.anywhere(), 'registry list', {
+    list: async () => {
+      const list = await commandDocument(await commands.anywhere(), 'registry list', {
         axis: 'module',
         limit: LIST_LIMIT,
-      }),
+      });
+      return { ...list, items: moduleRows(list.items) };
+    },
     get: async (key) =>
       commandOutcome(await commands.anywhere(), 'registry get', {
         artifact: artifact(key),

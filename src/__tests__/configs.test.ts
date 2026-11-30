@@ -1,7 +1,9 @@
 // The repository's configuration names only what exists: each tsconfig
 // includes directories that hold tracked files, and each workflow runs on
-// the branches of the branch flow, `develop` and `main`. It reads the
-// index, never the working tree.
+// the branches of the branch flow, `develop` and `main`. The release tags a
+// version only once the Marketplace holds it, so a `vX.Y.Z` tag means the
+// Marketplace holds that version. It reads the index, never the working
+// tree.
 import { execFileSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
 
@@ -13,6 +15,13 @@ const tracked = (pattern: string): string[] => git('ls-files', pattern).split('\
 const directoryOf = (pattern: string): string => pattern.split(/[*?{[]/)[0];
 
 const BRANCH_FLOW = ['develop', 'main'];
+
+// A workflow's named steps, in the order they run: each the text from its
+// `- name:` line to the next one.
+const namedSteps = (path: string): string[] =>
+  git('show', `:${path}`)
+    .split(/^\s*- name: /m)
+    .slice(1);
 
 describe('the configuration', () => {
   test('every directory a tsconfig includes holds tracked files', () => {
@@ -38,5 +47,30 @@ describe('the configuration', () => {
       }
     }
     expect(named).toEqual([]);
+  });
+
+  // Catches a tag pushed before the Marketplace accepted its version: a
+  // publish that then fails leaves a `vX.Y.Z` tag naming a version nobody
+  // can install. A re-run publishes nothing twice: `--skip-duplicate`.
+  test('the release publishes the version to the Marketplace, skipping one already there, before it pushes its tag', () => {
+    const steps = namedSteps('.github/workflows/release.yml');
+    const publish = steps.findIndex((step) => /\bvsce publish\b/.test(step));
+    const tag = steps.findIndex((step) => /\bgit push origin\b/.test(step));
+
+    expect(publish).toBeGreaterThanOrEqual(0);
+    expect(steps[publish]).toContain('--skip-duplicate');
+    expect(tag).toBeGreaterThan(publish);
+  });
+
+  // Catches a tag step that looks for the tag in the job's own clone, which
+  // holds no tags (actions/checkout fetches with `--no-tags`): a re-run then
+  // pushes the tag again, origin refuses to update it, and the run fails
+  // before the GitHub Release.
+  test("the release's tag step asks origin whether the tag is there", () => {
+    const tag = namedSteps('.github/workflows/release.yml').find((step) =>
+      /\bgit push origin\b/.test(step),
+    );
+
+    expect(tag).toMatch(/\bgit ls-remote --exit-code --tags origin "refs\/tags\/v\$VERSION"/);
   });
 });

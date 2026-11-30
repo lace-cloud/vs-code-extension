@@ -1,4 +1,9 @@
-import type { ActionContribution, CommandFailure, LaceReason } from '@lace-cloud/canvas/engine';
+import {
+  type ActionContribution,
+  CORE_COMMAND_ACTIONS,
+  type CommandFailure,
+  type LaceReason,
+} from '@lace-cloud/canvas/engine';
 import { describe, expect, test, vi } from 'vitest';
 import type { Noticed } from '../../engine/runner-host';
 import { notice, type OfferActions, offeringPresenter, offersFor } from '../offers';
@@ -92,6 +97,15 @@ describe('the ways out of a failure', () => {
     );
     expect(shownBy(named.showErrorMessage)).toEqual([['no certification', 'Validate']]);
     expect(validate).toHaveBeenCalledWith({ kind: 'validate' });
+  });
+
+  // Catches a host table that names a reason a package action answers, such
+  // as a Lock providers of the host's own on `no_lockfile` beside the
+  // package's `lock-missing`: two definitions of one way out.
+  test("name none for a reason a package action answers: the package's action is its way out", () => {
+    const answered = CORE_COMMAND_ACTIONS.flatMap((action) => action.answers ?? []);
+    expect(answered).toContain('no_lockfile');
+    for (const reason of answered) expect(offersFor({ reason, message: reason })).toEqual([]);
   });
 
   test("one click is one choice: a button of the notice's own titled as an offer runs no offer", async () => {

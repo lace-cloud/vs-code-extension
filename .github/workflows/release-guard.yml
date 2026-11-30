@@ -13,7 +13,7 @@ name: Release Guard
 # Separate from release.yml so each workflow file has one purpose:
 #   release-guard.yml (this) — PR gate, no shipping
 #   release.yml              — push-to-main, actual ship (build .vsix,
-#                              tag, vsce publish, GitHub Release)
+#                              vsce publish, tag, GitHub Release)
 
 on:
   pull_request:

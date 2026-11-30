@@ -8,7 +8,9 @@ import {
 import type { MessageBridge } from '@lace-cloud/proto';
 import { describe, expect, test, vi } from 'vitest';
 import type * as vscode from 'vscode';
+import { fakeCommands } from '../../engine/__tests__/fake-commands';
 import type { RootHold } from '../../engine/root-sessions';
+import { createRunnerHost } from '../../engine/runner-host';
 import { folder, fsPath, uri } from '../../roots/__tests__/fake-uri';
 import type { AuthoringRoot } from '../../roots/authoring-roots';
 import { createRootState } from '../../state/root-state';
@@ -21,6 +23,19 @@ const prod: AuthoringRoot = { folder: repo, relative: 'infra/prod' };
 const other: AuthoringRoot = { folder: repo, relative: 'infra/other' };
 // The directory of `prod` as the engine is told it.
 const PROD = fsPath('/work/repo/infra/prod');
+// The lock `module lock` writes in `prod`; the CLI writes the paths of its
+// JSON with '/' on every system.
+const LOCK = {
+  path: '/work/repo/infra/prod',
+  lockfile: '/work/repo/infra/prod/.terraform.lock.hcl',
+  providers: [
+    {
+      address: 'registry.terraform.io/hashicorp/aws',
+      version: '5.0.0',
+      platforms: ['linux_amd64'],
+    },
+  ],
+};
 
 const frame = (over: Partial<CanvasSource> = {}): CanvasSource =>
   ({
@@ -116,6 +131,8 @@ function setup(
   const served: { bridge: MessageBridge; dispose: ReturnType<typeof vi.fn> }[] = [];
   const events: string[] = [];
   const reports: { what: string; error: unknown }[] = [];
+  // The title of each progress notification a run runs under.
+  const progress: (string | undefined)[] = [];
   // Who hears a change of the workspace's folders.
   const folderChanges = new Set<() => void>();
   const api = {
@@ -124,11 +141,17 @@ function setup(
       activeTextEditor: undefined as { viewColumn?: number } | undefined,
       ...editors.window,
       showInformationMessage: vi.fn(async () => undefined),
-      showWarningMessage: vi.fn(async () => undefined),
+      showWarningMessage: vi.fn(
+        async (_text: string, ..._buttons: Button[]): Promise<Button | undefined> => undefined,
+      ),
       showErrorMessage: vi.fn(
         async (_text: string, ..._buttons: Button[]): Promise<Button | undefined> => undefined,
       ),
       showTextDocument: vi.fn(async () => {}),
+      withProgress: vi.fn(async (opened: { title?: string }, task: () => Promise<unknown>) => {
+        progress.push(opened.title);
+        return task();
+      }),
     },
     commands: editors.commands,
     EventEmitter: editors.EventEmitter,
@@ -147,6 +170,7 @@ function setup(
       },
     },
     ViewColumn: { Active: -1, Beside: -2 },
+    ProgressLocation: { Notification: 15 },
     TabInputCustom: editors.TabInputCustom,
     Range: class {
       constructor(
@@ -198,6 +222,20 @@ function setup(
     openRecord: vi.fn(),
   };
   const validate = vi.fn(async () => {});
+  // The window's runner over commands that lock the providers of a root,
+  // with what its notices say.
+  const lace = fakeCommands({ 'module lock': { documents: [LOCK] } });
+  const ranNotices: [string, string][] = [];
+  const runner = createRunnerHost({
+    commands: () => lace.commands.anywhere(),
+    presenter: () => ({
+      notify: (level, text) => {
+        ranNotices.push([level, text]);
+      },
+    }),
+    answerer: (form) => form.cancel(),
+    onRunLog: () => {},
+  });
   // Import Existing Resources on a root, which settles when the test says.
   const imported: { root: AuthoringRoot; end: () => void }[] = [];
   const importResources = vi.fn(
@@ -218,6 +256,7 @@ function setup(
     claimSaving,
     offers,
     validate,
+    runner,
     importResources,
     generated,
     report: (what, error) => reports.push({ what, error }),
@@ -250,6 +289,9 @@ function setup(
     pageFocus,
     offers,
     validate,
+    invoked: lace.invoked,
+    progress,
+    ranNotices,
     importResources,
     imported,
     generated,
@@ -480,6 +522,7 @@ describe('ensure', () => {
       claimSaving: vi.fn(),
       offers: {} as never,
       validate: vi.fn(),
+      runner: { run: vi.fn() },
       importResources: vi.fn(),
       generated: vi.fn(),
       report: vi.fn(),
@@ -624,6 +667,46 @@ describe('the page and the host', () => {
       kind: 'openPortal',
       url: 'https://portal/teams/new',
     });
+  });
+
+  // Catches a canvas notice that offers no Lock providers on `no_lockfile`,
+  // or one of the host's own beside the package's `lock-missing`, and an
+  // answer run anywhere but the panel's root.
+  test("the page's Validate that names the refusal a Run of the tree meets for keeping no lockfile offers the package's Lock providers, which locks the providers of the panel's root through the window's runner", async () => {
+    const { canvasPanels, panels, api, validate, invoked, progress, ranNotices } = setup();
+    api.window.showWarningMessage.mockImplementation(async (_text, ...buttons) =>
+      clicked(buttons, 'Lock providers'),
+    );
+    await canvasPanels.ensure(prod);
+    const text =
+      'Valid for Lace — already-lace-style. /work/repo/infra/prod has no .terraform.lock.hcl — run `lace module lock` there and commit the lockfile it writes';
+    panels[0].receive({
+      ch: 'host',
+      frame: {
+        kind: 'notice',
+        notice: {
+          op: 'notify',
+          level: 'warn',
+          text,
+          failure: {
+            reason: 'no_lockfile',
+            message:
+              '/work/repo/infra/prod has no .terraform.lock.hcl — run `lace module lock` there and commit the lockfile it writes',
+          },
+        },
+      },
+    });
+    await macrotask();
+    expect(shownBy(api.window.showWarningMessage)).toEqual([[text, 'Lock providers']]);
+    expect(invoked).toEqual([{ cwd: PROD, path: 'module lock', args: {} }]);
+    expect(progress).toEqual(['Lock providers: infra/prod']);
+    expect(ranNotices).toEqual([
+      [
+        'info',
+        'Locked 1 provider in .terraform.lock.hcl. Commit it beside the tree. Then run the refused command again.',
+      ],
+    ]);
+    expect(validate).not.toHaveBeenCalled();
   });
 
   test("Import existing resources on the banner runs Import Existing Resources on the panel's root, and the call answers once it has ended", async () => {

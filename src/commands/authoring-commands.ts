@@ -17,7 +17,12 @@
 // window's runner: the package's bindings for them hand the presenter a
 // verdict line and no document, and with no session the report is the
 // command's document (below). Validate is also what a notice about a root
-// offers, on that root: `validate`.
+// offers, on that root: `validate`. A Validate of a tree a Run refuses
+// (`runRefusal`: `no_lockfile` for a root that keeps no lockfile) says the
+// refusal's message after its report, wherever the report lands, with the
+// ways out its reason names and the package actions that answer it
+// (`failureAnswers`), run through the window's runner over a `RunCtx`
+// naming the root, as a canvas page's notice offers them: Lock providers.
 //
 // Format and Convert write the root's Terraform, so each first saves the
 // root's Terraform files that have unsaved changes in an editor, as
@@ -68,6 +73,7 @@ import type * as vscode from 'vscode';
 import { saveFailureText } from '../autosave/autosave-policy';
 import { commandOutcome } from '../engine/command-outcome';
 import type { CommandsMapping } from '../engine/commands-mapping';
+import { failureAnswers, type RunnerHost } from '../engine/runner-host';
 import {
   type AuthoringRoot,
   fileUri,
@@ -77,7 +83,7 @@ import {
   rootToAct,
   rootUri,
 } from '../roots/authoring-roots';
-import { notice, type OfferActions, offersFor } from '../vscode/offers';
+import { notice, type OfferActions, offersFor, runNotice } from '../vscode/offers';
 import { type CanvasOperations, notDoneText } from './canvas-operations';
 import { saveBuffersBefore } from './terraform-buffers';
 
@@ -100,7 +106,10 @@ export type AuthoringApi = {
     | 'withProgress'
     | 'setStatusBarMessage'
   >;
-  workspace: Pick<typeof vscode.workspace, 'textDocuments' | 'openTextDocument'>;
+  workspace: Pick<
+    typeof vscode.workspace,
+    'textDocuments' | 'openTextDocument' | 'workspaceFolders'
+  >;
   commands: Pick<typeof vscode.commands, 'executeCommand'>;
   ProgressLocation: Pick<typeof vscode.ProgressLocation, 'Notification'>;
 };
@@ -113,6 +122,9 @@ export type AuthoringCommandsOptions = {
   log: Pick<vscode.OutputChannel, 'appendLine' | 'show'>;
   // What a failure's notice offers to do about it.
   offers: OfferActions;
+  // The window's runner, which runs a package action that answers the
+  // refusal a Validate names.
+  runner: Pick<RunnerHost, 'run'>;
 };
 
 const SHOW_REPORT = 'Show Report';
@@ -145,6 +157,15 @@ export function reportLines(
 }
 
 const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+// What a command left to do before the tree is committed or run, said after
+// its report: Convert's lock of a tree whose providers did not lock
+// (`lockFailed`), in the package's words with the button that runs it; or
+// the refusal a Run of a tree that validates meets (`runRefusal`), in its
+// own words, with what answers it.
+type Undone =
+  | { said: string; button: string; run: () => Promise<void> }
+  | { refusal: CommandFailure };
 
 // What a Validate of the root `label` reached: its verdict, when its run
 // reached one. A run that stopped short of a verdict (a tree Lace's rules
@@ -204,7 +225,7 @@ export type ModuleCommands = {
 };
 
 export function authoringCommands(options: AuthoringCommandsOptions): ModuleCommands {
-  const { api, sources, operations, commands, log, offers } = options;
+  const { api, sources, operations, commands, log, offers, runner } = options;
 
   const named = (verb: string, pointedAt?: vscode.Uri): Promise<AuthoringRoot | undefined> =>
     rootToAct(sources, api.window, verb, pointedAt);
@@ -321,13 +342,13 @@ export function authoringCommands(options: AuthoringCommandsOptions): ModuleComm
 
   // A report of the root: in Problems through the root's session when this
   // window holds it, else a notification with Show Report. `undone`, what
-  // the command left to do before the tree is committed, is said after the
-  // report at warn, with the button that does it, wherever the report lands.
+  // the command left to do before the tree is committed or run, is said
+  // after the report at warn, wherever the report lands.
   async function showReport(
     root: AuthoringRoot,
     summary: string,
     diagnostics: readonly Diagnostic[],
-    undone?: { said: string; button: string; run: () => Promise<void> },
+    undone?: Undone,
   ): Promise<void> {
     const held = operations.held(root);
     if (held && undone === undefined) {
@@ -337,6 +358,11 @@ export function authoringCommands(options: AuthoringCommandsOptions): ModuleComm
     const report = held
       ? `${summary}; the report is in Problems.`
       : `${summary}, ${count(diagnostics.length, 'diagnostic')}.`;
+    if (undone !== undefined && 'refusal' in undone) {
+      const text = `${report} ${undone.refusal.message}`;
+      if (await refusalAsked(root, text, undone.refusal, held)) logReport(root, text, diagnostics);
+      return;
+    }
     const text = undone === undefined ? report : `${report} ${undone.said}`;
     const buttons = [...(undone ? [undone.button] : []), ...(held ? [] : [SHOW_REPORT])];
     const answer = await (diagnostics.length === 0 && undone === undefined
@@ -346,7 +372,36 @@ export function authoringCommands(options: AuthoringCommandsOptions): ModuleComm
       await undone.run();
       return;
     }
-    if (answer !== SHOW_REPORT) return;
+    if (answer === SHOW_REPORT) logReport(root, text, diagnostics);
+  }
+
+  // Shows `text`, a report of `root` that names the refusal a Run of its
+  // tree meets, at warn, with the ways out the refusal's reason names
+  // (Validate on `root` among them) and the package actions that answer it,
+  // run through the window's runner over a `RunCtx` naming `root`, then
+  // Show Report unless the report is in Problems (`held`). Resolves whether
+  // Show Report was clicked.
+  async function refusalAsked(
+    root: AuthoringRoot,
+    text: string,
+    refusal: CommandFailure,
+    held: boolean,
+  ): Promise<boolean> {
+    const showReportItem = { title: SHOW_REPORT };
+    const chosen = await runNotice(
+      api,
+      runner,
+      { ...offers, validate: () => validate(root) },
+      { level: 'warn', text, offers: offersFor(refusal) },
+      failureAnswers({ root: rootPath(root) }, refusal),
+      held ? [] : [showReportItem],
+    );
+    return chosen === showReportItem;
+  }
+
+  // Show Report: the report `text` of `root` and each of its diagnostics, in
+  // the "Lace" Output channel.
+  function logReport(root: AuthoringRoot, text: string, diagnostics: readonly Diagnostic[]): void {
     for (const line of reportLines(root, text, diagnostics)) log.appendLine(line);
     log.show(true);
   }
@@ -357,7 +412,12 @@ export function authoringCommands(options: AuthoringCommandsOptions): ModuleComm
     [VALIDATE_MODULE]: inRoot(
       { verb: 'validate', doing: 'validating', path: 'module validate', args: {} },
       (root, label, document) =>
-        showReport(root, validatedText(label, document), diagnosticsOfDocument(document)),
+        showReport(
+          root,
+          validatedText(label, document),
+          diagnosticsOfDocument(document),
+          document.runRefusal === undefined ? undefined : { refusal: document.runRefusal },
+        ),
     ),
     [CONVERT_MODULE]: inRoot(
       { verb: 'convert', doing: 'converting', path: 'module convert', args: {} },
