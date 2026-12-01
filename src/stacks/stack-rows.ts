@@ -171,69 +171,41 @@ export type Notice = {
 };
 
 type ChangeRequest = Extract<RunOutcome, { kind: 'awaiting-approval' }>['changeRequest'];
-type ChangeRequirement = ChangeRequest['requirements'][number];
 type ChangeRecord = ChangeRequest['records'][number];
 
-// Who decides a requirement: Lace, or the change-management system whose
-// record settles it, named by that record once its system has opened it.
-function deciderSaid(requirement: ChangeRequirement, records: readonly ChangeRecord[]): string {
-  if (requirement.decidedBy === 'lace') return 'decided in Lace';
-  const record = records.find(({ id }) => id === requirement.recordId);
-  if (record === undefined) return 'decided in its change-management system';
-  if (record.externalRef === null) return `decided in ${record.kind} (record not opened yet)`;
-  return `decided in ${record.kind} ${record.externalRef}`;
-}
-
-// What the system decided on a record Lace has read: its decision, that it
-// awaits one, or that the system ended the record with none.
-function decisionSaid(record: ChangeRecord): string {
-  if (record.decision !== null) return `${record.decision} in ${record.kind}`;
-  return record.state === 'open' ? 'awaiting its decision' : 'ended with no decision';
-}
-
-// What a record says and offers, read once from its shape. A record its
-// system has not opened yet has only its system's kind; an opened one has
-// its reference, and once Lace has read them, the record's state, the
-// system's decision on it and its page, which it offers.
-function recordSaid(record: ChangeRecord): { line: string; offers: Offer[] } {
-  if (record.externalRef === null) return { line: `${record.kind}: not opened yet`, offers: [] };
-  const name = `${record.kind} ${record.externalRef}`;
-  const read =
-    record.state === null
-      ? `${name}: not read yet`
-      : `${name}: ${record.state}, ${decisionSaid(record)}`;
-  if (record.externalUrl === null) return { line: read, offers: [] };
-  return {
-    line: `${read}, ${record.externalUrl}`,
-    offers: [{ kind: 'openRecord', record: name, url: record.externalUrl }],
-  };
+// The page of a record its system has opened, when the record carries one,
+// offered by the record's own name: its system's kind and its reference.
+function recordPage({ kind: system, externalRef, externalUrl }: ChangeRecord): Offer[] {
+  return externalRef === null || externalUrl === null
+    ? []
+    : [{ kind: 'openRecord', record: `${system} ${externalRef}`, url: externalUrl }];
 }
 
 // What an apply held for approval says, from the change request its gate
 // event carries: the change request it waits on and its state, each
 // requirement with its state and its decider, and each record a
-// change-management system keeps of it, with its state, the system's
-// decision and its page. It offers the held Run's page in the portal, where
-// a requirement is decided, when the CLI named it, and the page of each
-// record that has one.
+// change-management system keeps of it. The words and lines are the CLI's,
+// carried beside each code (`stateWords`, `shownStateWords`, `deciderWords`,
+// a record's `line`) as `lace stack apply` prints them, never a state's code.
+// It offers the held Run's page in the portal, where a requirement is
+// decided, when the CLI named it, and the page of each record that has one.
 function awaitingNotice(
   slug: string,
-  { id, state, requirements, records }: ChangeRequest,
+  { id, stateWords, requirements, records }: ChangeRequest,
   runUrl: string | undefined,
 ): Notice {
-  const said = records.map(recordSaid);
   const runPage: Offer[] = runUrl === undefined ? [] : [{ kind: 'openPortal', url: runUrl }];
   return {
     level: 'info',
     text: [
-      `The change to ${slug} awaits approval: change request ${id}, ${state}.`,
+      `The change to ${slug} awaits approval: change request ${id}, ${stateWords}.`,
       ...requirements.map(
         (requirement) =>
-          `Requirement ${requirement.id}: ${requirement.state}, ${deciderSaid(requirement, records)}.`,
+          `Requirement ${requirement.id}: ${requirement.shownStateWords}, ${requirement.deciderWords}.`,
       ),
-      ...said.map(({ line }) => `Record ${line}.`),
+      ...records.map(({ line }) => `Record ${line}.`),
     ].join(' '),
-    offers: [...runPage, ...said.flatMap(({ offers }) => offers)],
+    offers: [...runPage, ...records.flatMap(recordPage)],
   };
 }
 
@@ -291,108 +263,20 @@ export function admittedLines({ run }: Pick<SettledRun, 'run'>): string[] {
 }
 
 type Preview = JsonOf<'stack preview'>;
-type Resolution = NonNullable<Preview['resolution']>;
-type GateBinding = Resolution['bindings'][number];
-type Decider = Resolution['decidedBy'][number];
-type PreviewEntry = Preview['advisories']['queue']['entries'][number];
 
-// What decided a resolution for one Binding: the rule that decided and the
-// conditions that fired, or that no rule decided.
-function decisionWhy({ ruleId, rulesFired }: Decider): string {
-  const why = [
-    ...(ruleId ? [`rule ${ruleId} decided`] : []),
-    ...(rulesFired.length === 0 ? [] : [`condition(s) ${rulesFired.join(', ')} fired`]),
-  ];
-  return why.length === 0 ? 'no rule decided' : why.join(', ');
-}
-
-// One Binding's own answer: its decision in the words the preview carries
-// for it, that an observing Binding's block never blocks the Run, and the
-// reason it gives.
-function bindingAnswer({ mode, decision, decisionWords, reason }: GateBinding): string {
-  const observed =
-    mode === 'observing' && decision === 'blocked'
-      ? ' (observing: an observing binding never blocks the Run)'
-      : '';
-  return `${decisionWords}${observed}${reason === '' ? '' : ` — ${reason}`}`;
-}
-
-// The gate's resolution as `lace stack preview` states it, each answer in the
-// words the preview carries for it (`lace stack preview -o json`), never its
-// code: its mode, that no Binding decided when none did, the reason of a
-// block or of an answer decided at apply, then one line per Binding that
-// decided it; when several Bindings answer, one line per Binding, by its name,
-// with its own answer.
-function gateText({ mode, modeWords, reason, decidedBy, bindings }: Resolution): string {
-  const why = mode === 'blocked' || mode === 'decided_at_apply' ? (reason ?? '') : '';
+// A preview as a read-only document: its title, then each part as `lace
+// stack preview` prints it and `-o json` carries it (`human`): the plan as
+// terraform shows it, which ends with terraform's own summary of it, the
+// gate's resolution, and the Advisories. A preview no gate applies to says so.
+export function previewText({ stack, treeHash, plan, resolution, advisories }: Preview): string {
   return [
-    `Gate: ${modeWords}${decidedBy.length === 0 ? ' — no binding decided' : ''}${why === '' ? '' : `: ${why}`}`,
-    ...decidedBy.map((decider) => `      binding ${decider.bindingId} — ${decisionWhy(decider)}`),
-    ...(bindings.length > 1
-      ? bindings.map(
-          (binding) =>
-            `  ${binding.name} (${binding.handler}, ${binding.mode}): ${bindingAnswer(binding)}`,
-        )
-      : []),
-  ].join('\n');
-}
-
-// One subject of the preview's Advisories: its leading Advisory's Agent,
-// confidence and summary (the subject itself when the Advisory offers no
-// summary), then whether the Agents disagree or how many agree.
-function entryText(entry: PreviewEntry): string {
-  const primary =
-    entry.kind === 'disagreement' ? entry.lanes[0].advisories[0] : entry.advisories[0];
-  const output = primary.outputJson;
-  const offered =
-    typeof output === 'object' && output !== null && 'summary' in output ? output.summary : null;
-  const summary =
-    typeof offered === 'string' && offered !== ''
-      ? offered
-      : `${entry.subject.riskCategory} on ${entry.subject.resourceUri}`;
-  const line = `${primary.emittedByDisplayName} (${Math.round(primary.confidenceScore * 100)}%): ${summary}`;
-  if (entry.kind === 'disagreement')
-    return `${line} — Agents disagree on ${entry.subject.riskCategory}`;
-  return entry.agentCount > 1 ? `${line} — ${entry.agentCount} Agents agree` : line;
-}
-
-// What the preview shows of the Agents bound at Preview: one line per
-// subject of its queue and how many are under the Preview's floor, or that
-// it shows none, then, where the plan cut how far back its Agents read the
-// stack's runs, the line the API words for it, then how many bound Agents
-// have not answered. A preview no Agent is bound at says so.
-function advisoriesText({ queue, window, pending, bound }: Preview['advisories']): string {
-  if (bound === 0) return 'Advisories: no Agent is installed and bound at Preview';
-  const listed =
-    queue.entries.length > 0
-      ? [
-          'Advisories:',
-          ...queue.entries.map((entry) => `  ${entryText(entry)}`),
-          ...(queue.belowFloor > 0 ? [`  ${queue.belowFloor} more under the Preview floor`] : []),
-        ]
-      : [
-          `Advisories: none${queue.belowFloor > 0 ? ` (${queue.belowFloor} under the Preview floor)` : ''}`,
-        ];
-  return [
-    ...listed,
-    ...(window === null ? [] : [`  ${window.line}`]),
-    ...(pending > 0 ? [`  ${pending} bound Agent(s) have not answered`] : []),
-  ].join('\n');
-}
-
-// A preview as a read-only document: the plan as terraform shows it, which
-// ends with terraform's own summary of it, the gate's resolution and the
-// Advisories.
-export function previewText(preview: Preview): string {
-  const { resolution } = preview;
-  return [
-    `Preview of ${preview.stack.slug} (tree ${preview.treeHash})`,
+    `Preview of ${stack.slug} (tree ${treeHash})`,
     '',
-    preview.plan.human,
+    plan.human,
     '',
-    resolution === null ? 'Gate: none applies' : gateText(resolution),
+    resolution === null ? 'Gate: none applies' : resolution.human,
     '',
-    advisoriesText(preview.advisories),
+    advisories.human,
     '',
   ].join('\n');
 }

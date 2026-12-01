@@ -88,22 +88,25 @@ const teams = (...slugs: string[]) => ({
   createUrl: TEAM_CREATE_URL,
 });
 
-// The Advisories of a preview of a stack no Agent is bound at Preview on.
+// The Advisories of a preview of a stack no Agent is bound at Preview on,
+// with the line `lace stack preview` prints for them.
 const NO_AGENT = {
   queue: { manifestation: 'preview', floor: 0.5, entries: [], belowFloor: 0 },
   truncated: false,
   window: null,
   pending: 0,
   bound: 0,
+  human: 'Advisories: no Agent is installed and bound at Preview',
 };
 // A gate no Binding decided, which applies the Run as it is, with the words
-// `lace stack preview` prints for its mode.
+// `lace stack preview` prints for its mode and the line it prints for it.
 const NO_GATE = {
   mode: 'auto_apply',
   modeWords: 'auto-apply',
   decidedBy: [],
   isAuthoringTimePreview: true,
   bindings: [],
+  human: 'Gate: auto-apply — no binding decided',
 };
 // A preview of prod: one bucket to add, an auto-applying gate, no Agent bound.
 const PROD_PREVIEW = {
@@ -2023,7 +2026,7 @@ describe('an apply', () => {
   test('held for approval, says what it waits on and offers the page of each record, which the window opens', async () => {
     const page = 'https://acme.atlassian.net/browse/CHG-42';
     const said =
-      'The change to prod awaits approval: change request chg_1, submitted. Requirement creq_policy: approved, decided in Lace. Requirement creq_jsm: pending, decided in jsm CHG-42. Record jsm CHG-42: open, awaiting its decision, https://acme.atlassian.net/browse/CHG-42.';
+      'The change to prod awaits approval: change request chg_1, awaiting approval. Requirement creq_policy: approved, decided in Lace. Requirement creq_jsm: awaiting approval, decided in jsm CHG-42. Record jsm CHG-42: open, awaiting its decision, https://acme.atlassian.net/browse/CHG-42.';
     const t = setup({
       root: prod,
       scripts: {
@@ -2037,10 +2040,27 @@ describe('an apply', () => {
               resolution: { mode: 'awaiting_approval' },
               changeRequest: {
                 id: 'chg_1',
-                state: 'submitted',
+                state: 'pending',
+                stateWords: 'awaiting approval',
                 requirements: [
-                  { id: 'creq_policy', state: 'approved', decidedBy: 'lace', recordId: null },
-                  { id: 'creq_jsm', state: 'pending', decidedBy: 'ecm', recordId: 'crec_jsm' },
+                  {
+                    id: 'creq_policy',
+                    state: 'approved',
+                    shownState: 'approved',
+                    shownStateWords: 'approved',
+                    decidedBy: 'lace',
+                    deciderWords: 'decided in Lace',
+                    recordId: null,
+                  },
+                  {
+                    id: 'creq_jsm',
+                    state: 'pending',
+                    shownState: 'pending',
+                    shownStateWords: 'awaiting approval',
+                    decidedBy: 'ecm',
+                    deciderWords: 'decided in jsm CHG-42',
+                    recordId: 'crec_jsm',
+                  },
                 ],
                 records: [
                   {
@@ -2051,6 +2071,7 @@ describe('an apply', () => {
                     externalUrl: page,
                     state: 'open',
                     decision: null,
+                    line: `jsm CHG-42: open, awaiting its decision, ${page}`,
                   },
                 ],
               },
