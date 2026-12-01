@@ -514,12 +514,16 @@ describe('the stacks of the current root', () => {
     });
     expect(runRows.map((row) => t.item(row))).toMatchObject([
       {
-        label: 'apply · run_1',
+        label: 'apply Run · run_1',
         description: 'applied · +1 ~2 -0',
         contextValue: 'laceRun ended portal',
         iconPath: { id: 'pass-filled' },
       },
-      { label: 'apply · run_2', contextValue: 'laceRun running', iconPath: { id: 'sync~spin' } },
+      {
+        label: 'apply Run · run_2',
+        contextValue: 'laceRun running',
+        iconPath: { id: 'sync~spin' },
+      },
     ]);
 
     await t.command(STACK_COMMANDS.openInPortal, runRows[0]);
@@ -805,7 +809,7 @@ describe('the stacks of the current root', () => {
     const [backRun] = await t.children(back);
     expect(calls.stk_2).toBe(2);
     expect(t.item(backRun)).toMatchObject({
-      label: 'apply · run_new',
+      label: 'apply Run · run_new',
       contextValue: 'laceRun ended',
     });
   });
@@ -2241,7 +2245,10 @@ describe('a stack row as its apply settles', () => {
     ]);
 
     expect(a.t.item(a.row).description).toBe('prod');
-    expect(a.runRows().map(({ label }) => label)).toEqual(['apply · run_1', 'apply · run_0']);
+    expect(a.runRows().map(({ label }) => label)).toEqual([
+      'apply Run · run_1',
+      'apply Run · run_0',
+    ]);
     expect(a.runRows()[1]).toMatchObject({ description: expect.stringMatching(/^apply failed /) });
   });
 
@@ -2268,7 +2275,10 @@ describe('a stack row as its apply settles', () => {
         run('run_0', 'apply_failed'),
       ),
     ]);
-    expect(a.runRows().map(({ label }) => label)).toEqual(['apply · run_1', 'apply · run_0']);
+    expect(a.runRows().map(({ label }) => label)).toEqual([
+      'apply Run · run_1',
+      'apply Run · run_0',
+    ]);
   });
 
   test('expanded, cancelled by someone else while it ran, is redrawn without applying when the notice says so, and its run row says cancelled', async () => {
@@ -2297,7 +2307,7 @@ describe('a stack row as its apply settles', () => {
     expect(a.runRows()).toMatchObject([{ label: 'No runs yet' }]);
 
     await a.answer([runs(run('run_1', 'apply_succeeded', { completedAt: COMPLETED }))]);
-    expect(a.runRows()).toMatchObject([{ label: 'apply · run_1' }]);
+    expect(a.runRows()).toMatchObject([{ label: 'apply Run · run_1' }]);
   });
 
   test("another stack's row, expanded, says nothing of the apply, and its runs are left as they were", async () => {
