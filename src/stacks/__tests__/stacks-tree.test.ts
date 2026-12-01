@@ -2026,7 +2026,7 @@ describe('an apply', () => {
   test('held for approval, says what it waits on and offers the page of each record, which the window opens', async () => {
     const page = 'https://acme.atlassian.net/browse/CHG-42';
     const said =
-      'The change to prod awaits approval: change request chg_1, awaiting approval. Requirement creq_policy: approved, decided in Lace. Requirement creq_jsm: awaiting approval, decided in jsm CHG-42. Record jsm CHG-42: open, awaiting its decision, https://acme.atlassian.net/browse/CHG-42.';
+      'The change to prod awaits approval: change request chg_1, awaiting approval. Requirement creq_policy: approved, decided in Lace. Requirement creq_jsm: awaiting approval, decided in Jira Service Management CHG-42. Record Jira Service Management CHG-42: awaiting its decision, https://acme.atlassian.net/browse/CHG-42.';
     const t = setup({
       root: prod,
       scripts: {
@@ -2058,7 +2058,7 @@ describe('an apply', () => {
                     shownState: 'pending',
                     shownStateWords: 'awaiting approval',
                     decidedBy: 'ecm',
-                    deciderWords: 'decided in jsm CHG-42',
+                    deciderWords: 'decided in Jira Service Management CHG-42',
                     recordId: 'crec_jsm',
                   },
                 ],
@@ -2067,11 +2067,13 @@ describe('an apply', () => {
                     id: 'crec_jsm',
                     changeManagementSystemId: 'cms_jsm',
                     kind: 'jsm',
+                    systemWords: 'Jira Service Management',
                     externalRef: 'CHG-42',
                     externalUrl: page,
                     state: 'open',
                     decision: null,
-                    line: `jsm CHG-42: open, awaiting its decision, ${page}`,
+                    shownState: 'awaiting_decision',
+                    line: `Jira Service Management CHG-42: awaiting its decision, ${page}`,
                   },
                 ],
               },
@@ -2080,7 +2082,7 @@ describe('an apply', () => {
           ],
         },
       },
-      answers: { [said]: 'Open jsm CHG-42' },
+      answers: { [said]: 'Open Jira Service Management CHG-42' },
     });
     const [row] = await t.children();
     await t.command(STACK_COMMANDS.apply, row);
@@ -2089,11 +2091,11 @@ describe('an apply', () => {
     expect(t.messages).toContainEqual({
       level: 'info',
       text: said,
-      buttons: ['Open jsm CHG-42', 'Show Output'],
+      buttons: ['Open Jira Service Management CHG-42', 'Show Output'],
     });
     expect(t.offers.openRecord).toHaveBeenCalledWith({
       kind: 'openRecord',
-      record: 'jsm CHG-42',
+      record: 'Jira Service Management CHG-42',
       url: page,
     });
     expect(t.shownChannels).toEqual([]);

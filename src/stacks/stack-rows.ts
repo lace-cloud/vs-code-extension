@@ -174,11 +174,12 @@ type ChangeRequest = Extract<RunOutcome, { kind: 'awaiting-approval' }>['changeR
 type ChangeRecord = ChangeRequest['records'][number];
 
 // The page of a record its system has opened, when the record carries one,
-// offered by the record's own name: its system's kind and its reference.
-function recordPage({ kind: system, externalRef, externalUrl }: ChangeRecord): Offer[] {
+// offered by the record's own name: its system in words (`systemWords`, the
+// CLI's) and its reference.
+function recordPage({ systemWords, externalRef, externalUrl }: ChangeRecord): Offer[] {
   return externalRef === null || externalUrl === null
     ? []
-    : [{ kind: 'openRecord', record: `${system} ${externalRef}`, url: externalUrl }];
+    : [{ kind: 'openRecord', record: `${systemWords} ${externalRef}`, url: externalUrl }];
 }
 
 // What an apply held for approval says, from the change request its gate
@@ -267,14 +268,14 @@ type Preview = JsonOf<'stack preview'>;
 // A preview as a read-only document: its title, then each part as `lace
 // stack preview` prints it and `-o json` carries it (`human`): the plan as
 // terraform shows it, which ends with terraform's own summary of it, the
-// gate's resolution, and the Advisories. A preview no gate applies to says so.
+// gate's resolution, and the Advisories.
 export function previewText({ stack, treeHash, plan, resolution, advisories }: Preview): string {
   return [
     `Preview of ${stack.slug} (tree ${treeHash})`,
     '',
     plan.human,
     '',
-    resolution === null ? 'Gate: none applies' : resolution.human,
+    resolution.human,
     '',
     advisories.human,
     '',

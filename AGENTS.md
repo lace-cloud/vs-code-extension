@@ -89,7 +89,7 @@ demand by the first caller. The binary is the `lace` on `PATH`, where the CLI's 
 `lace.exe` (Node runs no `.cmd` or `.bat` without a shell). VS Code answers an unset setting with the manifest's
 default, never the code's fallback, so the two are one value (`src/__tests__/manifest.test.ts`). The engine is spawned
 with a stdin pipe the manager holds and exits when it closes, so an extension host that dies takes its engine, sessions
-and locks with it. The extension speaks engine protocol 22 (`@lace-cloud/proto`'s `ENGINE_PROTOCOL_VERSION`), the
+and locks with it. The extension speaks engine protocol 23 (`@lace-cloud/proto`'s `ENGINE_PROTOCOL_VERSION`), the
 protocol of the CLI release `LACE_CLI_VERSION` names, and the handshake's protocol version and engine contract
 (`ENGINE_CONTRACT`) decide compatibility: `@lace-cloud/host` refuses an engine of another protocol or another contract
 with `EngineIdentityMismatchError`, and the message names which side to update, or, for an engine of this protocol built
@@ -354,19 +354,16 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   on the root that apply ran in, whose report lands where the palette's does. After them it offers each package action
   that answers the failure's reason (`failureAnswers`, as a notice of the window's runner does), run over the apply's
   own `RunCtx` under a progress notification: `no_lockfile` offers **Lock providers**, `module lock` in the apply's
-  root, whose notice names the lockfile it wrote. An apply held for approval says what the
-  Run waits on, from the change request its gate event carries: the change request and its state, each requirement
-  with its state and its decider as the gate event names it (Lace, or a change-management system), and each record a
-  change-management system keeps, by the system's kind and the record's reference, with the state Lace last read and
-  its page, or that it is not opened yet; each record with a page is offered as **Open <kind> <reference>**, which
-  opens that page. A preview opens as a read-only `lace-preview:` document once its plan lands: the plan as terraform
-  shows it, ending with terraform's own summary; the gate's resolution as `lace stack preview` states it, each
-  answer in the words its JSON carries (`modeWords`, `decisionWords`), never the code: its mode and a block's reason or
-  why it is decided at apply, one line per Binding that decided it with the rule that decided and the conditions that
-  fired, then, when several answer, one line per Binding, by its name, with its own answer; and the
-  Advisories. The
-  document is set to the language `lace-plan` as it opens; the manifest contributes that language with no file of its
-  own and with `editor.wordWrap` on, so its lines wrap.
+  root, whose notice names the lockfile it wrote. An apply held for approval says what the Run waits on, from the change
+  request its gate event carries, in the words and lines the CLI carries beside each code (`stateWords`,
+  `shownStateWords`, `deciderWords`, a record's `line`), never a state's code: the change request and its state, each
+  requirement with its state and its decider, and each record a change-management system keeps; each record that carries
+  its reference and its page is offered as **Open <system> <reference>**, the system named in the words the CLI carries
+  (`systemWords`), which opens that page. A preview opens as a read-only `lace-preview:` document once its plan lands:
+  each part as `lace stack preview` prints it and its JSON carries it (`plan.human`, `resolution.human`,
+  `advisories.human`), composing none: the plan as terraform shows it, ending with terraform's own summary; the gate's
+  resolution; and the Advisories. The document is set to the language `lace-plan` as it opens; the manifest contributes
+  that language with no file of its own and with `editor.wordWrap` on, so its lines wrap.
 - When the view names no root, the context key `lace.stacks.state` selects the welcome view by the reason `findRoot`
   gives (`rootlessState`): `noFolder` (Open Folder, VS Code's own `workbench.action.files.openFolder`), `noModule` (Open
   Canvas starts one), `severalModules` (Choose Module). When the stacks cannot be listed, or a read of the tree fails at
