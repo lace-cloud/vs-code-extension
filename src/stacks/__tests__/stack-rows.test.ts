@@ -339,7 +339,11 @@ describe('what an apply held for approval says', () => {
     const runPage = 'https://lace.cloud/acme/platform/stacks/stk_1/runs/run_9';
     expect(awaiting([byJsm], [jsm({})], runPage).offers).toEqual([
       { kind: 'openPortal', url: runPage },
-      { kind: 'openRecord', record: 'Jira Service Management CHG-42', url: 'https://acme.atlassian.net/browse/CHG-42' },
+      {
+        kind: 'openRecord',
+        record: 'Jira Service Management CHG-42',
+        url: 'https://acme.atlassian.net/browse/CHG-42',
+      },
     ]);
   });
 
@@ -371,7 +375,9 @@ describe('what an apply held for approval says', () => {
     const { text } = awaiting([byLace('pending', 'awaiting approval'), byJsm], []);
     expect(text).toContain('change request chg_1, awaiting approval.');
     expect(text).toContain('Requirement creq_policy: awaiting approval, decided in Lace.');
-    expect(text).toContain('Requirement creq_jsm: awaiting approval, decided in Jira Service Management CHG-42.');
+    expect(text).toContain(
+      'Requirement creq_jsm: awaiting approval, decided in Jira Service Management CHG-42.',
+    );
     expect(text).not.toContain('pending');
     expect(text).not.toContain('ecm');
   });

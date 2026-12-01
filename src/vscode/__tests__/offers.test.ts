@@ -131,7 +131,11 @@ describe("a change request's records", () => {
   test('are offered by the record each opens, and the one chosen opens its page', async () => {
     const shown = window('Open Jira Service Management CHG-7');
     const act = actions();
-    const page = { kind: 'openRecord', record: 'Jira Service Management CHG-7', url: 'https://jsm/CHG-7' } as const;
+    const page = {
+      kind: 'openRecord',
+      record: 'Jira Service Management CHG-7',
+      url: 'https://jsm/CHG-7',
+    } as const;
     const answer = await notice(
       { window: shown } as never,
       act,
