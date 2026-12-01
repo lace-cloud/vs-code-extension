@@ -88,22 +88,25 @@ const teams = (...slugs: string[]) => ({
   createUrl: TEAM_CREATE_URL,
 });
 
-// The Advisories of a preview of a stack no Agent is bound at Preview on.
+// The Advisories of a preview of a stack no Agent is bound at Preview on,
+// with the line `lace stack preview` prints for them.
 const NO_AGENT = {
   queue: { manifestation: 'preview', floor: 0.5, entries: [], belowFloor: 0 },
   truncated: false,
   window: null,
   pending: 0,
   bound: 0,
+  human: 'Advisories: no Agent is installed and bound at Preview',
 };
 // A gate no Binding decided, which applies the Run as it is, with the words
-// `lace stack preview` prints for its mode.
+// `lace stack preview` prints for its mode and the line it prints for it.
 const NO_GATE = {
   mode: 'auto_apply',
   modeWords: 'auto-apply',
   decidedBy: [],
   isAuthoringTimePreview: true,
   bindings: [],
+  human: 'Gate: auto-apply — no binding decided',
 };
 // A preview of prod: one bucket to add, an auto-applying gate, no Agent bound.
 const PROD_PREVIEW = {
@@ -511,12 +514,16 @@ describe('the stacks of the current root', () => {
     });
     expect(runRows.map((row) => t.item(row))).toMatchObject([
       {
-        label: 'apply · run_1',
+        label: 'apply Run · run_1',
         description: 'applied · +1 ~2 -0',
         contextValue: 'laceRun ended portal',
         iconPath: { id: 'pass-filled' },
       },
-      { label: 'apply · run_2', contextValue: 'laceRun running', iconPath: { id: 'sync~spin' } },
+      {
+        label: 'apply Run · run_2',
+        contextValue: 'laceRun running',
+        iconPath: { id: 'sync~spin' },
+      },
     ]);
 
     await t.command(STACK_COMMANDS.openInPortal, runRows[0]);
@@ -802,7 +809,7 @@ describe('the stacks of the current root', () => {
     const [backRun] = await t.children(back);
     expect(calls.stk_2).toBe(2);
     expect(t.item(backRun)).toMatchObject({
-      label: 'apply · run_new',
+      label: 'apply Run · run_new',
       contextValue: 'laceRun ended',
     });
   });
@@ -2023,7 +2030,7 @@ describe('an apply', () => {
   test('held for approval, says what it waits on and offers the page of each record, which the window opens', async () => {
     const page = 'https://acme.atlassian.net/browse/CHG-42';
     const said =
-      'The change to prod awaits approval: change request chg_1, submitted. Requirement creq_policy: approved, decided in Lace. Requirement creq_jsm: pending, decided in jsm CHG-42. Record jsm CHG-42: open, awaiting its decision, https://acme.atlassian.net/browse/CHG-42.';
+      'The change to prod awaits approval: change request chg_1, awaiting approval. Requirement creq_policy: approved, decided in Lace. Requirement creq_jsm: awaiting approval, decided in Jira Service Management CHG-42. Record Jira Service Management CHG-42: awaiting its decision, https://acme.atlassian.net/browse/CHG-42.';
     const t = setup({
       root: prod,
       scripts: {
@@ -2037,20 +2044,40 @@ describe('an apply', () => {
               resolution: { mode: 'awaiting_approval' },
               changeRequest: {
                 id: 'chg_1',
-                state: 'submitted',
+                state: 'pending',
+                stateWords: 'awaiting approval',
                 requirements: [
-                  { id: 'creq_policy', state: 'approved', decidedBy: 'lace', recordId: null },
-                  { id: 'creq_jsm', state: 'pending', decidedBy: 'ecm', recordId: 'crec_jsm' },
+                  {
+                    id: 'creq_policy',
+                    state: 'approved',
+                    shownState: 'approved',
+                    shownStateWords: 'approved',
+                    decidedBy: 'lace',
+                    deciderWords: 'decided in Lace',
+                    recordId: null,
+                  },
+                  {
+                    id: 'creq_jsm',
+                    state: 'pending',
+                    shownState: 'pending',
+                    shownStateWords: 'awaiting approval',
+                    decidedBy: 'ecm',
+                    deciderWords: 'decided in Jira Service Management CHG-42',
+                    recordId: 'crec_jsm',
+                  },
                 ],
                 records: [
                   {
                     id: 'crec_jsm',
                     changeManagementSystemId: 'cms_jsm',
                     kind: 'jsm',
+                    systemWords: 'Jira Service Management',
                     externalRef: 'CHG-42',
                     externalUrl: page,
                     state: 'open',
                     decision: null,
+                    shownState: 'awaiting_decision',
+                    line: `Jira Service Management CHG-42: awaiting its decision, ${page}`,
                   },
                 ],
               },
@@ -2059,7 +2086,7 @@ describe('an apply', () => {
           ],
         },
       },
-      answers: { [said]: 'Open jsm CHG-42' },
+      answers: { [said]: 'Open Jira Service Management CHG-42' },
     });
     const [row] = await t.children();
     await t.command(STACK_COMMANDS.apply, row);
@@ -2068,11 +2095,11 @@ describe('an apply', () => {
     expect(t.messages).toContainEqual({
       level: 'info',
       text: said,
-      buttons: ['Open jsm CHG-42', 'Show Output'],
+      buttons: ['Open Jira Service Management CHG-42', 'Show Output'],
     });
     expect(t.offers.openRecord).toHaveBeenCalledWith({
       kind: 'openRecord',
-      record: 'jsm CHG-42',
+      record: 'Jira Service Management CHG-42',
       url: page,
     });
     expect(t.shownChannels).toEqual([]);
@@ -2218,7 +2245,10 @@ describe('a stack row as its apply settles', () => {
     ]);
 
     expect(a.t.item(a.row).description).toBe('prod');
-    expect(a.runRows().map(({ label }) => label)).toEqual(['apply · run_1', 'apply · run_0']);
+    expect(a.runRows().map(({ label }) => label)).toEqual([
+      'apply Run · run_1',
+      'apply Run · run_0',
+    ]);
     expect(a.runRows()[1]).toMatchObject({ description: expect.stringMatching(/^apply failed /) });
   });
 
@@ -2245,7 +2275,10 @@ describe('a stack row as its apply settles', () => {
         run('run_0', 'apply_failed'),
       ),
     ]);
-    expect(a.runRows().map(({ label }) => label)).toEqual(['apply · run_1', 'apply · run_0']);
+    expect(a.runRows().map(({ label }) => label)).toEqual([
+      'apply Run · run_1',
+      'apply Run · run_0',
+    ]);
   });
 
   test('expanded, cancelled by someone else while it ran, is redrawn without applying when the notice says so, and its run row says cancelled', async () => {
@@ -2274,7 +2307,7 @@ describe('a stack row as its apply settles', () => {
     expect(a.runRows()).toMatchObject([{ label: 'No runs yet' }]);
 
     await a.answer([runs(run('run_1', 'apply_succeeded', { completedAt: COMPLETED }))]);
-    expect(a.runRows()).toMatchObject([{ label: 'apply · run_1' }]);
+    expect(a.runRows()).toMatchObject([{ label: 'apply Run · run_1' }]);
   });
 
   test("another stack's row, expanded, says nothing of the apply, and its runs are left as they were", async () => {

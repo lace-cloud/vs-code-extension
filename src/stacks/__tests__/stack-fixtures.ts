@@ -71,6 +71,7 @@ export const run = (
   orgId: 'org_1',
   teamId: 'team_1',
   kind: 'apply',
+  kindWords: 'apply Run',
   status,
   statusWords: APPLY_STATUS_WORDS[status],
   initiatedVia: 'cli',

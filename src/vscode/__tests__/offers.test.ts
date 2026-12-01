@@ -129,19 +129,23 @@ describe('the ways out of a failure', () => {
 
 describe("a change request's records", () => {
   test('are offered by the record each opens, and the one chosen opens its page', async () => {
-    const shown = window('Open jsm CHG-7');
+    const shown = window('Open Jira Service Management CHG-7');
     const act = actions();
-    const page = { kind: 'openRecord', record: 'jsm CHG-7', url: 'https://jsm/CHG-7' } as const;
+    const page = {
+      kind: 'openRecord',
+      record: 'Jira Service Management CHG-7',
+      url: 'https://jsm/CHG-7',
+    } as const;
     const answer = await notice(
       { window: shown } as never,
       act,
       'info',
       'awaits approval',
-      [{ kind: 'openRecord', record: 'snow CHG-1', url: 'https://snow/CHG-1' }, page],
+      [{ kind: 'openRecord', record: 'GLPI 118', url: 'https://glpi/118' }, page],
       [{ title: 'Show Output' }],
     );
     expect(shownBy(shown.showInformationMessage)).toEqual([
-      ['awaits approval', 'Open snow CHG-1', 'Open jsm CHG-7', 'Show Output'],
+      ['awaits approval', 'Open GLPI 118', 'Open Jira Service Management CHG-7', 'Show Output'],
     ]);
     expect(answer).toBeUndefined();
     expect(act.openRecord).toHaveBeenCalledOnce();

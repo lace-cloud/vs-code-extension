@@ -16,31 +16,15 @@ import {
 } from '../stack-rows';
 import { run, stack } from './stack-fixtures';
 
-// One Binding's own answer at the gate, with the words `lace stack preview`
-// prints for it, and one Binding that decided it.
-type Binding = {
-  bindingId: string;
-  name: string;
-  handler: string;
-  mode: string;
-  decision: string;
-  decisionWords: string;
-  reason: string;
-};
-type Decider = {
-  bindingId: string;
-  bindingName: string | null;
-  ruleId?: string;
-  rulesFired: string[];
-};
-
-// The Advisories of a preview: none, from one bound Agent that answered.
+// The Advisories of a preview: none, from one bound Agent that answered,
+// with the lines `lace stack preview` prints for them.
 const NO_ADVISORIES = {
   queue: { manifestation: 'preview', floor: 0.5, entries: [] as object[], belowFloor: 0 },
   truncated: false,
   window: null,
   pending: 0,
   bound: 1,
+  human: 'Advisories: none',
 };
 
 // The plan of a preview as terraform shows it, which ends with terraform's
@@ -56,18 +40,11 @@ const HUMAN = [
   'Plan: 1 to add, 0 to change, 0 to destroy.',
 ].join('\n');
 
-// A preview whose gate resolution gives `reason`: awaiting approval, which
-// `lace stack preview` words "approval required", decided by one Binding's
-// rule, unless `more` says otherwise.
+// A preview whose gate resolution is awaiting approval, which `lace stack
+// preview` words "approval required", decided by one Binding's rule, with the
+// lines it prints for it, unless `more` says otherwise.
 const preview = (
-  reason: string,
-  more: {
-    mode?: string;
-    modeWords?: string;
-    decidedBy?: Decider[];
-    approvalMode?: string;
-    bindings?: Binding[];
-  } = {},
+  more: { mode?: string; modeWords?: string; decidedBy?: object[]; human?: string } = {},
   advisories: object = NO_ADVISORIES,
 ) =>
   parseBound('stack preview', {
@@ -80,17 +57,13 @@ const preview = (
     resolution: {
       mode: 'awaiting_approval',
       modeWords: 'approval required',
-      reason,
       decidedBy: [
         { bindingId: 'hbnd_prod', bindingName: 'prod-gate', ruleId: 'prod-apply', rulesFired: [] },
       ],
       isAuthoringTimePreview: true,
+      bindings: [],
+      human: 'Gate: approval required\n      Binding prod-gate — rule prod-apply decided',
       ...more,
-      bindings: (more.bindings ?? []).map((binding) => ({
-        ...binding,
-        rulesFired: [],
-        approvalMode: null,
-      })),
     },
     advisories,
   });
@@ -109,7 +82,7 @@ const gate = (text: string): string[] => part(text, 'Gate:');
 
 describe("a preview's document", () => {
   test("holds the plan as terraform shows it, whose summary is the document's one Plan line, then the gate's resolution", () => {
-    const text = previewText(preview(''));
+    const text = previewText(preview());
     const lines = text.split('\n');
     expect(lines.filter((line) => line.startsWith('Plan:'))).toEqual([
       'Plan: 1 to add, 0 to change, 0 to destroy.',
@@ -117,289 +90,35 @@ describe("a preview's document", () => {
     expect(lines.slice(0, 11)).toEqual(['Preview of prod (tree h1)', '', ...HUMAN.split('\n'), '']);
     expect(gate(text)).toEqual([
       'Gate: approval required',
-      '      binding hbnd_prod — rule prod-apply decided',
+      '      Binding prod-gate — rule prod-apply decided',
     ]);
   });
-});
 
-// The gate's resolution as `lace stack preview` states it, each answer in
-// the words the preview carries for it, never its code: its mode, the reason
-// of a block or of an answer decided at apply, one line per Binding that
-// decided it, then, when several Bindings answer, one answer per Binding, by
-// its name.
-describe("a preview's gate resolution", () => {
-  test('names each Binding that decided it, with the rule that decided and the conditions that fired', () => {
+  test("ends with the Advisories, after the gate's resolution", () => {
+    expect(previewText(preview()).endsWith('\n\nAdvisories: none\n')).toBe(true);
+  });
+
+  // Catches the extension composing its own gate or Advisories lines: from
+  // these fields it could compose neither the observing Binding's line nor
+  // the incomplete assessment's. The lines stand for the CLI's, so the
+  // Bindings they name need not be the fixture's.
+  test('prints the gate and the Advisories in the lines the CLI carries, composing none', () => {
+    const gateLines =
+      'Gate: auto-apply — no binding decided\n  Binding cost (acme/cost, observing): blocked (observing: an observing binding never blocks the Run) — over budget';
+    const advisoryLines =
+      'Advisories: none\n  Incomplete assessment: some plan risk checks were unavailable; advisories may reflect an earlier assessment';
     const text = previewText(
-      preview('', {
-        decidedBy: [
-          {
-            bindingId: 'hbnd_prod',
-            bindingName: 'prod-gate',
-            ruleId: 'prod',
-            rulesFired: ['no-deletes', 'big-change'],
-          },
-          { bindingId: 'hbnd_security', bindingName: 'security', rulesFired: ['changes-iam'] },
-        ],
-      }),
-    );
-    expect(gate(text)).toEqual([
-      'Gate: approval required',
-      '      binding hbnd_prod — rule prod decided, condition(s) no-deletes, big-change fired',
-      '      binding hbnd_security — condition(s) changes-iam fired',
-    ]);
-  });
-
-  test('says when no Binding decided it, and when a Binding decided it by no rule', () => {
-    expect(
-      gate(
-        previewText(preview('', { mode: 'auto_apply', modeWords: 'auto-apply', decidedBy: [] })),
+      preview(
+        { mode: 'auto_apply', modeWords: 'auto-apply', decidedBy: [], human: gateLines },
+        {
+          ...NO_ADVISORIES,
+          queue: { ...NO_ADVISORIES.queue, incompleteAssessment: true },
+          human: advisoryLines,
+        },
       ),
-    ).toEqual(['Gate: auto-apply — no binding decided']);
-    expect(
-      gate(
-        previewText(
-          preview('', {
-            decidedBy: [{ bindingId: 'hbnd_drift', bindingName: null, rulesFired: [] }],
-          }),
-        ),
-      ),
-    ).toEqual(['Gate: approval required', '      binding hbnd_drift — no rule decided']);
-  });
-
-  test('gives the reason of a block, with no dangling colon when it gives none', () => {
-    const blocked = (reason: string) =>
-      gate(
-        previewText(
-          preview(reason, {
-            mode: 'blocked',
-            modeWords: 'blocked',
-            decidedBy: [
-              {
-                bindingId: 'hbnd_freeze',
-                bindingName: 'freeze',
-                ruleId: 'r_freeze',
-                rulesFired: ['block-adds'],
-              },
-            ],
-          }),
-        ),
-      )[0];
-    expect(blocked('Freeze: adds are blocked')).toBe('Gate: blocked: Freeze: adds are blocked');
-    expect(blocked('')).toBe('Gate: blocked');
-  });
-
-  test('says why an answer is decided at apply', () => {
-    expect(
-      gate(
-        previewText(
-          preview('it reads the stack’s drift when the run reaches the gate', {
-            mode: 'decided_at_apply',
-            modeWords: 'decided at apply',
-          }),
-        ),
-      )[0],
-    ).toBe('Gate: decided at apply: it reads the stack’s drift when the run reaches the gate');
-  });
-
-  test('gives no reason for an answer that is neither a block nor decided at apply, whatever approval it asks for', () => {
-    expect(
-      gate(
-        previewText(
-          preview('a change to prod needs approval', { approvalMode: 'single_approver' }),
-        ),
-      ),
-    ).toEqual(['Gate: approval required', '      binding hbnd_prod — rule prod-apply decided']);
-  });
-
-  test('when several Bindings answer, is followed by one line per Binding, by its name, with its own answer in the words the preview carries for it', () => {
-    const text = previewText(
-      preview('', {
-        bindings: [
-          {
-            bindingId: 'hbnd_prod',
-            name: 'prod-gate',
-            handler: 'lace/approval-policy',
-            mode: 'gating',
-            decision: 'awaiting_approval',
-            decisionWords: 'approval required',
-            reason: 'a change to prod needs approval',
-          },
-          {
-            bindingId: 'hbnd_cost',
-            name: 'cost',
-            handler: 'acme/cost',
-            mode: 'observing',
-            decision: 'blocked',
-            decisionWords: 'blocked',
-            reason: 'over budget',
-          },
-          {
-            bindingId: 'hbnd_tags',
-            name: 'tags',
-            handler: 'acme/tags',
-            mode: 'gating',
-            decision: 'abstain',
-            decisionWords: 'no opinion',
-            reason: '',
-          },
-          {
-            bindingId: 'hbnd_actor',
-            name: 'actor',
-            handler: 'acme/actor',
-            mode: 'gating',
-            decision: 'decided_at_apply',
-            decisionWords: 'decided at apply',
-            reason: 'reads the submitting actor',
-          },
-        ],
-      }),
     );
-    expect(gate(text)).toEqual([
-      'Gate: approval required',
-      '      binding hbnd_prod — rule prod-apply decided',
-      '  prod-gate (lace/approval-policy, gating): approval required — a change to prod needs approval',
-      '  cost (acme/cost, observing): blocked (observing: an observing binding never blocks the Run) — over budget',
-      '  tags (acme/tags, gating): no opinion',
-      '  actor (acme/actor, gating): decided at apply — reads the submitting actor',
-    ]);
-  });
-
-  test('when one Binding answers, the resolution is its answer and it is not listed again', () => {
-    const text = previewText(
-      preview('', {
-        bindings: [
-          {
-            bindingId: 'hbnd_prod',
-            name: 'prod-gate',
-            handler: 'lace/approval-policy',
-            mode: 'gating',
-            decision: 'awaiting_approval',
-            decisionWords: 'approval required',
-            reason: '',
-          },
-        ],
-      }),
-    );
-    expect(gate(text)).toEqual([
-      'Gate: approval required',
-      '      binding hbnd_prod — rule prod-apply decided',
-    ]);
-  });
-});
-
-// An Advisory of `agent` at `confidence` whose output is `output`.
-const advisory = (agent: string, confidence: number, output: unknown = {}) => ({
-  id: `adv_${agent}`,
-  orgId: 'org_test',
-  contextRunId: null,
-  contextInstallId: null,
-  contextStackId: 'stack-a',
-  contextTreeHash: 'th1',
-  contextIncidentId: null,
-  contextFormOpeningId: null,
-  consumerActorKind: null,
-  consumerActorId: null,
-  actedOn: null,
-  actedAt: null,
-  actedBy: null,
-  feedbackThumbs: null,
-  feedbackText: null,
-  emitterKind: 'external',
-  emitterHeededRate: 1,
-  manifestation: 'preview',
-  emittedByInstallId: `inst_${agent}`,
-  emittedByDisplayName: agent,
-  confidenceScore: confidence,
-  producedAt: '2026-10-13T00:00:00Z',
-  outputJson: output,
-  read: { plan: 'team', since: null, cites: [] },
-});
-
-const SUBJECT = {
-  resourceUri: 'aws_s3_bucket.b',
-  riskCategory: 'public_access',
-  remediationKind: 'block_public_access',
-};
-
-// The Advisories part of the document of a preview whose Advisories are
-// `advisories`.
-const advisoriesOf = (advisories: object): string[] =>
-  part(previewText(preview('', {}, advisories)), 'Advisories:');
-
-describe("a preview's Advisories", () => {
-  test('of a stack no Agent is bound at Preview on say so', () => {
-    expect(advisoriesOf({ ...NO_ADVISORIES, bound: 0 })).toEqual([
-      'Advisories: no Agent is installed and bound at Preview',
-    ]);
-  });
-
-  test('that list none say so, with how many are under the Preview floor', () => {
-    expect(advisoriesOf(NO_ADVISORIES)).toEqual(['Advisories: none']);
-    expect(
-      advisoriesOf({ ...NO_ADVISORIES, queue: { ...NO_ADVISORIES.queue, belowFloor: 2 } }),
-    ).toEqual(['Advisories: none (2 under the Preview floor)']);
-  });
-
-  test("list one line per subject: the leading Advisory's Agent, confidence and summary, then whether Agents agree or disagree", () => {
-    const lines = advisoriesOf({
-      ...NO_ADVISORIES,
-      queue: {
-        ...NO_ADVISORIES.queue,
-        entries: [
-          {
-            kind: 'consensus',
-            subject: { ...SUBJECT, remediationFingerprint: 'f1' },
-            advisories: [
-              advisory('Guard', 0.92, { summary: 'The bucket is public' }),
-              advisory('Sentry', 0.8),
-            ],
-            agentCount: 2,
-          },
-          {
-            kind: 'consensus',
-            subject: { ...SUBJECT, remediationFingerprint: 'f2' },
-            advisories: [advisory('Guard', 0.6, { summary: 7 })],
-            agentCount: 1,
-          },
-          {
-            kind: 'disagreement',
-            subject: SUBJECT,
-            lanes: [
-              {
-                remediationFingerprint: 'f1',
-                advisories: [advisory('Guard', 0.75, { summary: 'Block public access' })],
-              },
-              { remediationFingerprint: 'f3', advisories: [advisory('Sentry', 0.7)] },
-            ],
-          },
-        ],
-        belowFloor: 1,
-      },
-      pending: 2,
-    });
-    expect(lines).toEqual([
-      'Advisories:',
-      '  Guard (92%): The bucket is public — 2 Agents agree',
-      '  Guard (60%): public_access on aws_s3_bucket.b',
-      '  Guard (75%): Block public access — Agents disagree on public_access',
-      '  1 more under the Preview floor',
-      '  2 bound Agent(s) have not answered',
-    ]);
-  });
-
-  test('name how far back their Agents read where the plan cut it, in the line the API words', () => {
-    const line = "Lace's Agents read this Stack's Runs from Oct 20. 9 older Runs not read on Free.";
-    expect(
-      advisoriesOf({
-        ...NO_ADVISORIES,
-        window: { plan: 'free', since: '2026-10-20T00:00:00.000Z', notRead: 9, line },
-        pending: 1,
-      }),
-    ).toEqual(['Advisories: none', `  ${line}`, '  1 bound Agent(s) have not answered']);
-  });
-
-  test("end the document, after the gate's resolution", () => {
-    expect(previewText(preview('')).endsWith('\n\nAdvisories: none\n')).toBe(true);
+    expect(text).toContain(gateLines);
+    expect(text).toContain(advisoryLines);
   });
 });
 
@@ -441,18 +160,20 @@ describe("a stack row's look", () => {
 });
 
 describe("a run row's status", () => {
-  // Catches a row that prints the status code (`auto_apply`) where `run
-  // list` gives its words in the Run's kind, and an icon read from those
-  // words rather than from the code.
+  // Catches a row that prints the status code (`auto_apply`) or the kind
+  // code (`destroy`) where `run list` gives their words, and an icon read
+  // from those words rather than from the code.
   test('is said in the words of its kind, as run list prints them, and its icon is read from its code', () => {
     const destroying = {
       ...run('run_1', 'auto_apply'),
       kind: 'destroy',
+      kindWords: 'destroy Run',
       statusWords: 'auto-destroying',
     };
     const look = runLook(destroying);
-    expect(look.label).toBe('destroy · run_1');
+    expect(look.label).toBe('destroy Run · run_1');
     expect(look.description).toBe('auto-destroying · +1 ~2 -0');
+    expect(look.tooltip.split('\n')).toContain('Kind: destroy Run');
     expect(look.tooltip.split('\n')).toContain('Status: auto-destroying');
     expect(look.icon).toBe('sync~spin');
   });
@@ -550,7 +271,13 @@ describe('what an apply held for approval says', () => {
     outcomeNotice('prod', {
       outcome: {
         kind: 'awaiting-approval',
-        changeRequest: { id: 'chg_1', state: 'submitted', requirements, records },
+        changeRequest: {
+          id: 'chg_1',
+          state: 'pending',
+          stateWords: 'awaiting approval',
+          requirements,
+          records,
+        },
       },
       run: url === undefined ? null : run('run_1', 'awaiting_approval', { url }),
     });
@@ -558,42 +285,52 @@ describe('what an apply held for approval says', () => {
     id: 'crec_jsm',
     changeManagementSystemId: 'cms_jsm',
     kind: 'jsm',
+    systemWords: 'Jira Service Management',
     externalRef: 'CHG-42',
     externalUrl: 'https://acme.atlassian.net/browse/CHG-42',
     state: 'open',
     decision: null,
+    shownState: 'awaiting_decision',
+    line: 'Jira Service Management CHG-42: awaiting its decision, https://acme.atlassian.net/browse/CHG-42',
     ...fields,
   });
   const byJsm: Requirement = {
     id: 'creq_jsm',
     state: 'pending',
+    shownState: 'pending',
+    shownStateWords: 'awaiting approval',
     decidedBy: 'ecm',
+    deciderWords: 'decided in Jira Service Management CHG-42',
     recordId: 'crec_jsm',
   };
+  // A requirement Lace decides, in `state`, which it shows as it is, with
+  // the words the CLI prints for it.
+  const byLace = (state: string, shownStateWords: string): Requirement => ({
+    id: 'creq_policy',
+    state,
+    shownState: state,
+    shownStateWords,
+    decidedBy: 'lace',
+    deciderWords: 'decided in Lace',
+    recordId: null,
+  });
 
   test('a change request Lace alone decides names its requirement, and offers nothing to open', () => {
-    expect(
-      awaiting([{ id: 'creq_policy', state: 'pending', decidedBy: 'lace', recordId: null }], []),
-    ).toEqual({
+    expect(awaiting([byLace('pending', 'awaiting approval')], [])).toEqual({
       level: 'info',
-      text: 'The change to prod awaits approval: change request chg_1, submitted. Requirement creq_policy: pending, decided in Lace.',
+      text: 'The change to prod awaits approval: change request chg_1, awaiting approval. Requirement creq_policy: awaiting approval, decided in Lace.',
       offers: [],
     });
   });
 
   test('a requirement a change-management system decides names the record that settles it, the record its state, the system’s decision and its page, and offers the page', () => {
-    expect(
-      awaiting(
-        [{ id: 'creq_policy', state: 'approved', decidedBy: 'lace', recordId: null }, byJsm],
-        [jsm({})],
-      ),
-    ).toEqual({
+    expect(awaiting([byLace('approved', 'approved'), byJsm], [jsm({})])).toEqual({
       level: 'info',
-      text: 'The change to prod awaits approval: change request chg_1, submitted. Requirement creq_policy: approved, decided in Lace. Requirement creq_jsm: pending, decided in jsm CHG-42. Record jsm CHG-42: open, awaiting its decision, https://acme.atlassian.net/browse/CHG-42.',
+      text: 'The change to prod awaits approval: change request chg_1, awaiting approval. Requirement creq_policy: approved, decided in Lace. Requirement creq_jsm: awaiting approval, decided in Jira Service Management CHG-42. Record Jira Service Management CHG-42: awaiting its decision, https://acme.atlassian.net/browse/CHG-42.',
       offers: [
         {
           kind: 'openRecord',
-          record: 'jsm CHG-42',
+          record: 'Jira Service Management CHG-42',
           url: 'https://acme.atlassian.net/browse/CHG-42',
         },
       ],
@@ -604,41 +341,60 @@ describe('what an apply held for approval says', () => {
     const runPage = 'https://lace.cloud/acme/platform/stacks/stk_1/runs/run_9';
     expect(awaiting([byJsm], [jsm({})], runPage).offers).toEqual([
       { kind: 'openPortal', url: runPage },
-      { kind: 'openRecord', record: 'jsm CHG-42', url: 'https://acme.atlassian.net/browse/CHG-42' },
+      {
+        kind: 'openRecord',
+        record: 'Jira Service Management CHG-42',
+        url: 'https://acme.atlassian.net/browse/CHG-42',
+      },
     ]);
   });
 
-  test('a record says the decision its system took on it', () => {
-    expect(awaiting([byJsm], [jsm({ decision: 'approved' })]).text).toContain(
-      'Record jsm CHG-42: open, approved in jsm, https://acme.atlassian.net/browse/CHG-42.',
-    );
-  });
-
-  test('a record its system ended with no decision says so', () => {
-    expect(awaiting([byJsm], [jsm({ state: 'cancelled' })]).text).toContain(
-      'Record jsm CHG-42: cancelled, ended with no decision, https://acme.atlassian.net/browse/CHG-42.',
-    );
-  });
-
   test('a record its system has not opened yet says so, names its system as the decider, and has no page to offer', () => {
-    expect(awaiting([byJsm], [jsm({ externalRef: null, externalUrl: null, state: null })])).toEqual(
-      {
-        level: 'info',
-        text: 'The change to prod awaits approval: change request chg_1, submitted. Requirement creq_jsm: pending, decided in jsm (record not opened yet). Record jsm: not opened yet.',
-        offers: [],
-      },
-    );
+    expect(
+      awaiting(
+        [{ ...byJsm, deciderWords: 'decided in Jira Service Management (record not opened yet)' }],
+        [
+          jsm({
+            externalRef: null,
+            externalUrl: null,
+            state: null,
+            shownState: 'not_opened',
+            line: 'Jira Service Management: not opened yet',
+          }),
+        ],
+      ),
+    ).toEqual({
+      level: 'info',
+      text: 'The change to prod awaits approval: change request chg_1, awaiting approval. Requirement creq_jsm: awaiting approval, decided in Jira Service Management (record not opened yet). Record Jira Service Management: not opened yet.',
+      offers: [],
+    });
   });
 
-  test('a requirement whose record the change request does not carry names no system', () => {
-    expect(awaiting([{ ...byJsm, recordId: null }], []).text).toContain(
-      'Requirement creq_jsm: pending, decided in its change-management system.',
+  // Catches the notice printing a state's code where a person reads it: the
+  // change request's or a requirement's, whose shown state's code and words
+  // differ.
+  test('says the words the CLI carries for each state, never its code', () => {
+    const { text } = awaiting([byLace('pending', 'awaiting approval'), byJsm], []);
+    expect(text).toContain('change request chg_1, awaiting approval.');
+    expect(text).toContain('Requirement creq_policy: awaiting approval, decided in Lace.');
+    expect(text).toContain(
+      'Requirement creq_jsm: awaiting approval, decided in Jira Service Management CHG-42.',
     );
+    expect(text).not.toContain('pending');
+    expect(text).not.toContain('ecm');
   });
 
-  test('a record opened but not read yet says so', () => {
-    expect(awaiting([byJsm], [jsm({ externalUrl: null, state: null })]).text).toContain(
-      'Record jsm CHG-42: not read yet.',
-    );
+  // A control: catches an offer of a page a record does not have, and a
+  // record said in anything but the line the CLI prints for it.
+  test('a record with no page offers nothing to open', () => {
+    const notRead = jsm({
+      externalUrl: null,
+      state: null,
+      shownState: 'not_read',
+      line: 'Jira Service Management CHG-42: not read yet',
+    });
+    const { text, offers } = awaiting([byJsm], [notRead]);
+    expect(offers).toEqual([]);
+    expect(text).toContain('Record Jira Service Management CHG-42: not read yet.');
   });
 });
