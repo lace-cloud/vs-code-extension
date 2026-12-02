@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # tag + release
+  contents: read
 
 jobs:
   check-version:
@@ -36,32 +36,45 @@ jobs:
 
       - name: Check whether the version is released
         id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          # A version is released once its tag is on origin: the release job
-          # pushes `vX.Y.Z` only after the Marketplace holds the version. So
-          # a version whose run never started, or failed before its tag, is
-          # shipped by the next run on main. `git ls-remote --exit-code`
-          # exits 2 when origin holds no matching ref (git-ls-remote); any
-          # other failure stops the step.
+          # A version is released once its GitHub Release exists: the release
+          # job makes it last, after the Marketplace holds the version and its
+          # tag is on origin, and the publish and tag steps each skip what is
+          # already done. So a version whose run never started, or stopped
+          # before its GitHub Release, is shipped by the next run on main.
+          # GitHub answers 200 for a published release with the tag and 404
+          # for none (https://docs.github.com/en/rest/releases/releases#get-a-release-by-tag-name);
+          # any other answer stops the step.
           CURRENT_VERSION=$(jq -r .version package.json)
           echo "version=$CURRENT_VERSION" >> "$GITHUB_OUTPUT"
-          if git ls-remote --exit-code --tags origin "refs/tags/v$CURRENT_VERSION" >/dev/null; then
-            echo "v$CURRENT_VERSION is released; nothing to ship"
-            echo "should_release=false" >> "$GITHUB_OUTPUT"
-          else
-            status=$?
-            if [ "$status" -ne 2 ]; then
-              exit "$status"
-            fi
-            echo "v$CURRENT_VERSION is not released; shipping it"
-            echo "should_release=true" >> "$GITHUB_OUTPUT"
-          fi
+          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/v$CURRENT_VERSION")
+          case "$status" in
+            200)
+              echo "v$CURRENT_VERSION is released; nothing to ship"
+              echo "should_release=false" >> "$GITHUB_OUTPUT"
+              ;;
+            404)
+              echo "v$CURRENT_VERSION is not released; shipping it"
+              echo "should_release=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::GitHub answered $status for the release v$CURRENT_VERSION"
+              exit 1
+              ;;
+          esac
 
   release:
     needs: check-version
     if: needs.check-version.outputs.should_release == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # tag + release
 
     steps:
       - uses: actions/checkout@v6

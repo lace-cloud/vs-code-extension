@@ -118,7 +118,7 @@ opens a VS Code window for a few seconds each; CI runs it under a virtual displa
 - **`main`** accepts PRs only from `develop`. `release-guard.yml` requires the `package.json` version to have moved
   against `main`. A push to `main` runs `release.yml`: build, package, `vsce publish`, the `vX.Y.Z` tag once the
   Marketplace holds the version, and a GitHub Release with the `.vsix` attached. It ships the version `package.json`
-  names unless that version's tag is on origin, so a push whose run never started is shipped by running `release.yml`
+  names unless that version's GitHub Release exists, so a push whose run never started is shipped by running `release.yml`
   by hand on `main`.
 - **Versions** follow VS Code's pre-release convention: stable uses even minors (`0.4.0`, `0.4.1`; bump a minor with
   `pnpm version <MAJOR>.<MINOR+2>.0 --no-git-tag-version`, a patch with `pnpm version patch`), and a pre-release is
