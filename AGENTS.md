@@ -626,7 +626,8 @@ It names no tool, so it is true wherever the tools are absent (`src/__tests__/in
   tree, the organization and team) is unit-tested over scripted commands.
 - **Repository tests** in `src/__tests__/`: the manifest against the features (and each run row's menu against the
   run's state), the tracked pins (published versions only, and a lockfile that locks exactly what the manifests name),
-  the configuration (every tsconfig include holds tracked files, every workflow runs on `develop` or `main`, and the release publishes a version to the Marketplace before it tags it), the host
+  the configuration (every tsconfig include holds tracked files, every workflow runs on `develop` or `main`, and the release publishes a version to the Marketplace before it tags it, decides whether to ship by the version's GitHub
+  Release, and ships a run started by hand only from `main`), the host
   bundle's imports (only `vscode`, `node:*`, `@lace-cloud/host`, `@lace-cloud/canvas/engine`, `@lace-cloud/proto`,
   `@lace-cloud/chat-core`), the bundles (one React per page, no canvas or engine in the registry pages, the host bundle
   loading in Node with `vscode` stubbed), the text-level instructions, and the README naming every command, setting and
