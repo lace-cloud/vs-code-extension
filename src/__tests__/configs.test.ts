@@ -73,4 +73,30 @@ describe('the configuration', () => {
 
     expect(tag).toMatch(/\bgit ls-remote --exit-code --tags origin "refs\/tags\/v\$VERSION"/);
   });
+
+  // Catches a version check that compares with the previous commit or reads
+  // the clone's tags: a push whose run never started then leaves its version
+  // unshipped by every later run, or a run stopped before its GitHub Release
+  // is never finished.
+  test("the release's version check asks GitHub for the version's release", () => {
+    const check = namedSteps('.github/workflows/release.yml').find((step) =>
+      step.startsWith('Check whether the version is released'),
+    );
+
+    expect(check).toMatch(/\/releases\/tags\/v\$CURRENT_VERSION"/);
+    expect(check).not.toMatch(/HEAD~1/);
+  });
+
+  // Catches a run started by hand on develop publishing develop's version to
+  // the stable channel.
+  test('a release run started by hand ships only from main', () => {
+    const workflow = git('show', ':.github/workflows/release.yml');
+    const checkJob = workflow.slice(
+      workflow.indexOf('\n  check-version:'),
+      workflow.indexOf('\n  release:'),
+    );
+
+    expect(workflow).toMatch(/^\s*workflow_dispatch:/m);
+    expect(checkJob).toMatch(/^\s*if: github\.ref == 'refs\/heads\/main'$/m);
+  });
 });
