@@ -58,11 +58,17 @@ const preview = (
       mode: 'awaiting_approval',
       modeWords: 'approval required',
       decidedBy: [
-        { bindingId: 'hbnd_prod', bindingName: 'prod-gate', ruleId: 'prod-apply', rulesFired: [] },
+        {
+          bindingId: 'hbnd_prod',
+          bindingName: 'prod-gate',
+          ruleId: 'prod-apply',
+          ruleWords: 'rule "prod-apply"',
+          rulesFired: [],
+        },
       ],
       isAuthoringTimePreview: true,
       bindings: [],
-      human: 'Gate: approval required\n      Binding prod-gate — rule prod-apply decided',
+      human: 'Gate: approval required\n      Binding prod-gate — rule "prod-apply" decided',
       ...more,
     },
     advisories,
@@ -90,7 +96,7 @@ describe("a preview's document", () => {
     expect(lines.slice(0, 11)).toEqual(['Preview of prod (tree h1)', '', ...HUMAN.split('\n'), '']);
     expect(gate(text)).toEqual([
       'Gate: approval required',
-      '      Binding prod-gate — rule prod-apply decided',
+      '      Binding prod-gate — rule "prod-apply" decided',
     ]);
   });
 
