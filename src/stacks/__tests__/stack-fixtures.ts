@@ -33,6 +33,9 @@ export const stack = (id: string, slug: string): Stack => ({
   archivedAt: null,
   connection: null,
   lastApply: null,
+  wires: null,
+  wiredTo: [],
+  behind: null,
 });
 
 export const stacks = (...items: Stack[]) => ({

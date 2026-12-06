@@ -128,8 +128,9 @@ export const described: ModuleInterface = {
         description: 'The VPC range',
         default: null,
         sensitive: false,
+        ephemeral: false,
       },
     ],
-    outputs: [{ name: 'vpc_id', description: 'The VPC', sensitive: false }],
+    outputs: [{ name: 'vpc_id', description: 'The VPC', sensitive: false, ephemeral: false }],
   },
 };
