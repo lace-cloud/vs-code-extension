@@ -1,10 +1,11 @@
 // One module's row in the registry sidebar: the module itself, a button
 // named by its name and version and described by its categories, which opens
 // its detail and whose hit area is the whole row; then its actions side by
-// side (its other versions, "+", its star); and, once expanded, its other
-// versions, each with a "+" of its own. An action is named by its title, as
-// VS Code's action bars name theirs, so its tooltip and its name are one;
-// its glyph is hidden from screen readers.
+// side (its other versions, "+", Create Stack, its star); and, once expanded,
+// its other versions, each with a "+" and a Create Stack of its own. "+"
+// adds that version to the canvas; Create Stack makes a stack from it. An
+// action is named by its title, as VS Code's action bars name theirs, so its
+// tooltip and its name are one; its glyph is hidden from screen readers.
 import { useId } from 'react';
 import type {
   Read,
@@ -15,6 +16,14 @@ import type {
 import { loaded, moduleKey, moduleLabel, versionTitle } from '../protocol/registry-protocol';
 import { ModuleIcon } from './ModuleIcon';
 import { VersionLabel } from './VersionLabel';
+
+// The title of the action that makes a stack from one version of a module,
+// which names it.
+const createStackTitle = (label: string, version: string, status: string): string =>
+  `Create a stack from ${label} ${versionTitle(version, status)}`;
+
+// The glyph of Create Stack: three bars, stacked.
+const STACK_GLYPH = '\u2630';
 
 export function ModuleRow({
   row,
@@ -81,6 +90,14 @@ export function ModuleRow({
           </button>
           <button
             type="button"
+            className="module-stack"
+            title={createStackTitle(label, row.version, row.status)}
+            onClick={() => send({ op: 'createStack', key, version: row.version })}
+          >
+            <span aria-hidden="true">{STACK_GLYPH}</span>
+          </button>
+          <button
+            type="button"
             className={`module-star${starred ? ' starred' : ''}`}
             title={`Favorite ${label}`}
             aria-pressed={starred}
@@ -127,6 +144,14 @@ function OlderVersions({
             onClick={() => send({ op: 'place', key: moduleKey(row), version: v.version })}
           >
             <span aria-hidden="true">+</span>
+          </button>
+          <button
+            type="button"
+            className="version-row-stack"
+            title={createStackTitle(moduleLabel(row), v.version, v.status)}
+            onClick={() => send({ op: 'createStack', key: moduleKey(row), version: v.version })}
+          >
+            <span aria-hidden="true">{STACK_GLYPH}</span>
           </button>
         </div>
       ))}

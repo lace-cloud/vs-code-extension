@@ -197,7 +197,8 @@
       },
       {
         "command": "lace.stacks.create",
-        "title": "Lace: Create Stack"
+        "title": "Lace: Create Stack",
+        "icon": "$(add)"
       },
       {
         "command": "lace.save",
@@ -321,6 +322,11 @@
         }
       ],
       "view/title": [
+        {
+          "command": "lace.stacks.create",
+          "when": "view == laceStacks && lace.stacks.state == noStack",
+          "group": "navigation@0"
+        },
         {
           "command": "lace.stacks.chooseModule",
           "when": "view == laceStacks && lace.stacks.choice",
@@ -680,6 +686,7 @@
     "@lace-cloud/design-tokens": "0.52.0",
     "@lace-cloud/host": "0.52.0",
     "@lace-cloud/proto": "0.52.0",
+    "@lace-cloud/ui": "0.52.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^10.1.0",

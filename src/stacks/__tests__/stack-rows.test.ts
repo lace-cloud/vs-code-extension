@@ -6,6 +6,7 @@ import {
 } from '@lace-cloud/canvas/engine';
 import { describe, expect, test } from 'vitest';
 import {
+  fromModuleVersion,
   outcomeNotice,
   previewText,
   refusedState,
@@ -162,6 +163,58 @@ describe("a stack row's look", () => {
       }),
     ).toBe('Source: lace/aws-role/aws 1.4.0');
     expect(sourceOf(null)).toBe('Source: none');
+  });
+
+  // A team's connection as `lace stack list` names it beside the stack.
+  const awsProd: Stack['connection'] = {
+    name: 'aws-prod',
+    kind: 'team',
+    cloud: 'aws',
+    account: { cloud: 'aws', id: '123456789012' },
+    credentialReach: 'team',
+  };
+
+  test('says where its connection reaches in the cloud words, in the row and in its tooltip', () => {
+    const look = stackLook({ ...named, connection: awsProd }, true, null);
+    expect(look.description).toBe('picked for this module · AWS 123456789012');
+    expect(look.tooltip.split('
+')[2]).toBe('Connection: aws-prod (AWS 123456789012)');
+    expect(stackLook({ ...drifted, connection: awsProd }, false, null).description).toBe(
+      'AWS 123456789012 · drift drifted (1)',
+    );
+  });
+
+  test('names the connection by its id where the document names no connection', () => {
+    const look = stackLook({ ...named, connectionId: 'conn_9' }, false, null);
+    expect(look.description).toBe('');
+    expect(look.tooltip.split('
+')[2]).toBe('Connection: conn_9');
+  });
+
+  test('a stack made from a module version leads with that release', () => {
+    const made = {
+      ...named,
+      source: {
+        kind: 'module_version' as const,
+        author: 'acme',
+        name: 'network',
+        system: 'linode',
+        version: '1.2.0',
+      },
+      connection: {
+        name: 'akamai-prod',
+        kind: 'team',
+        cloud: 'linode',
+        account: { cloud: 'linode', id: 'E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B' },
+        credentialReach: 'team',
+      },
+    };
+    expect(stackLook(made, false, null).description).toBe(
+      'acme/network/linode 1.2.0 · Akamai Cloud E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B',
+    );
+    expect(fromModuleVersion(made)).toBe(true);
+    expect(fromModuleVersion(named)).toBe(false);
+    expect(fromModuleVersion({ ...named, source: null })).toBe(false);
   });
 });
 

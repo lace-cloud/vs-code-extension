@@ -20,6 +20,7 @@ import {
   failsWith,
   fakeCommands,
   HOME,
+  type Invoked,
   refused,
   type Script,
   timesRun,
@@ -49,6 +50,11 @@ import { fakeTreeView } from './fake-tree-view';
 import { memento, run, runs, stack, stacks } from './stack-fixtures';
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// The reads of the stacks deployed from a root (`stack list --source`), not
+// the read of the team's stacks made from a Registry module's version.
+const rootListings = (invoked: readonly Invoked[]) =>
+  invoked.filter((call) => call.path === 'stack list' && call.args.source !== undefined);
 
 // What the manifest contributes to the Stacks view: its welcomes, each
 // selected by its `when`, and its title bar's entries.
@@ -150,6 +156,10 @@ type Options = {
   openCanvases?: AuthoringRoot[];
   // The workspace's folders; one by default.
   folders?: vscode.WorkspaceFolder[];
+  // The team's stacks made from a Registry module's version, which the read
+  // of every page of `stack list` finds, or that read's answer to each page
+  // it asks for; none by default.
+  made?: Stack[] | ((args: Record<string, unknown>) => Script);
   // The tree's account is the window's own over the same commands, which
   // finds what changed outside it when asked, not a stand-in.
   windowAccount?: boolean;
@@ -158,10 +168,22 @@ type Options = {
 type Setup = ReturnType<typeof setup>;
 
 function setup(options: Options) {
+  // `stack list` as the test scripts it answers the read of the stacks
+  // deployed from a root (`--source`); the read of the team's stacks made from
+  // a Registry module's version answers `made`.
+  const { 'stack list': rootList, ...scripts } = options.scripts;
   // The team a stack list is scoped to, unless the test says otherwise.
   const commands = fakeCommands({
     'team current': { documents: [{ slug: 'platform', source: 'config' }] },
-    ...options.scripts,
+    ...scripts,
+    'stack list': (args) =>
+      args.source !== undefined
+        ? typeof rootList === 'function'
+          ? rootList(args)
+          : (rootList ?? { documents: [] })
+        : typeof options.made === 'function'
+          ? options.made(args)
+          : { documents: [stacks(...(options.made ?? []))] },
   });
   const mapping = commands.commands;
   let provider: vscode.TreeDataProvider<Row> | undefined;
@@ -474,6 +496,7 @@ describe('the stacks of the current root', () => {
 
     expect(t.commands.invoked.map((c) => [c.path, c.args])).toEqual([
       ['stack list', { source: fsPath('/work/repo/infra/prod') }],
+      ['stack list', {}],
       ['team current', {}],
     ]);
     expect(t.view.description).toBe('infra/prod · platform');
@@ -568,10 +591,13 @@ describe('the stacks of the current root', () => {
     await t.command(STACK_COMMANDS.refresh);
     await settled();
     expect(t.view.description).toBe('infra/prod · platform');
+    // Each read: the root's stacks, the stacks made from a version, the team.
     expect(t.commands.invoked.map((c) => c.args)).toEqual([
       { source: fsPath('/work/api/infra/prod') },
       {},
+      {},
       { source: fsPath('/work/api/infra/prod') },
+      {},
       {},
     ]);
   });
@@ -607,7 +633,7 @@ describe('the stacks of the current root', () => {
     expect(t.panels.tick).not.toHaveBeenCalled();
     await t.children();
     expect(t.view.description).toBe('infra/staging · platform');
-    expect(t.commands.invoked.filter((c) => c.path === 'stack list').at(-1)?.args).toEqual({
+    expect(rootListings(t.commands.invoked).at(-1)?.args).toEqual({
       source: fsPath('/work/repo/infra/staging'),
     });
   });
@@ -821,7 +847,7 @@ describe('the stacks of the current root', () => {
 
     await t.command(STACK_COMMANDS.refresh);
     await settled();
-    expect(timesRun(t.commands.invoked, 'stack list')).toBe(2);
+    expect(rootListings(t.commands.invoked)).toHaveLength(2);
     expect(t.redrawn).toEqual([]);
     expect(t.panels.tick.mock.calls).toEqual([[prod]]);
   });
@@ -916,14 +942,19 @@ describe('the stacks of the current root', () => {
     expect(t.redrawn).toEqual([undefined, undefined]);
     await t.children();
     expect(t.view.description).toBe('infra/prod · platform');
+    // Each read: the root's stacks, the stacks made from a version, the team.
     expect(t.commands.invoked.map((c) => c.args)).toEqual([
       { source: fsPath('/work/api/infra/prod') },
       {},
+      {},
       { source: fsPath('/work/api/infra/prod') },
+      {},
       {},
       { source: fsPath('/work/web/infra/prod') },
       {},
+      {},
       { source: fsPath('/work/api/infra/prod') },
+      {},
       {},
     ]);
   });
@@ -996,6 +1027,7 @@ describe('the stacks of the current root', () => {
     expect(t.view.description).toBe('repo · platform');
     expect(t.commands.invoked.map((c) => [c.path, c.args])).toEqual([
       ['stack list', { source: fsPath('/work/repo') }],
+      ['stack list', {}],
       ['team current', {}],
     ]);
   });
@@ -1063,6 +1095,7 @@ describe('the stacks of the current root', () => {
     expect(t.view.description).toBe('infra/new · platform');
     expect(t.commands.invoked.map((c) => [c.path, c.args])).toEqual([
       ['stack list', { source: fsPath('/work/repo/infra/new') }],
+      ['stack list', {}],
       ['team current', {}],
     ]);
   });
@@ -1077,7 +1110,7 @@ describe('the stacks of the current root', () => {
     await t.children();
     expect(t.messages).toEqual([]);
     expect(t.view.description).toBe('infra/new · platform');
-    expect(t.commands.invoked.filter((c) => c.path === 'stack list').at(-1)?.args).toEqual({
+    expect(rootListings(t.commands.invoked).at(-1)?.args).toEqual({
       source: fsPath('/work/repo/infra/new'),
     });
   });
@@ -1195,7 +1228,7 @@ describe('when the stacks cannot be listed', () => {
 
     t.account.fire();
     await settled();
-    expect(timesRun(t.commands.invoked, 'stack list')).toBe(2);
+    expect(rootListings(t.commands.invoked)).toHaveLength(2);
     expect(t.redrawn).toEqual([]);
   });
 });
@@ -1253,6 +1286,7 @@ describe('Create Stack', () => {
     const root = fsPath('/work/repo/infra/prod');
     expect(t.commands.invoked).toEqual([
       { cwd: HOME, path: 'stack list', args: { source: root } },
+      { cwd: HOME, path: 'stack list', args: {} },
       { cwd: HOME, path: 'team current', args: {} },
       { cwd: root, path: 'stack validate', args: { source: root } },
       { cwd: HOME, path: 'connection list', args: {} },
@@ -1301,14 +1335,19 @@ describe('Create Stack', () => {
     });
     expect(inputs).toEqual(['prod']);
     expect(picks).toEqual(['conn_1']);
-    expect(t.commands.paths()).toEqual(['stack list', 'team current', 'stack validate']);
+    expect(t.commands.paths()).toEqual([
+      'stack list',
+      'stack list',
+      'team current',
+      'stack validate',
+    ]);
   });
 
   test('a dismissed slug creates nothing, and the progress ends', async () => {
     const t = setup({ root: prod, scripts: { 'stack list': { documents: [stacks()] } } });
     await t.children();
     await t.command(STACK_COMMANDS.create);
-    expect(t.commands.paths()).toEqual(['stack list', 'team current']);
+    expect(t.commands.paths()).toEqual(['stack list', 'stack list', 'team current']);
     expect(t.progress.flatMap((p) => p.title ?? [])).toEqual(['Create stack: infra/prod']);
   });
 });
@@ -1372,7 +1411,7 @@ describe('a stack row', () => {
     await t.children();
     await change(t);
     await settled();
-    expect(timesRun(t.commands.invoked, 'stack list')).toBe(2);
+    expect(rootListings(t.commands.invoked)).toHaveLength(2);
     expect(t.redrawn).toEqual([]);
     expect(t.panels.tick.mock.calls).toEqual([[prod]]);
   });
@@ -1456,7 +1495,7 @@ describe('a stack row', () => {
       await settled();
 
       expect(t.standIn.refreshWith).not.toHaveBeenCalled();
-      expect(timesRun(t.commands.invoked, 'stack list')).toBe(2);
+      expect(rootListings(t.commands.invoked)).toHaveLength(2);
     });
   });
 
@@ -1752,7 +1791,7 @@ describe('an apply', () => {
     expect(t.shownChannels).toEqual(['Lace: prod']);
     expect(t.panels.tick).toHaveBeenCalledWith(prod);
     // Each tick reads the whole tree again.
-    expect(timesRun(t.commands.invoked, 'stack list')).toBeGreaterThan(1);
+    expect(rootListings(t.commands.invoked).length).toBeGreaterThan(1);
   });
 
   test('settled, writes to the stack’s Output channel each provider version its Run ran under an admission, as lace run get prints them', async () => {
@@ -2597,5 +2636,140 @@ describe("the view's progress", () => {
     await applying;
     await settled();
     expect(overView(t).slice(shown)).toEqual([{ ended: true }, { ended: true }]);
+  });
+});
+
+describe("the team's stacks made from a Registry module's version", () => {
+  // A stack made from `lace.cloud/acme/network/<system>` 1.2.0, on a team's
+  // connection in the account `account` of the cloud `system` names.
+  const made = (id: string, slug: string, system: string, account: string): Stack => ({
+    ...stack(id, slug),
+    source: { kind: 'module_version', author: 'acme', name: 'network', system, version: '1.2.0' },
+    connection: {
+      name: `${slug}-connection`,
+      kind: 'team',
+      cloud: system,
+      account: { cloud: system, id: account },
+      credentialReach: 'team',
+    },
+  });
+  const AKAMAI_ACCOUNT = 'E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B';
+  const edge = made('stk_8', 'edge', 'linode', AKAMAI_ACCOUNT);
+  const prodListed = { 'stack list': { documents: [stacks(stack('stk_1', 'prod'))] } };
+
+  test("are listed under From the Registry, after the root's, each with its release and where its connection reaches", async () => {
+    const t = setup({ root: prod, scripts: prodListed, made: [edge] });
+    const rows = await t.children();
+    expect(rows.map((row) => t.item(row).label)).toEqual(['Prod', 'From the Registry']);
+    expect(t.item(rows[1])).toMatchObject({ collapsibleState: 2, iconPath: { id: 'package' } });
+    const [edgeRow] = await t.children(rows[1]);
+    expect(t.item(edgeRow)).toMatchObject({
+      label: 'Edge',
+      description: `edge · acme/network/linode 1.2.0 · Akamai Cloud ${AKAMAI_ACCOUNT}`,
+      contextValue: 'laceStack',
+      collapsibleState: 1,
+    });
+    expect(t.contexts).toEqual(['stacks']);
+  });
+
+  // The read of every page of `stack list` holds the stacks deployed from a
+  // directory too; only those made from a version are this row's.
+  test('keeps only the stacks made from a version, of every page stack list reads', async () => {
+    const pages: Record<string, object> = {
+      first: { items: [stack('stk_1', 'prod'), edge], nextCursor: 'c2', hasMore: true },
+      c2: { items: [made('stk_9', 'core', 'gcp', 'acme-prod')], nextCursor: null, hasMore: false },
+    };
+    const t = setup({
+      root: prod,
+      scripts: prodListed,
+      made: (args) => ({
+        documents: [pages[typeof args.cursor === 'string' ? args.cursor : 'first']],
+      }),
+    });
+    const [, group] = await t.children();
+    const rows = await t.children(group);
+    expect(rows.map((row) => t.item(row).label)).toEqual(['Edge', 'Core']);
+    expect(t.item(rows[1]).description).toBe(
+      'core · acme/network/gcp 1.2.0 · Google Cloud acme-prod',
+    );
+    expect(
+      t.commands.invoked
+        .filter((call) => call.path === 'stack list' && call.args.source === undefined)
+        .map((call) => call.args),
+    ).toEqual([{}, { cursor: 'c2' }]);
+  });
+
+  test('with no stack deployed from the root, they are listed, and Create Stack is in the title bar', async () => {
+    const [entry, ...more] = contributes.menus['view/title'].filter(
+      (each) => each.command === STACK_COMMANDS.create,
+    );
+    expect(more).toEqual([]);
+    expect(entry.when).toBe('view == laceStacks && lace.stacks.state == noStack');
+
+    const t = setup({
+      root: prod,
+      scripts: { 'stack list': { documents: [stacks()] } },
+      made: [edge],
+    });
+    const rows = await t.children();
+    expect(t.contexts).toEqual(['noStack']);
+    expect(rows.map((row) => t.item(row).label)).toEqual(['From the Registry']);
+  });
+
+  test('none made from a version lists no From the Registry row', async () => {
+    const t = setup({ root: prod, scripts: prodListed });
+    const rows = await t.children();
+    expect(rows.map((row) => t.item(row).label)).toEqual(['Prod']);
+  });
+
+  // Its badges on the root's canvas would be another module's.
+  test("selecting one picks nothing for the root's canvas", async () => {
+    const t = setup({ root: prod, scripts: prodListed, made: [edge] });
+    const [, group] = await t.children();
+    const [edgeRow] = await t.children(group);
+    t.view.selection.fire({ selection: [edgeRow] });
+    await settled();
+    expect(t.rootState.stack(prod)).toBeUndefined();
+    expect(t.redrawn).toEqual([]);
+  });
+
+  test("a stack's row runs its actions on its stack, as any stack row's do", async () => {
+    const t = setup({
+      root: prod,
+      scripts: {
+        ...prodListed,
+        'drift scan': { documents: [{ triggered: true, reason: null, settled: null }] },
+      },
+      made: [edge],
+    });
+    const [, group] = await t.children();
+    const [edgeRow] = await t.children(group);
+    await t.command(STACK_COMMANDS.scan, edgeRow);
+    await settled();
+    expect(t.commands.invoked.find((call) => call.path === 'drift scan')?.args).toEqual({
+      stack: 'stk_8',
+      wait: true,
+    });
+  });
+
+  test('a read that finds a stack among other rows than before redraws the whole tree', async () => {
+    let reads = 0;
+    const moved = { ...edge, id: 'stk_1' };
+    const t = setup({
+      root: prod,
+      scripts: {
+        'stack list': () => ({
+          documents: [stacks(...(reads === 0 ? [stack('stk_1', 'prod')] : []))],
+        }),
+      },
+      made: () => ({ documents: [stacks(...(reads++ === 0 ? [] : [moved]))] }),
+    });
+    await t.children();
+
+    await t.command(STACK_COMMANDS.refresh);
+    await settled();
+    expect(t.redrawn).toEqual([undefined]);
+    const [group] = await t.children();
+    expect(t.item(group).label).toBe('From the Registry');
   });
 });

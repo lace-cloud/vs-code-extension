@@ -40,6 +40,25 @@ describe('what the sidebar shows', () => {
       ['gcp', ['db']],
     ]);
   });
+
+  // The headings are the clouds' names, so they are sorted as read: Akamai
+  // Cloud's `linode` comes before AWS's `aws`.
+  test("systems sort by their cloud's name, not their code", () => {
+    const edge = row({ name: 'edge', system: 'linode' });
+    const pods = row({ name: 'pods', system: 'kubernetes' });
+    expect(bySystem([pods, DB, VPC, edge]).map(([system]) => system)).toEqual([
+      'linode',
+      'aws',
+      'gcp',
+      'kubernetes',
+    ]);
+  });
+
+  test("search finds a row by its cloud's name", () => {
+    const edge = row({ name: 'edge', system: 'linode' });
+    expect(shownRows([VPC, DB, edge], 'akamai', [])).toEqual([edge]);
+    expect(shownRows([VPC, DB, edge], 'google cloud', [])).toEqual([DB]);
+  });
 });
 
 describe('the category filter', () => {

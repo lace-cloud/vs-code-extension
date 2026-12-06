@@ -39,7 +39,8 @@ src/
   canvas-webview/         the canvas page (browser bundle)
   registry/               the registry sidebar, module detail, placement, Add Module to Canvas (host side)
   registry-webview/       the registry sidebar and module detail pages (browser bundles)
-  stacks/                 the Stacks tree and rows, the runs' Output channels, the stack pick, Import Existing Resources
+  stacks/                 the Stacks tree and rows, the runs' Output channels, the stack pick, Import Existing Resources,
+                          Create Stack on a Registry module's version
   commands/               the module commands of the palette; Save and Generate's one rule each
   account/                sign-in and sign-out; organization and team
   diagnostics/            the Problems panel
@@ -48,8 +49,8 @@ src/
   tools/                  the chat tools as Language Model Tools
   protocol/               the webview ↔ host protocols, shared by both bundles
   vscode/                 command registration, dialogs, notices and their offers, the pick that waits on a read, a
-                          run's prompts and progress, a row's slug beside its name, webview HTML, the `lace` command
-                          lines the terminals end
+                          run's prompts and progress, a row's slug beside its name, where a connection reaches in the
+                          clouds' words, webview HTML, the `lace` command lines the terminals end
   webview/                the page side of a webview: its postMessage pair; the canvas's theme from VS Code's theme
 resources/instructions/   the text-level instructions contributed to the developer's coding assistant
 packages/host-e2e/        the window e2e (a real VS Code against a real engine)

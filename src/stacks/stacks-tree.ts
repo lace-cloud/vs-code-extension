@@ -1,6 +1,11 @@
 // The Stacks tree: the stacks deployed from the current authoring root
 // (`lace stack list --source <root>`), each with its recent runs (`lace run
-// list --stack`). The view's description names the root (`rootLabel`, among
+// list --stack`), and after them, under From the Registry, the team's stacks
+// made from a published version of a Registry module, which a runner plans
+// and no directory deploys, so `--source` lists none of them (every page of
+// `lace stack list`, kept by their source). A stack made from a version is
+// no stack of the root's module: selecting it picks nothing for the root.
+// The view's description names the root (`rootLabel`, among
 // the workspace's folders open when the tree is read); it follows the
 // canvas or the Terraform file the developer turns to (a canvas whose
 // folder has left the workspace is no root, and turning to it changes
@@ -22,9 +27,10 @@
 // (`runUnderProgress`), and the package's notice says how it ended: the
 // run's status, or the failure's message.
 //
-// With no stack deployed from the root, the view's action is Create Stack:
-// the package's `create` binding run through the runner over the view's
-// root, under a progress notification until its run ends
+// With no stack deployed from the root, the view's action is Create Stack,
+// its welcome's and, while stacks made from a version fill the view, its
+// title bar's: the package's `create` binding run through the runner over
+// the view's root, under a progress notification until its run ends
 // (`runUnderProgress`). The runner's form asks for what `stack create`
 // needs; the package's notice says the stack was created, and its tick
 // reads the tree again, which lists it.
@@ -83,6 +89,7 @@ import {
   type ActionContribution,
   COMMANDS,
   type CommandFailure,
+  type CommandsPort,
   commandUnderWay,
   type RunCtx,
   type StackRef,
@@ -116,6 +123,7 @@ import type { RunOutput } from './run-output';
 import type { PickStack } from './stack-pick';
 import {
   admittedLines,
+  fromModuleVersion,
   outcomeNotice,
   previewText,
   type RowLook,
@@ -159,7 +167,13 @@ const SHOW_OUTPUT = 'Show Output';
 export type Row =
   | { kind: 'stack'; root: AuthoringRoot; stack: Stack }
   | { kind: 'run'; root: AuthoringRoot; stack: StackRef; run: Run }
+  | { kind: 'registry' }
   | { kind: 'note'; text: string; icon: string };
+
+// The row the stacks made from a Registry module's version are listed under,
+// one object for as long as the tree is, so VS Code keeps it expanded across
+// redraws.
+const FROM_REGISTRY: Row = { kind: 'registry' };
 
 export type StacksTreeApi = {
   window: Pick<
@@ -205,6 +219,29 @@ export type StacksTreeOptions = {
   validate: (root: AuthoringRoot) => Promise<void>;
   report: (what: string, error: unknown) => void;
 };
+
+// The team's stacks made from a Registry module's version, every page of
+// `lace stack list` read: `--source` lists none of them, since no directory
+// deploys one.
+async function madeFromVersions(anywhere: CommandsPort): Promise<Stack[]> {
+  const made: Stack[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await commandDocument(
+      anywhere,
+      'stack list',
+      cursor === undefined ? {} : { cursor },
+    );
+    made.push(...page.items.filter(fromModuleVersion));
+    cursor = page.hasMore ? (page.nextCursor ?? undefined) : undefined;
+  } while (cursor !== undefined);
+  return made;
+}
+
+// A stack row's place among the tree's rows: deployed from the root, or made
+// from a Registry module's version, then its stack's id.
+const placeOf = (stack: Stack): string =>
+  `${fromModuleVersion(stack) ? 'registry' : 'root'} ${stack.id}`;
 
 // The rows with the Run `ended` drawn in place of its row, or undefined when
 // they list none: an apply's result says how it ended before a read does.
@@ -392,8 +429,9 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
 
   // What one read of the tree found: whether more than one root is a
   // candidate (`lace.stacks.choice`), the root it names, the view's state
-  // and message, and the root's stacks with the runs of each stack whose runs
-  // are held, read again with it; or why there are none, a refusal kept for
+  // and message, and the root's stacks, then the team's stacks made from a
+  // Registry module's version, with the runs of each stack whose runs are
+  // held, read again with it; or why there are none, a refusal kept for
   // the welcome's action. A read that failed, whatever step failed, holds no
   // stack and says why by the failure's reason, else its message (`failed`,
   // whose welcome offers Retry).
@@ -436,11 +474,14 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       const at = of;
       const anywhere = await commands.anywhere();
       // The team named beside the root is the one this list was scoped to.
-      const [listed, team] = await Promise.all([
+      const [listed, made, team] = await Promise.all([
         commandDocument(anywhere, 'stack list', { source: rootPath(at) }),
+        madeFromVersions(anywhere),
         commandDocument(anywhere, 'team current', {}),
       ]);
-      const stacks = listed.items.map((stack): StackRow => ({ kind: 'stack', root: at, stack }));
+      const stacks = [...listed.items, ...made].map(
+        (stack): StackRow => ({ kind: 'stack', root: at, stack }),
+      );
       const runs = new Map(
         await Promise.all(
           stacks
@@ -452,7 +493,7 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
         choice,
         root: at,
         team: team.slug ?? undefined,
-        state: stacks.length === 0 ? 'noStack' : 'stacks',
+        state: listed.items.length === 0 ? 'noStack' : 'stacks',
         stacks,
         runs,
       };
@@ -473,7 +514,8 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
 
   // The tree holds what a read found, and the view says it. It answers what
   // VS Code is to redraw: the whole tree when the read names another root or
-  // other stacks (which stacks, in which order), with the read's own rows;
+  // other stacks (which stacks, in which order, and which of them are made
+  // from a Registry module's version), with the read's own rows;
   // else the rows VS Code holds, each with its stack as the read found it,
   // and of them those whose look or held runs changed.
   function hold(tree: TreeRead): Redraw {
@@ -482,11 +524,11 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       heldRoot === undefined || tree.root === undefined
         ? heldRoot === tree.root
         : sameRoot(heldRoot, tree.root);
-    const ids = [...shown.keys()];
+    const places = [...shown.values()].map((row) => placeOf(row.stack));
     const sameStacks =
       sameRoots &&
-      ids.length === tree.stacks.length &&
-      tree.stacks.every((row, at) => row.stack.id === ids[at]);
+      places.length === tree.stacks.length &&
+      tree.stacks.every((row, at) => placeOf(row.stack) === places[at]);
     root = tree.root;
     heldRoot = tree.root;
     view.description =
@@ -616,6 +658,15 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       return stackLook(row.stack, picked, slotOf(row.stack.id));
     }
     if (row.kind === 'run') return runLook(row.run);
+    if (row.kind === 'registry') {
+      return {
+        label: 'From the Registry',
+        description: '',
+        tooltip: "The team's stacks made from a published version of a Registry module",
+        icon: 'package',
+        contextValue: '',
+      };
+    }
     return {
       label: row.text,
       description: '',
@@ -632,7 +683,14 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       ? `stack ${rootKey(row.root)} ${row.stack.id}`
       : row.kind === 'run'
         ? `run ${row.stack.id} ${row.run.id}`
-        : undefined;
+        : row.kind === 'registry'
+          ? 'registry'
+          : undefined;
+
+  // The rows of the stacks the tree holds that are made from a Registry
+  // module's version, or, with `made` false, deployed from the root.
+  const heldRows = (made: boolean): StackRow[] =>
+    [...shown.values()].filter((row) => fromModuleVersion(row.stack) === made);
 
   const provider: vscode.TreeDataProvider<Row> = {
     onDidChangeTreeData: changed.event,
@@ -648,11 +706,14 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
         collapsibleState:
           row.kind === 'stack'
             ? api.TreeItemCollapsibleState.Collapsed
-            : api.TreeItemCollapsibleState.None,
+            : row.kind === 'registry'
+              ? api.TreeItemCollapsibleState.Expanded
+              : api.TreeItemCollapsibleState.None,
       };
     },
     async getChildren(row) {
       if (row?.kind === 'stack') return askRuns(row);
+      if (row?.kind === 'registry') return heldRows(true);
       if (row) return [];
       // The tree as the latest read holds it, read first when nothing is.
       let answered: Promise<Redraw | undefined>;
@@ -660,7 +721,7 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
         answered = latest ?? readAndHold();
         await answered;
       } while (answered !== latest);
-      return [...shown.values()];
+      return [...heldRows(false), ...(heldRows(true).length > 0 ? [FROM_REGISTRY] : [])];
     },
   };
 
@@ -802,7 +863,7 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
     changed,
     previewProvider,
     view.onDidChangeSelection(({ selection: [row] }) => {
-      if (row?.kind !== 'stack') return;
+      if (row?.kind !== 'stack' || fromModuleVersion(row.stack)) return;
       const before = rootState.stack(row.root)?.id;
       rootState.pickStack(row.root, stackRef(row.stack)).then(
         () => redraw([before, row.stack.id]),

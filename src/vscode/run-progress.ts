@@ -1,6 +1,7 @@
 // A run a trigger starts, under a progress notification until the run ends:
-// Create Stack, Import Existing Resources, Cancel on a run row, and the
-// package action a failure's notice offers (Import the rest). The
+// Create Stack, Create Stack on a Registry module's version, Import Existing
+// Resources, Cancel on a run row, and the package action a failure's notice
+// offers (Import the rest). The
 // notification is titled by the run (`runTitle`): its action, and what it
 // acts on, the run its target names, else the stack, else the root the run
 // names (`rootOfRun`) by its name in the workspace; the run's prompts carry

@@ -130,12 +130,18 @@ change.
 ## The Registry view and module detail
 
 The **Registry** view in the Lace activity bar lists the modules of the Lace registry: search, category filters,
-favourites (the star), recently used, your organization's modules and the public ones, each grouped by system. Expand a
-row for its versions. The **Organization** dropdown under the search shows the organization the Lace CLI has selected;
+favourites (the star), recently used, your organization's modules and the public ones, each grouped by system under its
+cloud's name (**Akamai Cloud**, **AWS**, **Google Cloud**, **Kubernetes**); search finds a module by its cloud's name
+too. Expand a row for its versions. The **Organization** dropdown under the search shows the organization the Lace CLI has selected;
 it runs **Lace: Select Organization** to switch it.
 
 - **+** on a row places that version on the canvas of the module you are working in. The canvas tab opens beside the
   file you are editing, or comes forward, without taking focus, so you see the edit land.
+- **Create Stack** (☰) on a row, on each of its other versions, and in module detail's header makes a stack from
+  that version (`lace stack create --source-module`): it asks for the new stack's slug, then for the cloud connection
+  it deploys through, as the Stacks view's **Create Stack** does, and creates it in your selected team under a progress
+  notification. A runner plans such a stack with the inputs it stores; the Stacks view lists it under
+  **From the Registry**.
 - A version the registry has deprecated is marked **Deprecated**, in your theme's warning colour, wherever it is
   listed: on its row, among a row's versions, and in module detail's header, **Details** and **Versions**; a tooltip,
   the Add Module to Canvas pick, the version line of the **Examples** tab, the progress notification
@@ -148,7 +154,8 @@ it runs **Lace: Select Organization** to switch it.
 - Clicking a row opens **module detail**: **Details** renders the module's README above a Quick Reference table of
   System, Kind, Latest Version, Author, Source, Inputs, Outputs and, when the registry has a date, Published;
   **Interface** lists its inputs and outputs as Lace certified them (describing a version downloads and certifies
-  it, so it loads after the rest), **Versions** and **Examples**, with **Add to Canvas** in the header.
+  it, so it loads after the rest), **Versions** and **Examples**, with **Add to Canvas** and **Create Stack** in the
+  header. The header and the Quick Reference name the module's cloud as it spells its name.
 - Signed out, the view lists the public registry's modules, and the **Organization** dropdown reads **Public
   Registry**; sign in to see your organization's. A session Lace no longer accepts offers **Sign In**; with no
   organization selected, the view offers **Select Organization**; with no module published, it says so and links to
@@ -160,12 +167,18 @@ it runs **Lace: Select Organization** to switch it.
 ## The Stacks view
 
 The **Stacks** view lists the stacks deployed from the current module directory (`lace stack list --source`), each with
-its ten most recent runs. The view's description names the module; it follows the canvas or `.tf` file you turn to, and
-**Lace: Show Stacks of a Module**, in its title bar while the workspace holds more than one module, picks another.
+its ten most recent runs, and after them, under **From the Registry**, your team's stacks made from a published version
+of a Registry module, which no directory deploys. The view's description names the module; it follows the canvas or
+`.tf` file you turn to, and **Lace: Show Stacks of a Module**, in its title bar while the workspace holds more than one
+module, picks another.
 
+- Each stack says where its cloud connection reaches, in the cloud's own words: the cloud, the account there and, for
+  a cluster another account hosts, that account (`AWS 123456789012`); a stack made from a Registry module's version
+  says that version first. Its tooltip names the connection.
 - On a stack: **Preview**, **Apply** and **Scan for Drift**. On a run: **Follow Logs**, **Cancel Run** while the run
   has not ended, and **Open in Portal** when the run has a page there.
-- Selecting a stack picks it for its module, and the module's canvas draws that stack's badges on its nodes.
+- Selecting a stack picks it for its module, and the module's canvas draws that stack's badges on its nodes. A stack
+  made from a Registry module's version is no stack of the module's: selecting it picks nothing.
 - **Apply** runs under a progress notification you can cancel. Every line it prints, the Preview Advisory included, goes to
   the stack's Output channel ("Lace: *stack*"), which **Follow Logs** writes to as well. When it ends, each provider
   version its run ran under your organization's admission is written there too, as `lace run get` prints it. An apply held for approval
@@ -190,10 +203,13 @@ its ten most recent runs. The view's description names the module; it follows th
   has the CLI read the module's git repository (`lace stack validate`), and a repository the CLI refuses (not a git
   repository, no `origin` remote, no commit yet) is told in the CLI's words before anything is asked; otherwise it asks
   for the new stack's slug, proposing the module directory's name, then for the cloud connection it deploys through,
-  picked from your team's connections as `lace connection list` lists them, and creates it under a progress
+  picked from your team's connections as `lace connection list` lists them, each by its name and where it reaches in
+  the cloud's own words, with the reason its last check gave when it gave one, and creates it under a progress
   notification. The stack is bound to the module's place in its git repository, and the view lists it. A team
-  with no cloud connection yet is told so, with **Open Portal**, where connections are added. **Preview**, **Apply** and
-  **Scan for Drift** from the Command Palette on a module with no stack say to create one in the Stacks view.
+  with no cloud connection yet is told so, with **Open Portal**, where connections are added. While the module has no
+  stack and stacks made from a Registry module's version fill the view, **Create Stack** is in the view's title bar.
+  **Preview**, **Apply** and **Scan for Drift** from the Command Palette on a module with no stack say to create one
+  in the Stacks view.
 - **Lace: Import Existing Resources** (`lace.importResources`), also on the canvas's banner for a module not in Lace
   style, adopts resources that already exist into a stack of the module (`lace module import`): you pick the stack,
   then the statefile that records them, any file you name. It saves the module's open `.tf` editors, then restructures

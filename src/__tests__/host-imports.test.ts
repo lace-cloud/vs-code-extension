@@ -1,6 +1,7 @@
 // The extension host bundle loads in Node with no DOM: everything reachable
 // from `src/extension.ts` imports the React-free `@lace-cloud/canvas/engine`,
-// never the canvas barrel, React or a stylesheet.
+// never the canvas barrel, React or a stylesheet, and of `@lace-cloud/ui`
+// only its React-free words (`@lace-cloud/ui/format`).
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import ts from 'typescript';
@@ -13,6 +14,7 @@ const ALLOWED = [
   '@lace-cloud/canvas/engine',
   '@lace-cloud/proto',
   '@lace-cloud/chat-core',
+  '@lace-cloud/ui/format',
 ];
 
 const allowed = (specifier: string): boolean =>
@@ -52,8 +54,14 @@ describe('extension host imports', () => {
     expect(offenders).toEqual([]);
   });
 
-  test('the canvas barrel, React and a stylesheet are not host-side modules', () => {
-    for (const specifier of ['@lace-cloud/canvas', 'react', 'react-dom/client', './entry.css']) {
+  test('the canvas barrel, the ui barrel, React and a stylesheet are not host-side modules', () => {
+    for (const specifier of [
+      '@lace-cloud/canvas',
+      '@lace-cloud/ui',
+      'react',
+      'react-dom/client',
+      './entry.css',
+    ]) {
       expect(allowed(specifier)).toBe(false);
     }
   });

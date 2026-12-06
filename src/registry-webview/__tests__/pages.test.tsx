@@ -61,12 +61,13 @@ describe('the registry sidebar page', () => {
     expect(buttonDepth(html)).toBe(1);
   });
 
-  test('a row opens its detail from a button of its own, with its versions toggle, "+" and star beside it', () => {
+  test('a row opens its detail from a button of its own, with its versions toggle, "+", Create Stack and star beside it', () => {
     const html = sidebar(loaded({ rows: [VPC] }));
     expect(
       buttonClasses(html).filter((name) => name.startsWith('module-') || name === 'version-toggle'),
-    ).toEqual(['module-open', 'version-toggle', 'module-add', 'module-star']);
+    ).toEqual(['module-open', 'version-toggle', 'module-add', 'module-stack', 'module-star']);
     expect(html).toContain('title="Add ACME VPC v2.0.0 to the canvas"');
+    expect(html).toContain('title="Create a stack from ACME VPC v2.0.0"');
   });
 
   test('draws each row: label, version, categories, under its system and its registry', () => {
@@ -77,8 +78,21 @@ describe('the registry sidebar page', () => {
     expect(html).toContain('PUBLIC');
     expect(html).toContain('ACME-ORG');
     expect(html).toContain('AWS');
-    expect(html).toContain('GCP');
+    expect(html).toContain('Google Cloud');
     expect(html.indexOf('ACME-ORG')).toBeLessThan(html.indexOf('PUBLIC'));
+  });
+
+  // A system's heading is its cloud's name as the cloud spells it, never
+  // the system's code in capitals.
+  test("heads each system with its cloud's name", () => {
+    const EDGE = row({ name: 'edge', displayName: 'Edge', system: 'linode' });
+    const html = sidebar(loaded({ rows: [VPC, DB, EDGE] }));
+    for (const name of ['Akamai Cloud', 'Google Cloud', 'AWS']) {
+      expect(html).toContain(`</span> ${name} <span class="module-count">`);
+    }
+    for (const code of ['LINODE', 'GCP', 'linode', 'gcp']) {
+      expect(html).not.toContain(`</span> ${code} <span class="module-count">`);
+    }
   });
 
   test('shows a version as the registry spells it', () => {
@@ -268,6 +282,12 @@ describe('what the registry sidebar says to a screen reader', () => {
     });
   });
 
+  test('Create Stack is named by its title, which says which version it makes a stack from', () => {
+    expect(namedByTitle(moduleRow(), 'module-stack')).toMatchObject({
+      title: 'Create a stack from ACME DB v2.0.0',
+    });
+  });
+
   test('the star keeps one name, its title, and says whether it is pressed', () => {
     for (const starred of [false, true]) {
       expect(namedByTitle(moduleRow({ starred }), 'module-star')).toMatchObject({
@@ -360,13 +380,29 @@ const detail = (over: Partial<DetailState> = {}): DetailState => ({
 });
 
 describe('the module detail page', () => {
-  test('keeps the four tabs and the header with Add to Canvas', () => {
+  test('keeps the four tabs and the header with Add to Canvas and Create Stack', () => {
     const html = renderToStaticMarkup(<ModuleDetail state={detail()} send={nothing} />);
     for (const tab of ['Details', 'Interface', 'Versions', 'Examples']) {
       expect(html).toContain(`>${tab}</button>`);
     }
-    expect(html).toContain('Add to Canvas');
+    expect(html).toContain('<button type="button" class="btn-primary">Add to Canvas</button>');
+    expect(html).toContain('<button type="button" class="btn-secondary">Create Stack</button>');
     expect(html).toContain(`<img src="${LOGO}"`);
+  });
+
+  // The header, Details and the usage example name the module's cloud as it
+  // spells its name, never the system's code.
+  test("names the module's cloud in its words", () => {
+    const edge = row({ system: 'linode', sourceAddress: 'lace.cloud/acme/vpc/linode' });
+    const html = renderToStaticMarkup(
+      <ModuleDetail state={detail({ row: edge })} send={nothing} />,
+    );
+    expect(html).toContain('<span class="meta-next">Akamai Cloud</span>');
+    expect(html).toContain('<td>Akamai Cloud</td>');
+    expect(html).not.toContain('LINODE');
+    expect(usageExample(detail({ row: edge }), described).split('\n')[0]).toBe(
+      '# ACME VPC (Akamai Cloud)',
+    );
   });
 
   test('renders the README as markdown in Details', () => {
@@ -559,6 +595,8 @@ describe('a deprecated version in the registry sidebar', () => {
     expect(marksIn(html)).toBe(1);
     expect(html).toContain('title="Add ACME DB v1.0.0 (Deprecated) to the canvas"');
     expect(html).toContain('title="Add ACME DB v1.5.0 to the canvas"');
+    expect(html).toContain('title="Create a stack from ACME DB v1.0.0 (Deprecated)"');
+    expect(html).toContain('title="Create a stack from ACME DB v1.5.0"');
   });
 
   test('a deprecated row leaves its published older versions unmarked', () => {

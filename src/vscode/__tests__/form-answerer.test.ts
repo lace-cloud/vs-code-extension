@@ -22,14 +22,21 @@ const STACK = { id: 'stk_1', slug: 'prod' };
 const PORTAL = 'https://portal/o/acme/t/platform/connections/new';
 
 // A team's connection as `lace connection list` lists it: the cloud it is in,
-// and the API's status (`pending`, `connected` or `error`).
-const connection = (id: string, name: string, status = 'connected', cloud = 'aws') => ({
+// the API's status (`pending`, `connected` or `error`) and the reason its
+// last check gave, null for none.
+const connection = (
+  id: string,
+  name: string,
+  status = 'connected',
+  cloud = 'aws',
+  reason: string | null = null,
+) => ({
   id,
   name,
   cloud,
   kind: 'team',
   status,
-  status_reason: null,
+  status_reason: reason,
   created_at: '2026-09-01T00:00:00Z',
   updated_at: '2026-09-01T00:00:00Z',
   metadata: {},
@@ -202,10 +209,9 @@ describe('the answerer', () => {
     expect(form.submit).toHaveBeenCalledWith({ slug: 'prod' });
   });
 
-  // Each item says its connection's own cloud, status and id, as the CLI
-  // lists them: a description read from a field the CLI does not print says
-  // `undefined`.
-  test('asks for the connection by a pick of what the CLI lists, nothing filtered, each with its cloud, and submits the id picked', async () => {
+  // Each item says its connection's cloud in the cloud's own words, never
+  // the code the CLI's document carries, nor its status code or its id.
+  test('asks for the connection by a pick of what the CLI lists, nothing filtered, each with its cloud in its words, and submits the id picked', async () => {
     const t = setup({
       scripts: {
         'connection list': {
@@ -231,12 +237,38 @@ describe('the answerer', () => {
           placeholder: 'The cloud connection',
         },
         items: [
-          { label: 'AWS prod', description: 'aws · connected · conn_1', id: 'conn_1' },
-          { label: 'Old', description: 'gcp · error · conn_2', id: 'conn_2' },
+          { label: 'AWS prod', description: 'AWS', id: 'conn_1' },
+          { label: 'Old', description: 'Google Cloud', id: 'conn_2' },
         ],
       },
     ]);
     expect(form.submit).toHaveBeenCalledWith({ connection: 'conn_2' });
+  });
+
+  // The reason a connection's last check gave is what tells a broken one
+  // apart before a stack is made on it; one with none is detailed by nothing.
+  test('details a connection by the reason its last check gave', async () => {
+    const reason = 'Lace could not assume the role: AccessDenied';
+    const t = setup({
+      scripts: {
+        'connection list': {
+          documents: [
+            connections(
+              connection('conn_1', 'Akamai prod', 'connected', 'linode'),
+              connection('conn_2', 'Old', 'error', 'aws', reason),
+            ),
+          ],
+        },
+      },
+      picks: ['conn_1'],
+    });
+    t.answer('create', ['connection'], { root: PROD });
+    await settled();
+
+    expect(t.asked[0].items).toEqual([
+      { label: 'Akamai prod', description: 'Akamai Cloud', id: 'conn_1' },
+      { label: 'Old', description: 'AWS', detail: reason, id: 'conn_2' },
+    ]);
   });
 
   test('the connection pick is on screen, busy and titled by the run, while the connections are listed', async () => {
