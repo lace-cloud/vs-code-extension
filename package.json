@@ -2,7 +2,7 @@
   "name": "lace-cloud",
   "displayName": "Lace Cloud",
   "description": "",
-  "version": "0.44.0",
+  "version": "0.46.0",
   "packageManager": "pnpm@10.29.3",
   "publisher": "LaceCloudInc",
   "repository": {
@@ -614,7 +614,7 @@
         "displayName": "Describe registry module",
         "toolReferenceName": "laceDescribeRegistryModule",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "Describes one module of the Lace module registry before it is placed: every input with its type, default and whether it is required, every output, the version and the verdict of its certification.",
+        "modelDescription": "Describes one module of the Lace module registry before it is placed: every input with its type, default and whether it is required, sensitive or ephemeral, every output with whether it is sensitive or ephemeral, the version and the verdict of its certification.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -675,11 +675,11 @@
     ]
   },
   "dependencies": {
-    "@lace-cloud/canvas": "0.51.0",
-    "@lace-cloud/chat-core": "0.51.0",
-    "@lace-cloud/design-tokens": "0.51.0",
-    "@lace-cloud/host": "0.51.0",
-    "@lace-cloud/proto": "0.51.0",
+    "@lace-cloud/canvas": "0.52.0",
+    "@lace-cloud/chat-core": "0.52.0",
+    "@lace-cloud/design-tokens": "0.52.0",
+    "@lace-cloud/host": "0.52.0",
+    "@lace-cloud/proto": "0.52.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^10.1.0",

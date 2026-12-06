@@ -59,23 +59,34 @@ const reasonOf = (run: NonNullable<RunSlot>): string | undefined =>
     : undefined;
 
 describe('one runner for the window', () => {
-  test('an apply runs in the root its RunCtx names, whichever root ran before, and opens no session', async () => {
+  test('a run takes the root its RunCtx names, whichever root ran before, and opens no session', async () => {
     const { a, b } = twoRoots();
-    const { commands, runner } = window();
-    // `a` is certified and locked, as a developer readies a module to apply
-    // (an apply refuses a root with no `.terraform.lock.hcl` before it reads
+    const { commands, runner, notices } = window();
+    // A preview that fails writes no Preview: its refusal is said, through
+    // the presenter, with its failure.
+    const previewRefusal = async (root: string, stack: { id: string; slug: string }) => {
+      const said = notices.length;
+      await runner.run(binding('preview'), { root, stack });
+      await until('the preview is refused', () => notices.length > said);
+      return notices[said].failure?.reason;
+    };
+    // `a` is certified and locked, as a developer readies a module to plan
+    // (a preview refuses a root with no `.terraform.lock.hcl` before it reads
     // any credential); `b` is neither. The module calls no provider, so its
     // lock pins none and reaches no network.
     await commandDocument(await commands.at(a), 'module validate', {});
     await commandDocument(await commands.at(a), 'module lock', {});
 
-    await runner.run(binding('apply'), { root: a, stack: { id: 'stk_a', slug: 'a' } });
-    // Past `a`'s certification, the apply needs credentials, which are
+    // Past `a`'s certification, the preview needs credentials, which are
     // checked before the organization and team.
-    expect(reasonOf(await settledRun(runner))).toBe('unauthenticated');
+    expect(await previewRefusal(a, { id: 'stk_a', slug: 'a' })).toBe('unauthenticated');
+    expect(await previewRefusal(b, { id: 'stk_b', slug: 'b' })).toBe('no_certification');
 
+    // An apply reads the Stack it names before anything in its root (the
+    // Stack's source decides whether this machine or a Runner plans it), so
+    // signed out it ends at the credential, in an uncertified root too.
     await runner.run(binding('apply'), { root: b, stack: { id: 'stk_b', slug: 'b' } });
-    expect(reasonOf(await settledRun(runner))).toBe('no_certification');
+    expect(reasonOf(await settledRun(runner))).toBe('unauthenticated');
 
     for (const root of [a, b]) expect(existsSync(join(root, '.lace', '.canvas'))).toBe(false);
   });
