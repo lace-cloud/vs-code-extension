@@ -201,6 +201,15 @@
         "icon": "$(add)"
       },
       {
+        "command": "lace.stacks.wireInput",
+        "title": "Lace: Wire Input",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "lace.stacks.unwireInput",
+        "title": "Lace: Unwire Input"
+      },
+      {
         "command": "lace.save",
         "title": "Lace: Save"
       },
@@ -278,6 +287,14 @@
         },
         {
           "command": "lace.stacks.create",
+          "when": "false"
+        },
+        {
+          "command": "lace.stacks.wireInput",
+          "when": "false"
+        },
+        {
+          "command": "lace.stacks.unwireInput",
           "when": "false"
         },
         {
@@ -388,6 +405,21 @@
           "command": "lace.cancelRun",
           "when": "view == laceStacks && viewItem =~ /^laceRun\\b.*\\brunning\\b/",
           "group": "2_cancel@1"
+        },
+        {
+          "command": "lace.stacks.wireInput",
+          "when": "view == laceStacks && viewItem =~ /^laceInput\\b/",
+          "group": "inline"
+        },
+        {
+          "command": "lace.stacks.wireInput",
+          "when": "view == laceStacks && viewItem =~ /^laceInput\\b/",
+          "group": "1_input@1"
+        },
+        {
+          "command": "lace.stacks.unwireInput",
+          "when": "view == laceStacks && viewItem =~ /^laceInput\\b.*\\bwired\\b/",
+          "group": "1_input@2"
         }
       ]
     },

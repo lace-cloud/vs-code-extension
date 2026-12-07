@@ -188,7 +188,9 @@ body {
 }
 
 /* A heading over a list of modules: a section's, which is a button that
- * folds the section, or the favourites', which is only a heading. */
+ * folds the section, or the favourites', which is only a heading. Each says
+ * its title as it is written: a cloud's section is headed by the cloud's
+ * name as the cloud spells it, never in capitals. */
 .list-heading,
 .system-header {
   display: flex;
@@ -197,7 +199,6 @@ body {
   padding: 6px 8px 4px;
   font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--vscode-sideBarSectionHeader-foreground);
   margin-top: 4px;

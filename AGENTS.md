@@ -53,7 +53,7 @@ each other: every contributed command, view and tool is one a feature registers,
 | A root's session: holders, `SessionOpen`, `SessionClose`, and what observers attach to it | `engine/root-sessions.ts` | canvas panels, tools, Save, Generate, placement, Problems, autosave |
 | A canvas tool call's tool set, over the ports of its hold's session | `tools/lm-tools.ts` | that call |
 | A command's working directory | `engine/commands-mapping.ts` | every command the host runs |
-| Running a package binding (Stacks rows, stack palette commands, Create Stack, a Registry version's Create Stack, Import Existing Resources, a failure's package answer); a run's form, what its context was answered, and its end | `engine/runner-host.ts` | the Stacks tree, Create Stack on a version, Import Existing Resources, the offers, the canvas panels, the palette's Validate |
+| Running a package binding (Stacks rows, stack palette commands, Create Stack, a Registry version's Create Stack, Wire and Unwire, Import Existing Resources, a failure's package answer); a run's form, what its context was answered, and its end | `engine/runner-host.ts` | the Stacks tree, Create Stack on a version, Wire and Unwire, Import Existing Resources, the offers, the canvas panels, the palette's Validate |
 | How a run's form is answered: one VS Code prompt per argument name | `vscode/form-answerer.ts` (`formAnswerer`) | the window's runner |
 | A quick pick whose items come from a read: on screen at once, busy, and filled when the read settles; a read that finds none closes it and runs the caller's own empty path, and one that fails closes it and rejects for the caller's notice | `vscode/pick.ts` (`pickFrom`) | the organization and team picks, the stack pick, the connection prompt, Add Module to Canvas |
 | A run a trigger starts, under a progress notification until it ends; the title of a run's progress and prompts | `vscode/run-progress.ts` (`runUnderProgress`, `runTitle`) | Create Stack, Import Existing Resources, a run row's Cancel, a failure's package answer, the answerer |
@@ -77,8 +77,9 @@ each other: every contributed command, view and tool is one a feature registers,
 | The way out a failure names | `vscode/offers.ts`, by the failure's `reason`; the package actions that answer it, by their `answers` (`engine/runner-host.ts`) | every notice of a failed command |
 | A slug-bearing row's slug beside its name: the slug only where it differs from the name, in its one-line description (then its markers, joined with ' · ') and in a tooltip's name (`Name (slug)`) | `vscode/slug-beside.ts` (`rowDescription`, `nameWithSlug`) | the organization, team and stack picks, the Stacks tree's stack rows |
 | What a settled apply says and offers | `stacks/stack-rows.ts` (`outcomeNotice`) | the Stacks tree's apply |
-| Where a cloud connection reaches, in the clouds' own words: the cloud's name (`@lace-cloud/ui/format`'s `providerLabel`), the account's id, and the account hosting a cluster | `vscode/connection-words.ts` (`connectionWords`) | the connection prompt, the Stacks tree's stack rows, the stack pick |
-| Which stacks are made from a Registry module's version (`fromModuleVersion`, by the stack's source) | `stacks/stack-rows.ts` | the Stacks tree |
+| Where a cloud connection reaches, in the clouds' own words: the account it is in, by what its cloud calls one (`@lace-cloud/ui/format`'s `accountNoun`) and its id, and the account hosting a cluster, as the CLI's `account` and `host` name them | `vscode/connection-words.ts` (`connectionWords`) | the connection prompt, the Stacks tree's stack rows, the stack pick |
+| Which stacks are made from a Registry module's version (`fromModuleVersion`, by the stack's source); the stack a run names, with its source (`stackRef`) | `stacks/stack-rows.ts` | the Stacks tree, the stack pick, Wire and Unwire |
+| The inputs of a stack made from a Registry module's version, what an input row says, and Wire and Unwire on them: their `stack update` bindings and runs | `stacks/stack-wires.ts` (`stackWires`, `stackInputs`, `inputLook`) | the Stacks tree |
 | Create Stack on a Registry module's version: its `stack create` binding and run | `stacks/stack-from-version.ts` (`stackFromVersion`) | the registry sidebar, module detail |
 | Which stack of a root a stack command no row names acts on | `stacks/stack-pick.ts` (`pickStack`) | the palette's Preview, Apply and Scan; Import Existing Resources |
 | Import Existing Resources on a root | `stacks/import-resources.ts` (`resourceImporter`) | the canvas's source-refused banner, the palette |
@@ -139,8 +140,9 @@ validate` when Terraform found errors), and that is a result.
 
 **The runner host** is the window's one `createActionRunner` over the home port and one result store. The Stacks tree,
 the stack palette commands, Create Stack and Import Existing Resources run the package's bindings through it with a
-`RunCtx` naming the root and the stack; a Registry version's Create Stack runs its own binding of `stack create`, made
-with the package's `defineCommand`, over a `RunCtx` naming neither; the binding owns the arguments, the confirmation and
+`RunCtx` naming the root and the stack, the stack with its source (`stackRef`); a Registry version's Create Stack runs
+its own binding of `stack create`, made with the package's `defineCommand`, over a `RunCtx` naming neither, and Wire and
+Unwire their own bindings of `stack update`, made the same way, over a `RunCtx` naming the stack alone; the binding owns the arguments, the confirmation and
 the result folding, and the host draws the store. A binding that declares the root runs in it. What is under way is the store's to say, and the
 Stacks view is the one place that asks it whether any command is, through the package's `commandUnderWay`; the host
 keeps no count of its own. `onDidTick` tells each tick of the store with the command run the runner's own tick event
@@ -298,8 +300,9 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   says only that the module was added. Module detail shows the `.error-banner` "This version is deprecated." above its
   tabs, with the same note.
 - Favourites and recently used (five) are keyed on the module's address, `author/name/system`, so a new version keeps its star.
-- A system is headed, sorted and searched by its cloud's name as the cloud spells it (`@lace-cloud/ui/format`'s
-  `providerLabel`: "Akamai Cloud" for `linode`, "Google Cloud" for `gcp`; any other system as it is spelled), and module
+- A system is headed, sorted and searched by its cloud's name as the cloud spells it, for every cloud Lace connects
+  (`@lace-cloud/ui/format`'s `providerLabel`: "Akamai Cloud" for `linode`, "Google Cloud" for `gcp`, "Cloudflare" for
+  `cloudflare`; any other system as it is spelled), and drawn as written, never transformed to capitals; module
   detail's header, Quick Reference and usage example name it the same way.
 - **Create Stack** on a row, on each of its other versions and in module detail's header (`createStack`, a version)
   makes a stack from that version (`stacks/stack-from-version.ts`): `lace stack create <slug> --source-module
@@ -324,6 +327,24 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   context key `lace.stacks.choice`, set on each read of the tree). The view's description names it (`rootLabel`). A
   change of the workspace's folders reads the tree again, and a root whose folder left the workspace is dropped and
   found again.
+- A stack made from a Registry module's version names its source in every `RunCtx` the tree builds (`stackRef`), so
+  the package's bindings take its way: Apply runs it with nothing read from the root, a runner planning it from its
+  version, and Preview is refused in the package's words, since only a stack this machine plans is previewed. Its row
+  lists, before its runs, **Inputs** (`stacks/stack-wires.ts`): each input its version declares, as `registry describe`
+  of the version reads it (read once per version while the window runs; a read that failed is read again at the next
+  ask, and says why above the inputs the stack wires), with the output it is wired to (`wires`, the stack by its slug
+  among the team's stacks the tree read, else its id) or `set on the stack` (`variables`), in `stack describe`'s
+  words, then each input the stack wires that the version does not declare. An input row's `contextValue` is
+  `laceInput`, then `wired` while it is wired; **Wire** (`lace.stacks.wireInput`) is on every input and **Unwire**
+  (`lace.stacks.unwireInput`) on a wired one alone (`__tests__/manifest.test.ts` reads both against each input row's
+  state). Wire picks the stack whose output the input reads among every page of `stack list`, nothing filtered, then
+  the output among those `output list --stack` lists, or asks for the output's name when it lists none (a stack that
+  has not applied, whose wire a plan checks), and runs `stack update <stack> --wire <input>=<stack id>.<output>`; Unwire
+  runs `stack update <stack> --unwire <input>`; each through the window's runner under a progress notification
+  ("Wire <input>: <stack>"), over a `RunCtx` naming the stack alone, in the home. What the CLI or the API refuses (a
+  loop through the team's wires, an input set on the stack, an output the applied state does not hold) is their notice.
+  Each edit's tick reads the tree again; a read that finds a stack's wires, values or version changed redraws its
+  Inputs row, the one object the tree keeps for it while it holds the stack's row.
 - A run row is labelled by its kind and id, and described by its status in the words of its kind as `run list` prints
   them (`statusWords`: "auto-applying", "auto-destroying" for a destroy), never the code, then its plan counts; its
   tooltip says the same words, and its icon is read from the status code.
@@ -649,7 +670,7 @@ It names no tool, so it is true wherever the tools are absent (`src/__tests__/in
   the engine tests read it there. What needs a developer who is signed in (an organization's registry, the Stacks
   tree, the organization and team) is unit-tested over scripted commands.
 - **Repository tests** in `src/__tests__/`: the manifest against the features (and each run row's menu against the
-  run's state), the tracked pins (published versions only, and a lockfile that locks exactly what the manifests name),
+  run's state, each input row's against its wire), the tracked pins (published versions only, and a lockfile that locks exactly what the manifests name),
   the configuration (every tsconfig include holds tracked files, every workflow runs on `develop` or `main`, and the release publishes a version to the Marketplace before it tags it, decides whether to ship by the version's GitHub
   Release, and ships a run started by hand only from `main`), the host
   bundle's imports (only `vscode`, `node:*`, `@lace-cloud/host`, `@lace-cloud/canvas/engine`, `@lace-cloud/proto`,

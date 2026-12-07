@@ -31,17 +31,27 @@ async function booted() {
   return { engine, host, send, notices, ports };
 }
 
+// A stack of the root, picked for it, named with its source.
+const picked = (id: string, slug: string) => ({
+  id,
+  slug,
+  source: { kind: 'git' as const, repoUrl: 'https://github.com/acme/repo', path: slug },
+});
+const PROD = picked('stk_1', 'prod');
+const STAGING = picked('stk_2', 'staging');
+const DEV = picked('stk_3', 'dev');
+
 describe('the canvas page', () => {
   test('mounts with the booted stack in the context and its own result store', async () => {
     const { host, ports } = await booted();
     const page = canvasPage(host);
     const mounted = vi.fn();
     page.onDidChangePorts(mounted);
-    page.mount(ports, { id: 'stk_1', slug: 'prod' });
+    page.mount(ports, PROD);
 
     expect(mounted).toHaveBeenCalledTimes(1);
     const [shown] = mounted.mock.calls[0];
-    expect(shown.context).toEqual({ ...ports.context, stack: { id: 'stk_1', slug: 'prod' } });
+    expect(shown.context).toEqual({ ...ports.context, stack: PROD });
     expect(page.results.getTick()).toBe(0);
   });
 
@@ -52,11 +62,11 @@ describe('the canvas page', () => {
     page.onDidChangePorts((p) => shown.push(p));
     page.mount(ports, undefined);
 
-    send({ op: 'stack', value: { id: 'stk_2', slug: 'staging' } });
+    send({ op: 'stack', value: STAGING });
     expect(shown).toHaveLength(2);
     const [first, second] = shown;
     expect(first.context.stack).toBeUndefined();
-    expect(second.context.stack).toEqual({ id: 'stk_2', slug: 'staging' });
+    expect(second.context.stack).toEqual(STAGING);
     for (const port of ['source', 'editor', 'commands', 'presenter', 'viewState'] as const) {
       expect(second[port]).toBe(first[port]);
     }
@@ -68,10 +78,10 @@ describe('the canvas page', () => {
     const shown = vi.fn();
     page.onDidChangePorts(shown);
 
-    send({ op: 'stack', value: { id: 'stk_3', slug: 'dev' } });
+    send({ op: 'stack', value: DEV });
     expect(shown).not.toHaveBeenCalled();
-    page.mount(ports, { id: 'stk_1', slug: 'prod' });
-    expect(shown.mock.calls[0][0].context.stack).toEqual({ id: 'stk_3', slug: 'dev' });
+    page.mount(ports, PROD);
+    expect(shown.mock.calls[0][0].context.stack).toEqual(DEV);
   });
 
   test('a tick bumps the store and mounts nothing new', async () => {

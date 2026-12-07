@@ -26,6 +26,8 @@ const CONNECTIONS = {
       name: 'akamai-prod',
       cloud: 'linode',
       kind: 'team',
+      account: { cloud: 'linode', id: 'E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B' },
+      host: null,
       status: 'connected',
       status_reason: null,
       created_at: '2026-09-01T00:00:00Z',
@@ -153,7 +155,13 @@ describe('Create Stack on a version of a Registry module', () => {
     expect(t.picks).toMatchObject([
       {
         title: TITLE,
-        items: [{ label: 'akamai-prod', description: 'Akamai Cloud', id: 'conn_1' }],
+        items: [
+          {
+            label: 'akamai-prod',
+            description: 'Akamai Cloud account E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B',
+            id: 'conn_1',
+          },
+        ],
       },
     ]);
     expect(t.progress).toEqual([{ title: TITLE, ended: true }]);

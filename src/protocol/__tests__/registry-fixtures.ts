@@ -19,12 +19,24 @@ export function row(over: Partial<RegistryRow> = {}): RegistryRow {
     description: 'A VPC module',
     categories: ['networking'],
     authorProfile: null,
+    domains: [],
+    publishedFrom: null,
     system: 'aws',
     sourceAddress: 'lace.cloud/acme/vpc/aws',
     publisherVerdict: 'lace',
     ...over,
   };
 }
+
+// Each cloud Lace connects, by the system a module of it names, with the
+// cloud's name as the cloud spells it, which the sidebar heads its modules by.
+export const CLOUDS: [system: string, name: string][] = [
+  ['aws', 'AWS'],
+  ['gcp', 'Google Cloud'],
+  ['linode', 'Akamai Cloud'],
+  ['kubernetes', 'Kubernetes'],
+  ['cloudflare', 'Cloudflare'],
+];
 
 export const LOGO = 'https://acme.example/logo.svg';
 
@@ -90,6 +102,8 @@ export function record(
       categories: latest.categories,
       readme: over.readme ?? null,
       authorProfile: null,
+      domains: [],
+      publishedFrom: null,
       status: latest.status,
       publishedAt: '2026-09-30T10:00:00Z',
       publishedBy: null,
@@ -133,4 +147,6 @@ export const described: ModuleInterface = {
     ],
     outputs: [{ name: 'vpc_id', description: 'The VPC', sensitive: false, ephemeral: false }],
   },
+  domains: [],
+  publishedFrom: null,
 };

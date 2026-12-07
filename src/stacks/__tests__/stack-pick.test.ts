@@ -8,6 +8,7 @@ import { type Button, clicked, titleOf } from '../../vscode/__tests__/fake-messa
 import { fakeQuickPicks } from '../../vscode/__tests__/fake-quick-pick';
 import type { OfferActions } from '../../vscode/offers';
 import { stackPick } from '../stack-pick';
+import { stackRef } from '../stack-rows';
 import { memento, stack, stacks } from './stack-fixtures';
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -62,9 +63,9 @@ describe('the stack pick', () => {
       { 'stack list': { documents: [stacks(stack('stk_1', 'prod'), stack('stk_2', 'qa'))] } },
       { pick: 'qa' },
     );
-    await t.rootState.pickStack(prod, { id: 'stk_1', slug: 'prod' });
+    await t.rootState.pickStack(prod, stackRef(stack('stk_1', 'prod')));
 
-    expect(await t.pickStack(prod, 'import into')).toEqual({ id: 'stk_2', slug: 'qa' });
+    expect(await t.pickStack(prod, 'import into')).toEqual(stackRef(stack('stk_2', 'qa')));
     expect(t.commands.invoked).toEqual([
       { cwd: '/home/dev', path: 'stack list', args: { source: fsPath('/work/repo/infra/prod') } },
     ]);
@@ -90,7 +91,7 @@ describe('the stack pick', () => {
       },
       { pick: 'qa' },
     );
-    await t.rootState.pickStack(prod, { id: 'stk_1', slug: 'prod' });
+    await t.rootState.pickStack(prod, stackRef(stack('stk_1', 'prod')));
     await t.pickStack(prod, 'preview');
 
     expect(t.picks[0].items.map(({ label, description }) => ({ label, description }))).toEqual([
@@ -113,7 +114,7 @@ describe('the stack pick', () => {
     });
 
     t.commands.held[0].finish([stacks(stack('stk_1', 'prod'))]);
-    expect(await picking).toEqual({ id: 'stk_1', slug: 'prod' });
+    expect(await picking).toEqual(stackRef(stack('stk_1', 'prod')));
   });
 
   test('a dismissed pick gives no stack', async () => {

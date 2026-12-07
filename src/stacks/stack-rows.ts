@@ -61,7 +61,11 @@ export function rootlessState(found: Rootless): StacksState {
   return ROOTLESS[found.kind];
 }
 
-export const stackRef = (stack: Stack): StackRef => ({ id: stack.id, slug: stack.slug });
+// The stack a run names: its id, its slug and its source, which decides
+// where its plan reads its tree (a runner plans a stack made from a Registry
+// module's version, so Apply and Destroy run it with no root and Preview
+// refuses it, in the package's words).
+export const stackRef = ({ id, slug, source }: Stack): StackRef => ({ id, slug, source });
 
 export type RowLook = {
   label: string;

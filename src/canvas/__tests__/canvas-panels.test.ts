@@ -23,6 +23,14 @@ const prod: AuthoringRoot = { folder: repo, relative: 'infra/prod' };
 const other: AuthoringRoot = { folder: repo, relative: 'infra/other' };
 // The directory of `prod` as the engine is told it.
 const PROD = fsPath('/work/repo/infra/prod');
+// Two stacks of the prod root, each named with its source.
+const deployed = (id: string, slug: string) => ({
+  id,
+  slug,
+  source: { kind: 'git' as const, repoUrl: 'https://github.com/acme/repo', path: 'infra/prod' },
+});
+const PROD_STACK = deployed('stk_1', 'prod');
+const STAGING_STACK = deployed('stk_2', 'staging');
 // The lock `module lock` writes in `prod`; the CLI writes the paths of its
 // JSON with '/' on every system.
 const LOCK = {
@@ -764,7 +772,7 @@ describe('the stack, the tick and the focus', () => {
 
   test('the page boots with the stack picked for its root', async () => {
     const { canvasPanels, panels, rootState } = setup();
-    await rootState.pickStack(prod, { id: 'stk_1', slug: 'prod' });
+    await rootState.pickStack(prod, PROD_STACK);
     await canvasPanels.ensure(prod);
     panels[0].receive(boot);
     await macrotask();
@@ -777,7 +785,7 @@ describe('the stack, the tick and the focus', () => {
           response: {
             root: PROD,
             arrangement: {},
-            stack: { id: 'stk_1', slug: 'prod' },
+            stack: PROD_STACK,
           },
         },
       },
@@ -789,11 +797,11 @@ describe('the stack, the tick and the focus', () => {
     await canvasPanels.ensure(prod);
     await canvasPanels.ensure(other);
 
-    await rootState.pickStack(prod, { id: 'stk_2', slug: 'staging' });
+    await rootState.pickStack(prod, STAGING_STACK);
     expect(panels[0].posted).toEqual([
       {
         ch: 'host',
-        frame: { kind: 'event', event: { op: 'stack', value: { id: 'stk_2', slug: 'staging' } } },
+        frame: { kind: 'event', event: { op: 'stack', value: STAGING_STACK } },
       },
     ]);
     expect(panels[1].posted).toEqual([]);

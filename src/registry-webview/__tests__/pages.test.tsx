@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { coloursOf, rulesOf } from '../../__tests__/css-rules';
 import {
   authorProfile,
+  CLOUDS,
   described,
   LOGO,
   record,
@@ -83,15 +84,19 @@ describe('the registry sidebar page', () => {
   });
 
   // A system's heading is its cloud's name as the cloud spells it, never
-  // the system's code in capitals.
+  // the system's code, for every cloud Lace connects. Catches a cloud left
+  // out of the library's words, or headed by its code.
   test("heads each system with its cloud's name", () => {
-    const EDGE = row({ name: 'edge', displayName: 'Edge', system: 'linode' });
-    const html = sidebar(loaded({ rows: [VPC, DB, EDGE] }));
-    for (const name of ['Akamai Cloud', 'Google Cloud', 'AWS']) {
+    const rows = CLOUDS.map(([system], at) =>
+      row({ id: `man_${at}`, name: `m${at}`, displayName: `M${at}`, system }),
+    );
+    const html = sidebar(loaded({ rows }));
+    for (const [system, name] of CLOUDS) {
       expect(html).toContain(`</span> ${name} <span class="module-count">`);
-    }
-    for (const code of ['LINODE', 'GCP', 'linode', 'gcp']) {
-      expect(html).not.toContain(`</span> ${code} <span class="module-count">`);
+      expect(html).not.toContain(`</span> ${system} <span class="module-count">`);
+      if (system.toUpperCase() !== name) {
+        expect(html).not.toContain(`</span> ${system.toUpperCase()} <span class="module-count">`);
+      }
     }
   });
 
@@ -178,6 +183,16 @@ describe("the registry sidebar's stylesheet", () => {
   // What the rule for exactly `selector` declares.
   const declared = (selector: string): string =>
     rules.find((rule) => rule.selectors === selector)?.declarations ?? '';
+
+  // The heading says the cloud's name as written ("Cloudflare", "Google
+  // Cloud"); a transform to capitals would draw it as no cloud spells it.
+  test("draws a section's heading as its title is written, never in capitals", () => {
+    const headings = rules.filter(({ selectors }) =>
+      /\.system-header|\.list-heading/.test(selectors),
+    );
+    expect(headings.length).toBeGreaterThan(0);
+    expect(headings.filter(({ declarations }) => declarations.includes('uppercase'))).toEqual([]);
+  });
 
   test('shortens the label of a row with an ellipsis and never the version beside it', () => {
     expect(declared('.module-title')).toContain('text-overflow: ellipsis');
@@ -391,17 +406,17 @@ describe('the module detail page', () => {
   });
 
   // The header, Details and the usage example name the module's cloud as it
-  // spells its name, never the system's code.
-  test("names the module's cloud in its words", () => {
-    const edge = row({ system: 'linode', sourceAddress: 'lace.cloud/acme/vpc/linode' });
+  // spells its name, never the system's code, for every cloud Lace connects.
+  test.each(CLOUDS)("names a module of %s by its cloud's name", (system, name) => {
+    const module = row({ system, sourceAddress: `lace.cloud/acme/vpc/${system}` });
     const html = renderToStaticMarkup(
-      <ModuleDetail state={detail({ row: edge })} send={nothing} />,
+      <ModuleDetail state={detail({ row: module })} send={nothing} />,
     );
-    expect(html).toContain('<span class="meta-next">Akamai Cloud</span>');
-    expect(html).toContain('<td>Akamai Cloud</td>');
-    expect(html).not.toContain('LINODE');
-    expect(usageExample(detail({ row: edge }), described).split('\n')[0]).toBe(
-      '# ACME VPC (Akamai Cloud)',
+    expect(html).toContain(`<span class="meta-next">${name}</span>`);
+    expect(html).toContain(`<td>${name}</td>`);
+    if (system.toUpperCase() !== name) expect(html).not.toContain(system.toUpperCase());
+    expect(usageExample(detail({ row: module }), described).split('\n')[0]).toBe(
+      `# ACME VPC (${name})`,
     );
   });
 

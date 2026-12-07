@@ -9,7 +9,7 @@ import type { Noticed } from '../../engine/runner-host';
 import { notice, type OfferActions, offeringPresenter, offersFor } from '../offers';
 import { type Button, clicked, shownBy } from './fake-messages';
 
-const STACK = { id: 'stk_1', slug: 'prod' };
+const STACK = { id: 'stk_1', slug: 'prod', source: null };
 const CERTIFICATION: CommandFailure = {
   reason: 'no_certification',
   message: 'no certification',

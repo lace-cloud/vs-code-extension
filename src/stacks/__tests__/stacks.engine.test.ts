@@ -17,6 +17,11 @@ import { commandDocument, commandOutcome } from '../../engine/command-outcome';
 import { type Answerer, binding, createRunnerHost } from '../../engine/runner-host';
 import { refusedState } from '../stack-rows';
 
+// A stack of each module directory, bound to no source, so this machine plans
+// it from the directory its command runs in.
+const STACK_A = { id: 'stk_a', slug: 'a', source: null };
+const STACK_B = { id: 'stk_b', slug: 'b', source: null };
+
 // A git repository with two module directories.
 function twoRoots(): { a: string; b: string } {
   const repository = gitRepository();
@@ -79,13 +84,13 @@ describe('one runner for the window', () => {
 
     // Past `a`'s certification, the preview needs credentials, which are
     // checked before the organization and team.
-    expect(await previewRefusal(a, { id: 'stk_a', slug: 'a' })).toBe('unauthenticated');
-    expect(await previewRefusal(b, { id: 'stk_b', slug: 'b' })).toBe('no_certification');
+    expect(await previewRefusal(a, STACK_A)).toBe('unauthenticated');
+    expect(await previewRefusal(b, STACK_B)).toBe('no_certification');
 
     // An apply reads the Stack it names before anything in its root (the
     // Stack's source decides whether this machine or a Runner plans it), so
     // signed out it ends at the credential, in an uncertified root too.
-    await runner.run(binding('apply'), { root: b, stack: { id: 'stk_b', slug: 'b' } });
+    await runner.run(binding('apply'), { root: b, stack: STACK_B });
     expect(reasonOf(await settledRun(runner))).toBe('unauthenticated');
 
     for (const root of [a, b]) expect(existsSync(join(root, '.lace', '.canvas'))).toBe(false);
@@ -132,7 +137,7 @@ describe("a binding's form answered over the real engine", () => {
 
     const { ended } = await runner.run(binding('import'), {
       root: a,
-      stack: { id: 'stk_a', slug: 'a' },
+      stack: STACK_A,
     });
     await ended;
     await until('the refusal is said', () => notices.length > 0);

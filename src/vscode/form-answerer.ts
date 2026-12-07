@@ -14,8 +14,10 @@
 //   connection  a pick of the team's cloud connections (`lace connection
 //               list`, in the home), each by its name, described by where
 //               it reaches in the clouds' own words (`connectionWords`: the
-//               cloud, the account, and the account hosting a cluster), and
-//               detailed by the reason its last check gave, when it gave
+//               account it is in, by its cloud's noun for one and its id,
+//               and the account hosting a cluster), never the cloud's code
+//               or the connection's status code, and detailed by the reason
+//               its last check gave, when it gave
 //               one; on screen while the list is read (`pick.ts`). A list
 //               that cannot be read closes the pick, cancels the form and
 //               says why, with the ways out its reason names; an empty one

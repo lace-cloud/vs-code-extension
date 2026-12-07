@@ -145,7 +145,8 @@ type Options = {
   // the promise settles.
   answers?: Record<string, string | Promise<string>>;
   // What each pick picks, in order: a stack by its slug, a cloud connection
-  // by its id, a module by its path in the workspace.
+  // by its id, a module by its path in the workspace, any other item by its
+  // label.
   picks?: string[];
   // What each input box answers, in order.
   inputs?: string[];
@@ -230,7 +231,7 @@ function setup(options: Options) {
   const quickPicks = fakeQuickPicks<{ label: string; stack?: { slug: string }; id?: string }>(
     (items) => {
       const picked = options.picks?.shift();
-      return items.find((item) => (item.stack?.slug ?? item.id) === picked);
+      return items.find((item) => (item.stack?.slug ?? item.id ?? item.label) === picked);
     },
   );
   const api = {
@@ -1241,6 +1242,8 @@ describe('Create Stack', () => {
         name: 'AWS prod',
         cloud: 'aws',
         kind: 'team',
+        account: { cloud: 'aws', id: '123456789012' },
+        host: null,
         status: 'connected',
         status_reason: null,
         created_at: '2026-09-01T00:00:00Z',
@@ -2650,6 +2653,7 @@ describe("the team's stacks made from a Registry module's version", () => {
       kind: 'team',
       cloud: system,
       account: { cloud: system, id: account },
+      host: null,
       credentialReach: 'team',
     },
   });
@@ -2665,7 +2669,7 @@ describe("the team's stacks made from a Registry module's version", () => {
     const [edgeRow] = await t.children(rows[1]);
     expect(t.item(edgeRow)).toMatchObject({
       label: 'Edge',
-      description: `edge · acme/network/linode 1.2.0 · Akamai Cloud ${AKAMAI_ACCOUNT}`,
+      description: `edge · acme/network/linode 1.2.0 · Akamai Cloud account ${AKAMAI_ACCOUNT}`,
       contextValue: 'laceStack',
       collapsibleState: 1,
     });
@@ -2690,7 +2694,7 @@ describe("the team's stacks made from a Registry module's version", () => {
     const rows = await t.children(group);
     expect(rows.map((row) => t.item(row).label)).toEqual(['Edge', 'Core']);
     expect(t.item(rows[1]).description).toBe(
-      'core · acme/network/gcp 1.2.0 · Google Cloud acme-prod',
+      'core · acme/network/gcp 1.2.0 · Google Cloud project acme-prod',
     );
     expect(
       t.commands.invoked
@@ -2771,5 +2775,304 @@ describe("the team's stacks made from a Registry module's version", () => {
     expect(t.redrawn).toEqual([undefined]);
     const [group] = await t.children();
     expect(t.item(group).label).toBe('From the Registry');
+  });
+});
+
+describe("a stack made from a Registry module's version", () => {
+  // `acme/dns/cloudflare` v1.2.0 as `registry describe` reads it: the zone it
+  // writes records in, required, and the records' time to live.
+  const DESCRIBED = {
+    author: 'acme',
+    name: 'dns',
+    system: 'cloudflare',
+    version: 'v1.2.0',
+    source: 'lace.cloud/acme/dns/cloudflare',
+    treeHash: 'h',
+    verdict: 'already-lace-style',
+    interface: {
+      inputs: [
+        {
+          name: 'zone_id',
+          type: 'string',
+          required: true,
+          description: 'The zone the records are in',
+          default: null,
+          sensitive: false,
+          ephemeral: false,
+        },
+        {
+          name: 'ttl',
+          type: 'number',
+          required: false,
+          description: '',
+          default: 300,
+          sensitive: false,
+          ephemeral: false,
+        },
+      ],
+      outputs: [],
+    },
+    domains: [],
+    publishedFrom: null,
+  };
+  const ZONE = 'stk_z';
+  // The team's stack deployed from a directory elsewhere, whose outputs the
+  // stack below reads.
+  const zone = stack(ZONE, 'zone');
+  // A stack made from that version, with the wires and values `lace stack
+  // list` says it has.
+  const dns = (wires: Stack['wires'], variables: Stack['variables'] = null): Stack => ({
+    ...stack('stk_8', 'dns'),
+    source: {
+      kind: 'module_version',
+      author: 'acme',
+      name: 'dns',
+      system: 'cloudflare',
+      version: 'v1.2.0',
+    },
+    wires,
+    variables,
+  });
+  const ZONE_WIRE = { zone_id: { stack: ZONE, output: 'zone_id' } };
+  const prodListed = { 'stack list': { documents: [stacks(stack('stk_1', 'prod'))] } };
+  const described = { 'registry describe': { documents: [DESCRIBED] } };
+  const noRuns = { 'run list': { documents: [runs()] } };
+  // What an input row draws.
+  const drawn = (t: Setup, rows: Row[]) =>
+    rows.map((row) => {
+      const { label, description, contextValue } = t.item(row);
+      return { label, description, contextValue };
+    });
+  // The stack's row under From the Registry, its Inputs row and its inputs.
+  async function inputsOf(t: Setup) {
+    const [, group] = await t.children();
+    const [row] = await t.children(group);
+    const [inputs, ...after] = await t.children(row);
+    return { row, inputs, after, rows: await t.children(inputs) };
+  }
+
+  // Catches a stack whose Apply needs the root a runner never reads, and a
+  // Preview run on a stack whose plan no directory holds.
+  test('Apply runs it in the home, reading no root, and Preview is refused in the package’s words', async () => {
+    const t = setup({
+      root: prod,
+      scripts: { ...prodListed, 'stack apply': { documents: [applyResult()] } },
+      made: [dns(null)],
+    });
+    const [, group] = await t.children();
+    const [row] = await t.children(group);
+
+    await t.command(STACK_COMMANDS.preview, row);
+    await settled();
+    expect(t.messages.map(({ level, text }) => [level, text])).toContainEqual([
+      'warn',
+      'Preview needs a stack this machine plans, not one a runner plans from a published module version',
+    ]);
+
+    await t.command(STACK_COMMANDS.apply, row);
+    await settled();
+    expect(t.commands.invoked.filter((call) => call.path.startsWith('stack ap'))).toEqual([
+      { cwd: HOME, path: 'stack apply', args: { stack: 'stk_8' } },
+    ]);
+    expect(timesRun(t.commands.invoked, 'stack preview')).toBe(0);
+  });
+
+  // Catches an input left out, a wire or value not said, or Unwire offered
+  // on an input the stack wires none of.
+  test('lists Inputs before its runs: each input its version declares, wired or set as the stack says, then each wired input the version does not declare', async () => {
+    const legacy = { legacy: { stack: ZONE, output: 'old' } };
+    const t = setup({
+      root: prod,
+      scripts: { ...prodListed, ...described, ...noRuns },
+      made: [dns({ ...ZONE_WIRE, ...legacy }, { ttl: 60 }), zone],
+    });
+    const { inputs, after, rows } = await inputsOf(t);
+
+    expect(t.item(inputs)).toMatchObject({ label: 'Inputs', collapsibleState: 1 });
+    expect(after.map((row) => t.item(row).label)).toEqual(['No runs yet']);
+    expect(drawn(t, rows)).toEqual([
+      { label: 'zone_id', description: 'wired to zone.zone_id', contextValue: 'laceInput wired' },
+      { label: 'ttl', description: 'set on the stack', contextValue: 'laceInput' },
+      {
+        label: 'legacy',
+        description: 'wired to zone.old · not declared by acme/dns/cloudflare v1.2.0',
+        contextValue: 'laceInput wired',
+      },
+    ]);
+    expect(t.commands.invoked.filter((call) => call.path === 'registry describe')).toEqual([
+      {
+        cwd: HOME,
+        path: 'registry describe',
+        args: { artifact: 'module/acme/dns/cloudflare', version: 'v1.2.0' },
+      },
+    ]);
+  });
+
+  test('a stack deployed from the root lists its runs alone', async () => {
+    const t = setup({ root: prod, scripts: { ...prodListed, ...noRuns } });
+    const [row] = await t.children();
+    expect((await t.children(row)).map((each) => t.item(each).label)).toEqual(['No runs yet']);
+  });
+
+  // Catches a wire that cannot be removed while its version cannot be read.
+  test('a version that cannot be read says why, and still lists the inputs the stack wires', async () => {
+    const t = setup({
+      root: prod,
+      scripts: { ...prodListed, ...noRuns, 'registry describe': refusal('registry_unavailable') },
+      made: [dns(ZONE_WIRE), zone],
+    });
+    const { rows } = await inputsOf(t);
+    expect(drawn(t, rows)).toEqual([
+      { label: 'registry_unavailable', description: '', contextValue: '' },
+      {
+        label: 'zone_id',
+        description: 'wired to zone.zone_id · not declared by acme/dns/cloudflare v1.2.0',
+        contextValue: 'laceInput wired',
+      },
+    ]);
+  });
+
+  // Catches a pick that filters what the CLI accepts, a wire spelt as the
+  // CLI does not read it, and an input row left drawn as it was.
+  test("Wire picks the stack among all the team's and its output, runs stack update --wire in the home, and the input is drawn wired", async () => {
+    let current = dns(null);
+    const t = setup({
+      root: prod,
+      scripts: {
+        ...prodListed,
+        ...described,
+        ...noRuns,
+        'output list': {
+          documents: [
+            {
+              outputs: [
+                { name: 'zone_id', type: 'string', sensitive: false },
+                { name: 'token', type: 'string', sensitive: true },
+              ],
+            },
+          ],
+        },
+        'stack update': () => {
+          current = dns(ZONE_WIRE);
+          return { documents: [current] };
+        },
+      },
+      made: () => ({ documents: [stacks(current, zone)] }),
+      picks: ['zone', 'zone_id'],
+    });
+    const { inputs, rows } = await inputsOf(t);
+
+    await t.command(STACK_COMMANDS.wireInput, rows[0]);
+    await settled();
+    await settled();
+
+    const [upstream, output] = t.picks;
+    expect(upstream).toMatchObject({
+      title: 'Wire zone_id: dns',
+      placeholder: 'The stack whose output zone_id reads',
+    });
+    expect(upstream.items.map((item) => item.label)).toEqual(['Dns', 'Zone']);
+    expect(output).toMatchObject({
+      title: 'Wire zone_id: dns',
+      placeholder: 'The output of zone that zone_id reads',
+    });
+    expect(output.items).toEqual([
+      { label: 'zone_id', description: 'string' },
+      { label: 'token', description: 'string · sensitive' },
+    ]);
+    expect(t.commands.invoked.filter((call) => call.path === 'output list')).toEqual([
+      { cwd: HOME, path: 'output list', args: { stack: ZONE } },
+    ]);
+    expect(t.commands.invoked.filter((call) => call.path === 'stack update')).toEqual([
+      {
+        cwd: HOME,
+        path: 'stack update',
+        args: { stack: 'stk_8', wire: ['zone_id=stk_z.zone_id'] },
+      },
+    ]);
+    expect(t.progress).toContainEqual(
+      expect.objectContaining({ title: 'Wire zone_id: dns', ended: true }),
+    );
+    expect(t.messages.map(({ level, text }) => [level, text])).toContainEqual([
+      'info',
+      'Wired zone_id of dns to zone.zone_id',
+    ]);
+    expect(t.redrawn).toContainEqual([inputs]);
+    expect(drawn(t, await t.children(inputs))[0]).toEqual({
+      label: 'zone_id',
+      description: 'wired to zone.zone_id',
+      contextValue: 'laceInput wired',
+    });
+  });
+
+  // A stack that has not applied holds no output to check a name against,
+  // and the API admits the wire; a plan checks it.
+  test('Wire to a stack that lists no output asks for the output’s name', async () => {
+    const t = setup({
+      root: prod,
+      scripts: {
+        ...prodListed,
+        ...described,
+        ...noRuns,
+        'output list': { documents: [{ outputs: [] }] },
+        'stack update': { documents: [dns(ZONE_WIRE)] },
+      },
+      made: [dns(null), zone],
+      picks: ['zone'],
+      inputs: ['zone_id'],
+    });
+    const { rows } = await inputsOf(t);
+
+    await t.command(STACK_COMMANDS.wireInput, rows[0]);
+    await settled();
+    expect(t.api.window.showInputBox).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Wire zone_id: dns',
+        prompt:
+          'zone lists no output yet. The name of its output that zone_id reads, which a plan checks when it reads the wire',
+      }),
+    );
+    expect(t.commands.invoked.find((call) => call.path === 'stack update')?.args).toEqual({
+      stack: 'stk_8',
+      wire: ['zone_id=stk_z.zone_id'],
+    });
+  });
+
+  test('Unwire runs stack update --unwire on the input, in the home', async () => {
+    const t = setup({
+      root: prod,
+      scripts: {
+        ...prodListed,
+        ...described,
+        ...noRuns,
+        'stack update': { documents: [dns(null)] },
+      },
+      made: [dns(ZONE_WIRE), zone],
+    });
+    const { rows } = await inputsOf(t);
+
+    await t.command(STACK_COMMANDS.unwireInput, rows[0]);
+    await settled();
+    expect(t.commands.invoked.filter((call) => call.path === 'stack update')).toEqual([
+      { cwd: HOME, path: 'stack update', args: { stack: 'stk_8', unwire: ['zone_id'] } },
+    ]);
+    expect(t.progress).toContainEqual(
+      expect.objectContaining({ title: 'Unwire zone_id: dns', ended: true }),
+    );
+    expect(t.messages.map(({ level, text }) => [level, text])).toContainEqual([
+      'info',
+      'Unwired zone_id of dns',
+    ]);
+  });
+
+  test('Wire and Unwire with no input row say where they act and run nothing', async () => {
+    const t = setup({ root: prod, scripts: prodListed });
+    await t.command(STACK_COMMANDS.wireInput);
+    await t.command(STACK_COMMANDS.unwireInput);
+    expect(t.messages.map(({ text }) => text)).toEqual([
+      "This command acts on an input of a stack listed in the Stacks view; choose it from that input's menu.",
+      "This command acts on an input of a stack listed in the Stacks view; choose it from that input's menu.",
+    ]);
+    expect(timesRun(t.commands.invoked, 'stack update')).toBe(0);
   });
 });

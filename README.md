@@ -131,8 +131,8 @@ change.
 
 The **Registry** view in the Lace activity bar lists the modules of the Lace registry: search, category filters,
 favourites (the star), recently used, your organization's modules and the public ones, each grouped by system under its
-cloud's name (**Akamai Cloud**, **AWS**, **Google Cloud**, **Kubernetes**); search finds a module by its cloud's name
-too. Expand a row for its versions. The **Organization** dropdown under the search shows the organization the Lace CLI has selected;
+cloud's name as the cloud spells it, for every cloud Lace connects (**Akamai Cloud**, **AWS**, **Cloudflare**,
+**Google Cloud**, **Kubernetes**); search finds a module by its cloud's name too. Expand a row for its versions. The **Organization** dropdown under the search shows the organization the Lace CLI has selected;
 it runs **Lace: Select Organization** to switch it.
 
 - **+** on a row places that version on the canvas of the module you are working in. The canvas tab opens beside the
@@ -168,15 +168,27 @@ it runs **Lace: Select Organization** to switch it.
 
 The **Stacks** view lists the stacks deployed from the current module directory (`lace stack list --source`), each with
 its ten most recent runs, and after them, under **From the Registry**, your team's stacks made from a published version
-of a Registry module, which no directory deploys. The view's description names the module; it follows the canvas or
+of a Registry module, which no directory deploys: the ones **Create Stack** on a version in the Registry view makes, and
+any made with `lace stack create --source-module`. The view's description names the module; it follows the canvas or
 `.tf` file you turn to, and **Lace: Show Stacks of a Module**, in its title bar while the workspace holds more than one
 module, picks another.
 
-- Each stack says where its cloud connection reaches, in the cloud's own words: the cloud, the account there and, for
-  a cluster another account hosts, that account (`AWS 123456789012`); a stack made from a Registry module's version
-  says that version first. Its tooltip names the connection.
+- Each stack says where its cloud connection reaches, in the cloud's own words: the account it is in, by what its cloud
+  calls one, and, for a cluster another account hosts, that account ("AWS account 123456789012", "Kubernetes cluster
+  prod-1 · hosted in Google Cloud project acme-prod"); a stack made from a Registry module's version says that version
+  first. Its tooltip names the connection.
 - On a stack: **Preview**, **Apply** and **Scan for Drift**. On a run: **Follow Logs**, **Cancel Run** while the run
   has not ended, and **Open in Portal** when the run has a page there.
+- A runner plans a stack made from a Registry module's version, from that version and the inputs the stack stores:
+  **Apply** runs it, reading nothing on your machine, and **Preview**, which plans the module on disk, says it plans
+  only a stack your machine plans. Before its runs, its row lists its **Inputs**: each input its version declares, as
+  `lace registry describe` reads the version, with the output of another stack it is wired to or the value set on it,
+  then any input the stack wires that the version does not declare, which a plan refuses until the wire is removed.
+  **Wire** on an input sets it from an output of another stack of your team (`lace stack update --wire`): you pick
+  the stack, then the output among those `lace output list` lists, or, for a stack that has not applied yet, type the
+  output's name, which a plan checks when it reads the wire. **Unwire** on a wired input removes its wire
+  (`lace stack update --unwire`). Lace refuses a wire that would loop through your team's wires, an input set on the
+  stack, or an output the stack's applied state does not hold, in its own words.
 - Selecting a stack picks it for its module, and the module's canvas draws that stack's badges on its nodes. A stack
   made from a Registry module's version is no stack of the module's: selecting it picks nothing.
 - **Apply** runs under a progress notification you can cancel. Every line it prints, the Preview Advisory included, goes to
@@ -356,6 +368,8 @@ full path of its executable.
 | Lace: Open in Portal                 | `lace.openRunInPortal`         | Opens a run's page in the Lace portal. On a run row.                                                             |
 | Lace: Open Portal                    | `lace.stacks.openPortal`       | Opens the portal page the Stacks view's failure names. In the view.                                              |
 | Lace: Create Stack                   | `lace.stacks.create`           | Creates a stack of the module, asking for its slug and its cloud connection. In the view, while no stack is deployed from the module. |
+| Lace: Wire Input                     | `lace.stacks.wireInput`        | Sets an input of a stack made from a Registry module's version from another stack's output. On an input row.      |
+| Lace: Unwire Input                   | `lace.stacks.unwireInput`      | Removes the wire of an input of a stack made from a Registry module's version. On a wired input row.             |
 | Lace: Start Engine                   | `lace.startEngine`             | Starts the Lace engine.                                                                                          |
 | Lace: Stop Engine                    | `lace.stopEngine`              | Stops the Lace engine.                                                                                           |
 | Lace: Restart Engine                 | `lace.restartEngine`           | Restarts the Lace engine.                                                                                        |
