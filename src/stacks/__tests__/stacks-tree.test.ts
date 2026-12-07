@@ -1366,6 +1366,7 @@ describe('a stack row', () => {
     expect(t.rootState.stack(prod)).toEqual({
       id: 'stk_1',
       slug: 'prod',
+      source: { kind: 'git', path: 'infra/prod', repoUrl: 'https://github.com/acme/repo' },
     });
     expect(t.item(row)).toMatchObject({
       description: 'prod · picked for this module',
@@ -1452,7 +1453,8 @@ describe('a stack row', () => {
       await settled();
 
       expect(t.view.description).toBe('infra/prod · data');
-      expect(count('stack list')).toBe(lists + 1);
+      // One read of the root's stacks (`--source`) and one of the team's every page.
+      expect(count('stack list')).toBe(lists + 2);
       expect(t.panels.tick.mock.calls).toEqual([[prod]]);
     });
 
@@ -1471,7 +1473,8 @@ describe('a stack row', () => {
       await t.command(STACK_COMMANDS.refresh);
       await settled();
       expect(t.view.description).toBe('infra/prod · platform');
-      expect(count('stack list')).toBe(lists + 1);
+      // One read of the root's stacks (`--source`) and one of the team's every page.
+      expect(count('stack list')).toBe(lists + 2);
       expect(t.panels.tick.mock.calls).toEqual([[prod]]);
     });
 
@@ -1485,7 +1488,8 @@ describe('a stack row', () => {
       await settled();
 
       expect(t.report).toHaveBeenCalledWith('reading the Lace account', expect.any(Error));
-      expect(count('stack list')).toBe(lists + 1);
+      // One read of the root's stacks (`--source`) and one of the team's every page.
+      expect(count('stack list')).toBe(lists + 2);
       expect(t.panels.tick.mock.calls).toEqual([[prod]]);
     });
 

@@ -2,7 +2,7 @@
   "name": "lace-cloud",
   "displayName": "Lace Cloud",
   "description": "",
-  "version": "0.46.0",
+  "version": "0.48.0",
   "packageManager": "pnpm@10.29.3",
   "publisher": "LaceCloudInc",
   "repository": {
@@ -600,7 +600,7 @@
         "displayName": "Validate module Terraform",
         "toolReferenceName": "laceValidateModuleTerraform",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "Runs `lace module validate` on a module's Terraform on disk, not on its canvas: canvas edits reach the Terraform after Save and Generate. Returns the verdict (whether the module is in Lace style) and the diagnostics.",
+        "modelDescription": "Runs `lace module validate` on a module's Terraform on disk, not on its canvas: canvas edits reach the Terraform after Save and Generate. Returns the result of its certification (whether the module is in Lace style) and the diagnostics.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -620,7 +620,7 @@
         "displayName": "Search module registry",
         "toolReferenceName": "laceSearchModuleRegistry",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "Searches the Lace module registry. Returns each published module as `author/name/system` with its latest version, its description, its system and its categories.",
+        "modelDescription": "Searches the Lace module registry. Returns each published module as `author/name/system` with its latest version, its description, its system, its categories, the domains its author's organization has proven and shows (`authorDomains`, empty when it shows none) and the repository its version was published from (`publishedFrom`).",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -652,7 +652,7 @@
         "displayName": "Describe registry module",
         "toolReferenceName": "laceDescribeRegistryModule",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "Describes one module of the Lace module registry before it is placed: every input with its type, default and whether it is required, sensitive or ephemeral, every output with whether it is sensitive or ephemeral, the version and the verdict of its certification.",
+        "modelDescription": "Describes one module of the Lace module registry before it is placed: every input with its type, default and whether it is required, sensitive or ephemeral, every output with whether it is sensitive or ephemeral, the version and the result of its certification.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -713,12 +713,12 @@
     ]
   },
   "dependencies": {
-    "@lace-cloud/canvas": "0.52.0",
-    "@lace-cloud/chat-core": "0.52.0",
-    "@lace-cloud/design-tokens": "0.52.0",
-    "@lace-cloud/host": "0.52.0",
-    "@lace-cloud/proto": "0.52.0",
-    "@lace-cloud/ui": "0.52.0",
+    "@lace-cloud/canvas": "0.53.0",
+    "@lace-cloud/chat-core": "0.53.0",
+    "@lace-cloud/design-tokens": "0.53.0",
+    "@lace-cloud/host": "0.53.0",
+    "@lace-cloud/proto": "0.53.0",
+    "@lace-cloud/ui": "0.53.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-markdown": "^10.1.0",

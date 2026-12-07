@@ -47,7 +47,6 @@ export const authorProfile = (logoUrl: string | null): RegistryRow['authorProfil
   description: null,
   homepageUrl: null,
   supportEmail: null,
-  verified: true,
 });
 
 export const GUIDE = 'https://portal.example/docs/registry-publishing';

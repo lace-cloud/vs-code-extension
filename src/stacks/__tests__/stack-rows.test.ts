@@ -179,8 +179,7 @@ describe("a stack row's look", () => {
   test('says where its connection reaches in the cloud words, in the row and in its tooltip', () => {
     const look = stackLook({ ...named, connection: awsProd }, true, null);
     expect(look.description).toBe('picked for this module · AWS account 123456789012');
-    expect(look.tooltip.split('
-')[2]).toBe('Connection: aws-prod (AWS account 123456789012)');
+    expect(look.tooltip.split('\n')[2]).toBe('Connection: aws-prod (AWS account 123456789012)');
     expect(stackLook({ ...drifted, connection: awsProd }, false, null).description).toBe(
       'AWS account 123456789012 · drift drifted (1)',
     );
@@ -189,8 +188,7 @@ describe("a stack row's look", () => {
   test('names the connection by its id where the document names no connection', () => {
     const look = stackLook({ ...named, connectionId: 'conn_9' }, false, null);
     expect(look.description).toBe('');
-    expect(look.tooltip.split('
-')[2]).toBe('Connection: conn_9');
+    expect(look.tooltip.split('\n')[2]).toBe('Connection: conn_9');
   });
 
   test('a stack made from a module version leads with that release', () => {

@@ -102,11 +102,7 @@ export function inputLook(
 ): RowLook {
   const set = stack.variables !== null && Object.hasOwn(stack.variables, input.name);
   const state =
-    input.wire !== undefined
-      ? wireWords(input.wire, slugOf)
-      : set
-        ? 'set on the stack'
-        : undefined;
+    input.wire !== undefined ? wireWords(input.wire, slugOf) : set ? 'set on the stack' : undefined;
   const version = versionOf(stack);
   const undeclared =
     input.declared === undefined && version !== undefined
@@ -230,11 +226,7 @@ export async function teamStacks(home: Pick<CommandsPort, 'invoke'>): Promise<St
   const all: Stack[] = [];
   let cursor: string | undefined;
   do {
-    const page = await commandDocument(
-      home,
-      'stack list',
-      cursor === undefined ? {} : { cursor },
-    );
+    const page = await commandDocument(home, 'stack list', cursor === undefined ? {} : { cursor });
     all.push(...page.items);
     cursor = page.hasMore ? (page.nextCursor ?? undefined) : undefined;
   } while (cursor !== undefined);

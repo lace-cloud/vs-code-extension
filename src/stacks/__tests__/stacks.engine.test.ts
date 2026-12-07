@@ -69,7 +69,7 @@ describe('one runner for the window', () => {
     const { commands, runner, notices } = window();
     // A preview that fails writes no Preview: its refusal is said, through
     // the presenter, with its failure.
-    const previewRefusal = async (root: string, stack: { id: string; slug: string }) => {
+    const previewRefusal = async (root: string, stack: typeof STACK_A) => {
       const said = notices.length;
       await runner.run(binding('preview'), { root, stack });
       await until('the preview is refused', () => notices.length > said);
@@ -82,10 +82,11 @@ describe('one runner for the window', () => {
     await commandDocument(await commands.at(a), 'module validate', {});
     await commandDocument(await commands.at(a), 'module lock', {});
 
-    // Past `a`'s certification, the preview needs credentials, which are
-    // checked before the organization and team.
+    // A preview reads the Stack it names before anything in its root (a
+    // Stack a Runner plans is refused a preview on this machine), so signed
+    // out it ends at the credential, in an uncertified root too.
     expect(await previewRefusal(a, STACK_A)).toBe('unauthenticated');
-    expect(await previewRefusal(b, STACK_B)).toBe('no_certification');
+    expect(await previewRefusal(b, STACK_B)).toBe('unauthenticated');
 
     // An apply reads the Stack it names before anything in its root (the
     // Stack's source decides whether this machine or a Runner plans it), so

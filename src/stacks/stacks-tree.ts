@@ -900,8 +900,7 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
   // An input row's action. Invoked with no input row, it says where it acts
   // and stops.
   const onInput =
-    (act: (row: Extract<Row, { kind: 'input' }>) => Promise<unknown>) =>
-    async (row?: Row) => {
+    (act: (row: Extract<Row, { kind: 'input' }>) => Promise<unknown>) => async (row?: Row) => {
       if (row?.kind === 'input') {
         await act(row);
         return;
