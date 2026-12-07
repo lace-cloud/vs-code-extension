@@ -5,9 +5,10 @@
 // progress notification until its run ends (`runUnderProgress`).
 //
 // The inputs are those the stack's version declares, as `lace registry
-// describe` of that version reads them (it downloads and certifies the
-// version, so it settles later and can be refused; a version read once is
-// read from what the window holds after), each with the output it is wired
+// describe` of that version, named as the Registry writes it (the source's
+// `registryVersion`), reads them (it downloads and certifies the version, so
+// it settles later and can be refused; a version read once is read from what
+// the window holds after), each with the output it is wired
 // to (the stack's `wires`) or the value set on it (`variables`), then each
 // input the stack wires that the version does not declare, which a plan
 // refuses until the wire is removed.
@@ -39,9 +40,14 @@ import { registryReads } from '../registry/registry-reads';
 import { notice, type OfferActions, offersFor } from '../vscode/offers';
 import { pickFrom } from '../vscode/pick';
 import { type RunProgressApi, runUnderProgress } from '../vscode/run-progress';
-import { type RowLook, type Stack, stackDescription, stackRef } from './stack-rows';
-
-type ModuleVersion = Extract<NonNullable<Stack['source']>, { kind: 'module_version' }>;
+import {
+  type ModuleVersion,
+  type RowLook,
+  releaseWords,
+  type Stack,
+  stackDescription,
+  stackRef,
+} from './stack-rows';
 
 // An input as a module version declares it, as `registry describe` reads it.
 export type DeclaredInput = JsonOf<'registry describe'>['interface']['inputs'][number];
@@ -58,9 +64,6 @@ export type StackInput = {
 // The version a stack is made from, when it is made from one.
 export const versionOf = (stack: Stack): ModuleVersion | undefined =>
   stack.source?.kind === 'module_version' ? stack.source : undefined;
-
-// The version as the stack names it: the module's address and its version.
-const releaseWords = (version: ModuleVersion): string => `${moduleKey(version)} ${version.version}`;
 
 // The inputs of a stack made from a module version: each input `declared`
 // lists, in its order, with the output the stack wires it to, then each
@@ -236,16 +239,17 @@ export async function teamStacks(home: Pick<CommandsPort, 'invoke'>): Promise<St
 export function stackWires(options: StackWiresOptions): StackWires {
   const { api, commands, runner, offers } = options;
   const reads = registryReads(commands);
-  // The inputs of each version read, by the version; a read that failed is
-  // dropped, so the next ask reads it again.
+  // The inputs of each version read, by the module and the version as the
+  // Registry writes it, the form `registry describe` names a version by; a
+  // read that failed is dropped, so the next ask reads it again.
   const declaredBy = new Map<string, Promise<readonly DeclaredInput[]>>();
 
   function declared(version: ModuleVersion): Promise<readonly DeclaredInput[]> {
-    const key = `${moduleKey(version)}@${version.version}`;
+    const key = `${moduleKey(version)}@${version.registryVersion}`;
     const held = declaredBy.get(key);
     if (held) return held;
     const read = reads
-      .describe(moduleKey(version), version.version)
+      .describe(moduleKey(version), version.registryVersion)
       .then((outcome) => documentOf(outcome).interface.inputs);
     declaredBy.set(key, read);
     read.catch(() => declaredBy.delete(key));

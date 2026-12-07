@@ -172,7 +172,8 @@ const MADE = {
     author: 'acme',
     name: 'network',
     system: 'cloudflare',
-    version: 'v1.2.0',
+    version: '1.2.0',
+    registryVersion: 'v1.2.0',
   },
 };
 // Every state an input row draws, with the contextValue `inputLook` gives it.

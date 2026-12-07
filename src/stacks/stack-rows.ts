@@ -17,6 +17,7 @@ import type { Found } from '../roots/authoring-roots';
 import { connectionWords } from '../vscode/connection-words';
 import { type Offer, offersFor } from '../vscode/offers';
 import { nameWithSlug, rowDescription } from '../vscode/slug-beside';
+import { moduleRelease } from './stack-from-version';
 
 export type Stack = JsonOf<'stack list'>['items'][number];
 export type Run = JsonOf<'run list'>['items'][number];
@@ -80,18 +81,34 @@ export function sameLook(a: RowLook, b: RowLook | undefined): boolean {
   return b !== undefined && (Object.keys(a) as (keyof RowLook)[]).every((key) => a[key] === b[key]);
 }
 
+// A stack's source that is one published version of a Registry module: the version in terraform
+// form (`version`, `1.2.0`) and as the Registry writes it (`registryVersion`, `v1.2.0`).
+export type ModuleVersion = Extract<NonNullable<Stack['source']>, { kind: 'module_version' }>;
+
 // Whether a stack is made from one published version of a Registry module: a runner plans that
 // version, and the stack is deployed from no directory, so `stack list --source` never lists it.
-export const fromModuleVersion = (stack: Stack): boolean => stack.source?.kind === 'module_version';
+export const fromModuleVersion = (stack: Stack): stack is Stack & { source: ModuleVersion } =>
+  stack.source?.kind === 'module_version';
+
+// One published version of a Registry module as a row, an input and a tooltip name it: the
+// module's address and the version as the Registry writes it, as the Registry view and `lace
+// stack describe` say it (`acme/network/aws v1.2.0`).
+export const releaseWords = (source: ModuleVersion): string =>
+  `${moduleKey(source)} ${source.registryVersion}`;
 
 // What a stack is bound to, as its tooltip says it: a directory of a git repository, one release of
-// a Registry module, or none.
-const sourceWords = (source: Stack['source']): string =>
+// a Registry module as `--source-module` names it (`moduleRelease`), or none.
+const sourceLine = (source: Stack['source']): string =>
   source === null
     ? 'none'
     : source.kind === 'git'
       ? `${source.repoUrl}${source.path ? ` ${source.path}` : ''}`
-      : `${moduleKey(source)} ${source.version}`;
+      : moduleRelease({
+          author: source.author,
+          name: source.name,
+          system: source.system,
+          version: source.registryVersion,
+        });
 
 // What a stack's row or pick says beside its name: its slug where it differs, whether it is the
 // stack picked for its module, the module release a stack made from one is of, where its
@@ -99,7 +116,7 @@ const sourceWords = (source: Stack['source']): string =>
 export const stackDescription = (stack: Stack, picked: boolean, more: string[] = []): string =>
   rowDescription(stack, [
     ...(picked ? ['picked for this module'] : []),
-    ...(fromModuleVersion(stack) ? [sourceWords(stack.source)] : []),
+    ...(fromModuleVersion(stack) ? [releaseWords(stack.source)] : []),
     ...(stack.connection === null ? [] : [connectionWords(stack.connection)]),
     ...more,
   ]);
@@ -129,7 +146,7 @@ export function stackLook(stack: Stack, picked: boolean, run: RunSlot): RowLook 
     ]),
     tooltip: [
       `Stack: ${nameWithSlug(stack)}`,
-      `Source: ${sourceWords(stack.source)}`,
+      `Source: ${sourceLine(stack.source)}`,
       `Connection: ${connectionLine(stack)}`,
       `Last applied: ${stack.lastApply?.completedAt ?? 'never'}`,
       `Last drift scan: ${stack.lastDriftScanAt ?? 'never'}`,

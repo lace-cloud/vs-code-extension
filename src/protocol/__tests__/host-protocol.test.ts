@@ -260,7 +260,8 @@ const EDGE = {
     author: 'acme',
     name: 'network',
     system: 'cloudflare',
-    version: 'v1.2.0',
+    version: '1.2.0',
+    registryVersion: 'v1.2.0',
   },
 };
 
@@ -282,7 +283,7 @@ describe('events from the host', () => {
   // The canvas gates a stack's commands by its source: a stack read without
   // it would be taken for one this machine plans. Catches a source dropped,
   // or one of no shape the CLI prints passed on.
-  test('pageEventOf accepts a stack with its source, or no value, and a tick', () => {
+  test('pageEventOf accepts a stack with its source, a release with both spellings of its version, or no value, and a tick', () => {
     expect(pageEventOf({ op: 'stack' })).toEqual({ op: 'stack' });
     expect(pageEventOf({ op: 'stack', value: { ...PROD, extra: 1 } })).toEqual({
       op: 'stack',
@@ -296,6 +297,12 @@ describe('events from the host', () => {
     expect(pageEventOf({ op: 'stack', value: { id: 'a', slug: 'b' } })).toBeNull();
     expect(
       pageEventOf({ op: 'stack', value: { ...EDGE, source: { kind: 'module_version' } } }),
+    ).toBeNull();
+    expect(
+      pageEventOf({
+        op: 'stack',
+        value: { ...EDGE, source: { ...EDGE.source, registryVersion: undefined } },
+      }),
     ).toBeNull();
     expect(
       pageEventOf({ op: 'stack', value: { ...PROD, source: { kind: 'tarball' } } }),
