@@ -4,7 +4,8 @@
 // welcome link names a contributed command or one of VS Code's own, every
 // view a `when` clause names is contributed, a view's welcome for a state
 // offers the one action that gets past it and holds no inline code, a run
-// row's actions are offered by its state, the settings are the ones the
+// row's actions are offered by its state, an input row's by whether it is
+// wired, the settings are the ones the
 // extension reads, with the defaults it reads, and the one language is the
 // one a preview opens in.
 import { readFileSync } from 'node:fs';
@@ -13,8 +14,9 @@ import { describe, expect, test, vi } from 'vitest';
 import { CANVAS_SCHEME } from '../canvas/canvas-panels';
 import { engineSettings } from '../engine/engine';
 import { FEATURES, type WindowBase, windowHost } from '../features';
-import { run } from '../stacks/__tests__/stack-fixtures';
+import { run, stack } from '../stacks/__tests__/stack-fixtures';
 import { runLook } from '../stacks/stack-rows';
+import { inputLook } from '../stacks/stack-wires';
 import { PREVIEW_LANGUAGE } from '../stacks/stacks-tree';
 
 const ROOT = resolve(__dirname, '..', '..');
@@ -156,6 +158,33 @@ const RUN_ROWS = [false, true].flatMap((ended) =>
   })),
 );
 
+// What an input row of a stack made from a module version offers: Wire on
+// every input, Unwire only on a wired one, which is the only input the CLI
+// unwires.
+const INPUT_ACTIONS: Record<string, (wired: boolean) => boolean> = {
+  'lace.stacks.wireInput': () => true,
+  'lace.stacks.unwireInput': (wired) => wired,
+};
+const MADE = {
+  ...stack('stk_8', 'edge'),
+  source: {
+    kind: 'module_version' as const,
+    author: 'acme',
+    name: 'network',
+    system: 'cloudflare',
+    version: 'v1.2.0',
+  },
+};
+// Every state an input row draws, with the contextValue `inputLook` gives it.
+const INPUT_ROWS = [false, true].map((wired) => ({
+  wired,
+  viewItem: inputLook(
+    { name: 'zone_id', ...(wired ? { wire: { stack: 'stk_1', output: 'zone_id' } } : {}) },
+    MADE,
+    () => undefined,
+  ).contextValue,
+}));
+
 describe('the manifest', () => {
   test('declares exactly the commands the features register', () => {
     expect(registered().commands).toEqual(declaredCommands());
@@ -248,6 +277,27 @@ describe('the manifest', () => {
     );
     expect(offered).toEqual(
       offered.map((each) => ({ ...each, offered: RUN_ACTIONS[each.command](each.state) })),
+    );
+  });
+
+  // Catches Unwire offered on an input with no wire, which the CLI refuses,
+  // or Wire hidden on one.
+  test('offers each action on an input row exactly where its wire allows it', () => {
+    const onInputs = (contributes.menus['view/item/context'] as MenuEntry[]).filter((entry) =>
+      entry.when?.includes('laceInput'),
+    );
+    expect([...new Set(onInputs.map((entry) => entry.command))].sort()).toEqual(
+      Object.keys(INPUT_ACTIONS).sort(),
+    );
+    const offered = onInputs.flatMap((entry) =>
+      INPUT_ROWS.map(({ wired, viewItem }) => ({
+        command: entry.command,
+        wired,
+        offered: holds(entry.when ?? '', { view: 'laceStacks', viewItem }),
+      })),
+    );
+    expect(offered).toEqual(
+      offered.map((each) => ({ ...each, offered: INPUT_ACTIONS[each.command](each.wired) })),
     );
   });
 

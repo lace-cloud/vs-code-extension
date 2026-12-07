@@ -68,8 +68,17 @@ export const statusOf = (
 ): string =>
   version === row.version ? row.status : (listed?.find((v) => v.version === version)?.status ?? '');
 
-// A module at one of its versions, as a placement names it to the engine.
+// A module at one of its versions, as a placement names it to the engine
+// and a stack is made from it.
 export type PlacedModule = { author: string; name: string; system: string; version: string };
+
+// A row's module at one of its versions.
+export const moduleAt = (row: RegistryRow, version: string): PlacedModule => ({
+  author: row.author,
+  name: row.name,
+  system: row.system,
+  version,
+});
 
 // What placing one of a row's versions is given: the module at that version,
 // its status, and the module's latest when the caller has read the record.
@@ -78,7 +87,7 @@ export const placement = (
   version: string,
   record: Pick<RegistryRecord, 'versions' | 'latest'> | undefined,
 ): [module: PlacedModule, status: string, latest?: Latest] => [
-  { author: row.author, name: row.name, system: row.system, version },
+  moduleAt(row, version),
   statusOf(row, record?.versions, version),
   latestOf(record),
 ];
@@ -133,13 +142,17 @@ export type SidebarMessage =
   | { op: 'openPublishingGuide' }
   | { op: 'showDetail'; key: string }
   | { op: 'place'; key: string; version: string }
+  | { op: 'createStack'; key: string; version: string }
   | { op: 'toggleFavourite'; key: string }
   | { op: 'versions'; key: string };
 
 // How the sidebar page tells its host what the developer did.
 export type SendSidebarMessage = (message: SidebarMessage) => void;
 
-export type DetailMessage = { op: 'ready' } | { op: 'place'; version: string };
+export type DetailMessage =
+  | { op: 'ready' }
+  | { op: 'place'; version: string }
+  | { op: 'createStack'; version: string };
 
 // How the module detail page tells its host what the developer did.
 export type SendDetailMessage = (message: DetailMessage) => void;
@@ -149,6 +162,8 @@ const record = (value: unknown): value is Record<string, unknown> =>
 
 const BARE = ['ready', 'refresh', 'signIn', 'selectOrganization', 'openPublishingGuide'] as const;
 const KEYED = ['showDetail', 'toggleFavourite', 'versions'] as const;
+// What the developer does with one version of a module.
+const VERSIONED = ['place', 'createStack'] as const;
 
 const among = <T extends string>(values: readonly T[], value: unknown): value is T =>
   typeof value === 'string' && (values as readonly string[]).includes(value);
@@ -159,15 +174,14 @@ export function sidebarMessageOf(value: unknown): SidebarMessage | null {
   if (among(BARE, op)) return { op };
   if (typeof key !== 'string') return null;
   if (among(KEYED, op)) return { op, key };
-  if (op === 'place' && typeof version === 'string') return { op, key, version };
+  if (among(VERSIONED, op) && typeof version === 'string') return { op, key, version };
   return null;
 }
 
 export function detailMessageOf(value: unknown): DetailMessage | null {
   if (!record(value)) return null;
-  if (value.op === 'ready') return { op: 'ready' };
-  if (value.op === 'place' && typeof value.version === 'string') {
-    return { op: 'place', version: value.version };
-  }
+  const { op, version } = value;
+  if (op === 'ready') return { op: 'ready' };
+  if (among(VERSIONED, op) && typeof version === 'string') return { op, version };
   return null;
 }

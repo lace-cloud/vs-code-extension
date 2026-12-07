@@ -18,6 +18,14 @@ function memento(): vscode.Memento {
 const repo = folder('/repo');
 const prod: AuthoringRoot = { folder: repo, relative: 'prod' };
 const dev: AuthoringRoot = { folder: repo, relative: 'dev' };
+// A stack deployed from a directory of a git repository, named with its source.
+const deployed = (id: string, slug: string, path: string) => ({
+  id,
+  slug,
+  source: { kind: 'git' as const, repoUrl: 'https://github.com/acme/repo', path },
+});
+const PROD_STACK = deployed('stk_1', 'prod', 'prod');
+const DEV_STACK = deployed('stk_2', 'dev', 'dev');
 
 describe('the picked stack', () => {
   test("is kept per root, and a root's listener hears each of its picks after it is kept", async () => {
@@ -26,22 +34,21 @@ describe('the picked stack', () => {
     state.onDidPickStack(prod, heard);
 
     expect(state.stack(prod)).toBeUndefined();
-    await state.pickStack(prod, { id: 'stk_1', slug: 'prod' });
-    await state.pickStack(dev, { id: 'stk_2', slug: 'dev' });
+    await state.pickStack(prod, PROD_STACK);
+    await state.pickStack(dev, DEV_STACK);
 
-    expect(state.stack(prod)).toEqual({ id: 'stk_1', slug: 'prod' });
-    expect(state.stack(dev)).toEqual({ id: 'stk_2', slug: 'dev' });
-    expect(heard.mock.calls).toEqual([[{ id: 'stk_1', slug: 'prod' }]]);
-    expect(heard.mock.results.map((r) => r.value)).toEqual([{ id: 'stk_1', slug: 'prod' }]);
+    expect(state.stack(prod)).toEqual(PROD_STACK);
+    expect(state.stack(dev)).toEqual(DEV_STACK);
+    expect(heard.mock.calls).toEqual([[PROD_STACK]]);
+    expect(heard.mock.results.map((r) => r.value)).toEqual([PROD_STACK]);
   });
 
   test('survives the window: a new state over the same storage reads it', async () => {
     const storage = memento();
-    await createRootState(storage).pickStack(prod, { id: 'stk_1', slug: 'prod' });
-    expect(createRootState(storage).stack({ folder: folder('/repo'), relative: 'prod' })).toEqual({
-      id: 'stk_1',
-      slug: 'prod',
-    });
+    await createRootState(storage).pickStack(prod, PROD_STACK);
+    expect(createRootState(storage).stack({ folder: folder('/repo'), relative: 'prod' })).toEqual(
+      PROD_STACK,
+    );
   });
 });
 
@@ -50,11 +57,11 @@ describe('the canvas arrangement', () => {
     const state = createRootState(memento());
     expect(state.arrangement(prod)).toEqual({});
 
-    await state.pickStack(prod, { id: 'stk_1', slug: 'prod' });
+    await state.pickStack(prod, PROD_STACK);
     await state.arrange(prod, { viewport: { x: 1, y: 2, zoom: 1 } } as never);
 
     expect(state.arrangement(prod)).toEqual({ viewport: { x: 1, y: 2, zoom: 1 } });
-    expect(state.stack(prod)).toEqual({ id: 'stk_1', slug: 'prod' });
+    expect(state.stack(prod)).toEqual(PROD_STACK);
     expect(state.arrangement(dev)).toEqual({});
   });
 });

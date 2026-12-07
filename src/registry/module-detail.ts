@@ -3,18 +3,21 @@
 // two reads: `registry get` for the record — its README, its versions —
 // and `registry describe` of the version the row shows for the interface,
 // which downloads and certifies that version, so it settles later and can
-// be refused. Add to Canvas places the version the page names.
+// be refused. Add to Canvas places the version the page names, and Create
+// Stack makes a stack from it (`CreateStack`).
 import type * as vscode from 'vscode';
 import {
   type DetailState,
   detailMessageOf,
   loaded,
+  moduleAt,
   moduleKey,
   moduleLabel,
   placement,
   type RegistryRow,
   type ToPage,
 } from '../protocol/registry-protocol';
+import type { CreateStack } from '../stacks/stack-from-version';
 import { pageHtml } from '../vscode/webview-html';
 import type { Place } from './place-module';
 import { asRead, type RegistryReads } from './registry-reads';
@@ -31,6 +34,7 @@ export type ModuleDetailOptions = {
   extensionUri: vscode.Uri;
   reads: Pick<RegistryReads, 'get' | 'describe'>;
   place: Place;
+  createStack: CreateStack;
   report: (what: string, error: unknown) => void;
 };
 
@@ -41,7 +45,7 @@ export type ModuleDetailPanels = {
 };
 
 export function createModuleDetailPanels(options: ModuleDetailOptions): ModuleDetailPanels {
-  const { api, reads, place, report } = options;
+  const { api, reads, place, createStack, report } = options;
   const open = new Map<string, vscode.WebviewPanel>();
   const out = options.extensionUri.with({ path: `${options.extensionUri.path}/out` });
 
@@ -67,6 +71,12 @@ export function createModuleDetailPanels(options: ModuleDetailOptions): ModuleDe
         const { version } = message;
         place(...placement(row, version, loaded(state.record))).catch((error) =>
           report(`adding ${key} to a canvas`, error),
+        );
+      }
+      if (message?.op === 'createStack') {
+        const { version } = message;
+        createStack(moduleAt(row, version)).catch((error) =>
+          report(`creating a stack from ${key} ${version}`, error),
         );
       }
     });

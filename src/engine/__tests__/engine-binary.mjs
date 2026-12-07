@@ -67,14 +67,17 @@ export function releasedEngine(repository, named, platform = process.platform) {
 // and USERPROFILE on Windows), under which `lace login` saves the key, `lace
 // org use` and `lace team use` the selection, and the CLI keeps the pinned
 // tools it downloads; the directory that replaces the home's for the key and
-// the selection; the machine credential; the Lace server; the organization
-// and team; the directory the CLI caches provider plugins, module archives
-// and authoring workspaces under; and, for each tool the CLI pins, a binary
-// of the developer's own, which it runs without checking the pin.
+// the selection, and the user configuration directory whose `lace` directory
+// does when that one is unset and it holds an absolute path; the machine
+// credential; the Lace server; the organization and team; the directory the
+// CLI caches provider plugins, module archives and authoring workspaces under;
+// and, for each tool the CLI pins, a binary of the developer's own, which it
+// runs without checking the pin.
 export const DEVELOPER_STATE_ENV = [
   'HOME',
   'USERPROFILE',
   'LACE_CONFIG_DIR',
+  'XDG_CONFIG_HOME',
   'LACE_TOKEN',
   'LACE_AUTH_URL',
   'LACE_ORGANIZATION',

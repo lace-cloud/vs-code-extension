@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { row } from '../../protocol/__tests__/registry-fixtures';
+import { CLOUDS, row } from '../../protocol/__tests__/registry-fixtures';
 import { bySystem, categoriesOf, categoryFilter, inOrganization, shownRows } from '../filter';
 
 const VPC = row({ categories: ['networking', 'core'] });
@@ -39,6 +39,28 @@ describe('what the sidebar shows', () => {
       ['aws', ['vpc', 'z']],
       ['gcp', ['db']],
     ]);
+  });
+
+  // The headings are the clouds' names, so they are sorted as read: Akamai
+  // Cloud's `linode` comes before AWS's `aws`, and Cloudflare's before
+  // Google Cloud's `gcp`, for every cloud Lace connects.
+  test("systems sort by their cloud's name, not their code", () => {
+    const rows = CLOUDS.map(([system]) => row({ name: system, system }));
+    expect(bySystem(rows).map(([system]) => system)).toEqual([
+      'linode',
+      'aws',
+      'cloudflare',
+      'gcp',
+      'kubernetes',
+    ]);
+  });
+
+  test("search finds a row by its cloud's name", () => {
+    const edge = row({ name: 'edge', system: 'linode' });
+    const dns = row({ name: 'dns', system: 'cloudflare' });
+    expect(shownRows([VPC, DB, edge, dns], 'akamai', [])).toEqual([edge]);
+    expect(shownRows([VPC, DB, edge, dns], 'google cloud', [])).toEqual([DB]);
+    expect(shownRows([VPC, DB, edge, dns], 'cloudflare', [])).toEqual([dns]);
   });
 });
 

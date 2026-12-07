@@ -1,4 +1,5 @@
-// The registry reads the sidebar, module detail and Add Module run: each a
+// The registry reads the sidebar, module detail, Add Module and the inputs
+// of a stack made from a module's version (`stacks/stack-wires.ts`) run: each a
 // command through the commands mapping in the developer's home, since none
 // reads a directory. The module axis only, and up to the most rows one
 // `registry list` returns.

@@ -53,7 +53,7 @@ each other: every contributed command, view and tool is one a feature registers,
 | A root's session: holders, `SessionOpen`, `SessionClose`, and what observers attach to it | `engine/root-sessions.ts` | canvas panels, tools, Save, Generate, placement, Problems, autosave |
 | A canvas tool call's tool set, over the ports of its hold's session | `tools/lm-tools.ts` | that call |
 | A command's working directory | `engine/commands-mapping.ts` | every command the host runs |
-| Running a package binding (Stacks rows, stack palette commands, Create Stack, Import Existing Resources, a failure's package answer); a run's form, what its context was answered, and its end | `engine/runner-host.ts` | the Stacks tree, Import Existing Resources, the offers, the canvas panels, the palette's Validate |
+| Running a package binding (Stacks rows, stack palette commands, Create Stack, a Registry version's Create Stack, Wire and Unwire, Import Existing Resources, a failure's package answer); a run's form, what its context was answered, and its end | `engine/runner-host.ts` | the Stacks tree, Create Stack on a version, Wire and Unwire, Import Existing Resources, the offers, the canvas panels, the palette's Validate |
 | How a run's form is answered: one VS Code prompt per argument name | `vscode/form-answerer.ts` (`formAnswerer`) | the window's runner |
 | A quick pick whose items come from a read: on screen at once, busy, and filled when the read settles; a read that finds none closes it and runs the caller's own empty path, and one that fails closes it and rejects for the caller's notice | `vscode/pick.ts` (`pickFrom`) | the organization and team picks, the stack pick, the connection prompt, Add Module to Canvas |
 | A run a trigger starts, under a progress notification until it ends; the title of a run's progress and prompts | `vscode/run-progress.ts` (`runUnderProgress`, `runTitle`) | Create Stack, Import Existing Resources, a run row's Cancel, a failure's package answer, the answerer |
@@ -77,6 +77,10 @@ each other: every contributed command, view and tool is one a feature registers,
 | The way out a failure names | `vscode/offers.ts`, by the failure's `reason`; the package actions that answer it, by their `answers` (`engine/runner-host.ts`) | every notice of a failed command |
 | A slug-bearing row's slug beside its name: the slug only where it differs from the name, in its one-line description (then its markers, joined with ' · ') and in a tooltip's name (`Name (slug)`) | `vscode/slug-beside.ts` (`rowDescription`, `nameWithSlug`) | the organization, team and stack picks, the Stacks tree's stack rows |
 | What a settled apply says and offers | `stacks/stack-rows.ts` (`outcomeNotice`) | the Stacks tree's apply |
+| Where a cloud connection reaches, in the clouds' own words: the account it is in, by what its cloud calls one (`@lace-cloud/ui/format`'s `accountNoun`) and its id, and the account hosting a cluster, as the CLI's `account` and `host` name them | `vscode/connection-words.ts` (`connectionWords`) | the connection prompt, the Stacks tree's stack rows, the stack pick |
+| Which stacks are made from a Registry module's version (`fromModuleVersion`, by the stack's source); the stack a run names, with its source (`stackRef`) | `stacks/stack-rows.ts` | the Stacks tree, the stack pick, Wire and Unwire |
+| The inputs of a stack made from a Registry module's version, what an input row says, and Wire and Unwire on them: their `stack update` bindings and runs | `stacks/stack-wires.ts` (`stackWires`, `stackInputs`, `inputLook`) | the Stacks tree |
+| Create Stack on a Registry module's version: its `stack create` binding and run | `stacks/stack-from-version.ts` (`stackFromVersion`) | the registry sidebar, module detail |
 | Which stack of a root a stack command no row names acts on | `stacks/stack-pick.ts` (`pickStack`) | the palette's Preview, Apply and Scan; Import Existing Resources |
 | Import Existing Resources on a root | `stacks/import-resources.ts` (`resourceImporter`) | the canvas's source-refused banner, the palette |
 | Validate on a root, whatever offers it | `commands/authoring-commands.ts` (`validate`, the palette's Validate) | the palette, the Stacks tree's apply, a notice about a root |
@@ -89,7 +93,7 @@ demand by the first caller. The binary is the `lace` on `PATH`, where the CLI's 
 `lace.exe` (Node runs no `.cmd` or `.bat` without a shell). VS Code answers an unset setting with the manifest's
 default, never the code's fallback, so the two are one value (`src/__tests__/manifest.test.ts`). The engine is spawned
 with a stdin pipe the manager holds and exits when it closes, so an extension host that dies takes its engine, sessions
-and locks with it. The extension speaks engine protocol 26 (`@lace-cloud/proto`'s `ENGINE_PROTOCOL_VERSION`), the
+and locks with it. The extension speaks engine protocol 27 (`@lace-cloud/proto`'s `ENGINE_PROTOCOL_VERSION`), the
 protocol of the CLI release `LACE_CLI_VERSION` names, and the handshake's protocol version and engine contract
 (`ENGINE_CONTRACT`) decide compatibility: `@lace-cloud/host` refuses an engine of another protocol or another contract
 with `EngineIdentityMismatchError`, and the message names which side to update, or, for an engine of this protocol built
@@ -136,8 +140,10 @@ validate` when Terraform found errors), and that is a result.
 
 **The runner host** is the window's one `createActionRunner` over the home port and one result store. The Stacks tree,
 the stack palette commands, Create Stack and Import Existing Resources run the package's bindings through it with a
-`RunCtx` naming the root and the stack; the binding owns the arguments, the confirmation and the result folding, and the
-host draws the store. A binding that declares the root runs in it. What is under way is the store's to say, and the
+`RunCtx` naming the root and the stack, the stack with its source (`stackRef`); a Registry version's Create Stack runs
+its own binding of `stack create`, made with the package's `defineCommand`, over a `RunCtx` naming neither, and Wire and
+Unwire their own bindings of `stack update`, made the same way, over a `RunCtx` naming the stack alone; the binding owns the arguments, the confirmation and
+the result folding, and the host draws the store. A binding that declares the root runs in it. What is under way is the store's to say, and the
 Stacks view is the one place that asks it whether any command is, through the package's `commandUnderWay`; the host
 keeps no count of its own. `onDidTick` tells each tick of the store with the command run the runner's own tick event
 names (`ActionRunner.onDidTick`), whose `RunCtx` says which root and stack the tick is about; the runner built again
@@ -147,16 +153,19 @@ over a restarted engine tells its ticks the same way. The host runs each binding
 - The arguments a binding leaves to its host come as the runner's form (`onPendingFormChange`). What the run's `RunCtx`
   object was answered before is reused by argument name; the answerer (`vscode/form-answerer.ts`) asks the rest, one
   prompt per argument name: `slug` an input box that opens on the root's directory name as it is, selected, and refuses
-  an empty value (which names are slugs is the API's rule, and the CLI refuses one that is none with the API's message),
-  `connection` a pick from `lace connection list`, on screen while the list is read (a list that cannot be read, or an
-  empty one, closes it, cancels the form and says why), `state` an open dialog for one file; any other name cancels the
+  an empty value (which names are slugs is the API's rule, and the CLI refuses one that is none with the API's message;
+  a run over no root proposes nothing), `connection` a pick from `lace connection list`, each connection by its name,
+  described by where it reaches in the clouds' own words (`connectionWords`) and detailed by the reason its last check
+  gave, on screen while the list is read (a list that cannot be read, or an empty one, closes it, cancels the form and
+  says why), `state` an open dialog for one file; any other name cancels the
   form with a notice. A dismissed prompt cancels the form. The host keeps the form the runner handed it last: a form
   superseded by a newer one submits and cancels nothing when its prompts settle. A submit runs in the run's context
   again.
 - A run ends once nothing of it is pending: the runner's call, its form, its start after a submit (until the command
   starts, or the runner declines it: a confirmation answered no, or a refusal, which it states through `notify`), and
   each invocation it started. `run` resolves when the runner's call does, with `ended`. A run a trigger starts (Create
-  Stack, Import Existing Resources, a run row's Cancel, a failure's package answer) runs under a progress notification
+  Stack, a Registry version's Create Stack, Import Existing Resources, a run row's Cancel, a failure's package answer)
+  runs under a progress notification
   until it ends (`vscode/run-progress.ts`), titled by its action and what it acts on, the run its target names, else the
   stack, else the root (`runTitle`), the title its prompts carry too.
 - The window's presenter is told the `RunCtx` of the run a notice is about. A failure's notice offers the ways out its
@@ -291,6 +300,15 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   says only that the module was added. Module detail shows the `.error-banner` "This version is deprecated." above its
   tabs, with the same note.
 - Favourites and recently used (five) are keyed on the module's address, `author/name/system`, so a new version keeps its star.
+- A system is headed, sorted and searched by its cloud's name as the cloud spells it, for every cloud Lace connects
+  (`@lace-cloud/ui/format`'s `providerLabel`: "Akamai Cloud" for `linode`, "Google Cloud" for `gcp`, "Cloudflare" for
+  `cloudflare`; any other system as it is spelled), and drawn as written, never transformed to capitals; module
+  detail's header, Quick Reference and usage example name it the same way.
+- **Create Stack** on a row, on each of its other versions and in module detail's header (`createStack`, a version)
+  makes a stack from that version (`stacks/stack-from-version.ts`): `lace stack create <slug> --source-module
+  module/<author>/<name>/<system>@<version>` through the window's runner, under a progress notification titled by the
+  version, the form asking for the slug and the connection as Create Stack's does; the stack is the selected team's.
+  Its notice says the stack was created, and its tick reads the Stacks tree again.
 - Add Module to Canvas (`add-module.ts`) is a pick of the module axis, on screen while `registry list` is read; a list
   that cannot be read closes it and says why with the ways out its reason names (and is written once to the "Lace"
   Output channel), and an empty registry closes it and offers the publishing guide the list carries. The module
@@ -299,11 +317,34 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
 ## Stacks tree
 
 - `laceStacks` lists the current root's stacks (`stack list --source <root>`), each with its ten latest runs
-  (`run list --stack`). The root follows the active canvas (one whose folder is open) and the active `.tf` editor;
+  (`run list --stack`), and after them, under one **From the Registry** row, expanded, the team's stacks made from a
+  Registry module's version, which no directory deploys and `--source` never lists: every page of `stack list` read
+  with the root's, kept by their source (`fromModuleVersion`). Their rows act as any stack row; selecting one picks
+  nothing for the root, whose canvas badges are its own module's. A stack row says its slug where it differs, whether
+  it is picked, the module release it is made from, where its connection reaches (`connectionWords`), its drift and an
+  apply under way; its tooltip names its connection. The root follows the active canvas (one whose folder is open) and the active `.tf` editor;
   **Show Stacks of a Module** picks it, and is in the view's title bar while more than one root is a candidate (the
   context key `lace.stacks.choice`, set on each read of the tree). The view's description names it (`rootLabel`). A
   change of the workspace's folders reads the tree again, and a root whose folder left the workspace is dropped and
   found again.
+- A stack made from a Registry module's version names its source in every `RunCtx` the tree builds (`stackRef`), so
+  the package's bindings take its way: Apply runs it with nothing read from the root, a runner planning it from its
+  version, and Preview is refused in the package's words, since only a stack this machine plans is previewed. Its row
+  lists, before its runs, **Inputs** (`stacks/stack-wires.ts`): each input its version declares, as `registry describe`
+  of the version reads it (read once per version while the window runs; a read that failed is read again at the next
+  ask, and says why above the inputs the stack wires), with the output it is wired to (`wires`, the stack by its slug
+  among the team's stacks the tree read, else its id) or `set on the stack` (`variables`), in `stack describe`'s
+  words, then each input the stack wires that the version does not declare. An input row's `contextValue` is
+  `laceInput`, then `wired` while it is wired; **Wire** (`lace.stacks.wireInput`) is on every input and **Unwire**
+  (`lace.stacks.unwireInput`) on a wired one alone (`__tests__/manifest.test.ts` reads both against each input row's
+  state). Wire picks the stack whose output the input reads among every page of `stack list`, nothing filtered, then
+  the output among those `output list --stack` lists, or asks for the output's name when it lists none (a stack that
+  has not applied, whose wire a plan checks), and runs `stack update <stack> --wire <input>=<stack id>.<output>`; Unwire
+  runs `stack update <stack> --unwire <input>`; each through the window's runner under a progress notification
+  ("Wire <input>: <stack>"), over a `RunCtx` naming the stack alone, in the home. What the CLI or the API refuses (a
+  loop through the team's wires, an input set on the stack, an output the applied state does not hold) is their notice.
+  Each edit's tick reads the tree again; a read that finds a stack's wires, values or version changed redraws its
+  Inputs row, the one object the tree keeps for it while it holds the stack's row.
 - A run row is labelled by its kind and id, and described by its status in the words of its kind as `run list` prints
   them (`statusWords`: "auto-applying", "auto-destroying" for a destroy), never the code, then its plan counts; its
   tooltip says the same words, and its icon is read from the status code.
@@ -318,7 +359,7 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   stack commands run the Terraform on disk. From the palette, Preview, Apply and Scan Stack pick a stack of the named
   root with the one stack pick (`stacks/stack-pick.ts`). A refusal of a stack command names the root its run was over,
   so `no_certification` and `stale_certification` offer Validate on it.
-- Selecting a stack picks it for its root (`root-state.ts`), and the root's canvas draws its badges; the tree redraws
+- Selecting a stack deployed from the root picks it for its root (`root-state.ts`), and the root's canvas draws its badges; the tree redraws
   the row picked before and the row picked now, the objects `getChildren` gave (VS Code redraws an element by identity,
   and names each by its id: a stack by its root and id, a run by its stack and id, so a menu opened on a row before a
   redraw names the same row after it). VS Code drops what it holds under a row it redraws, and every row when it redraws
@@ -326,7 +367,8 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   row: so the tree reads first and tells VS Code to redraw once it holds the answer, and answers VS Code's asks from
   what it read (the stacks, and the runs of each stack VS Code has asked runs of, read again with them, a stack asked
   for while a read was under way among them); a read started later supersedes one under way. A read's answer redraws the
-  whole tree only when it names another root or other stacks (which, in which order); else it redraws the rows VS Code
+  whole tree only when it names another root or other stacks (which, in which order, and which are made from a
+  version); else it redraws the rows VS Code
   holds whose look or runs it changed, each kept as the object VS Code holds with its stack as the read found it, and a
   read that changed nothing redraws nothing, so no row loses its element. Only what may change the list reads it whole:
   a tick, a change of the account, a `lace` command that ended in an integrated terminal and that the CLI declares
@@ -375,7 +417,8 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   backticks. The tree does not offer `lace stack destroy`; it is a terminal command.
 - `noStack`'s action is **Create Stack** (`lace.stacks.create`, not in the palette): the package's `create` binding
   run through the runner over the view's root, under a progress notification ("Create stack: <root>") until its run
-  ends. The binding reads `stack validate` over the root first, and only a root the CLI accepts raises the runner's form,
+  ends; while the root has no stack and stacks made from a version fill the view, the view's title bar offers it too.
+  The binding reads `stack validate` over the root first, and only a root the CLI accepts raises the runner's form,
   which asks for the slug, proposing the root's directory name, and the connection; the package's notice says "Created
   stack <slug>", and its tick reads the tree again, which lists the stack. A refusal is the CLI's, by its reason,
   through the offers (`not_git_repository`, `no_origin_remote` and `no_commit` say the CLI's message), and comes before
@@ -594,8 +637,10 @@ It names no tool, so it is true wherever the tools are absent (`src/__tests__/in
   developer. The engine is `bin/lace` when one is there, else the `lace` on `PATH`, and it is the release
   `LACE_CLI_VERSION` names: a binary whose `lace version -o json` says another version, any other build of the CLI
   included, is refused before a test runs. The developer's environment (`signedOutEnvironment`) unsets each variable the
-  CLI reads a developer's state from (`DEVELOPER_STATE_ENV`: the home, the Lace config directory, the key, the Lace
-  server, the organization and team, the cache directory, and a binary for each tool the CLI pins) but the home's.
+  CLI reads a developer's state from (`DEVELOPER_STATE_ENV`: the home, the Lace config directory and the user
+  configuration directory, the key, the Lace server, the organization and team, the cache directory, and a binary for
+  each tool the CLI pins) but the home's. A test that sets the cache directory (`XDG_CACHE_HOME`) sets an absolute
+  path, the only kind the CLI reads.
 - **The chat tools end to end**: `tools/__tests__/lm-tools.engine.test.ts` invokes every tool `registerLaceTools`
   registers with a `root`, over the real engine, the window's canvas panels (with stand-in custom editors) and
   commands mapping, signed out; a delete makes no request of the extension's own beyond the engine. The same file
@@ -625,11 +670,11 @@ It names no tool, so it is true wherever the tools are absent (`src/__tests__/in
   the engine tests read it there. What needs a developer who is signed in (an organization's registry, the Stacks
   tree, the organization and team) is unit-tested over scripted commands.
 - **Repository tests** in `src/__tests__/`: the manifest against the features (and each run row's menu against the
-  run's state), the tracked pins (published versions only, and a lockfile that locks exactly what the manifests name),
+  run's state, each input row's against its wire), the tracked pins (published versions only, and a lockfile that locks exactly what the manifests name),
   the configuration (every tsconfig include holds tracked files, every workflow runs on `develop` or `main`, and the release publishes a version to the Marketplace before it tags it, decides whether to ship by the version's GitHub
   Release, and ships a run started by hand only from `main`), the host
   bundle's imports (only `vscode`, `node:*`, `@lace-cloud/host`, `@lace-cloud/canvas/engine`, `@lace-cloud/proto`,
-  `@lace-cloud/chat-core`), the bundles (one React per page, no canvas or engine in the registry pages, the host bundle
+  `@lace-cloud/chat-core`, `@lace-cloud/ui/format`), the bundles (one React per page, no canvas or engine in the registry pages, the host bundle
   loading in Node with `vscode` stubbed), the text-level instructions, and the README naming every command, setting and
   tool.
 

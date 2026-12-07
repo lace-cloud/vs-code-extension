@@ -1,10 +1,12 @@
-// Module detail: the header with Add to Canvas, then the tabs Details,
-// Interface, Versions and Examples, laid out and operated as the WAI-ARIA
-// tabs pattern has them (arrow keys, Home and End move between tabs; only
-// the selected tab is in the Tab order). Details renders the module's
-// README; Interface is the certified interface `registry describe` reads,
-// which loads after the header because describing a version downloads and
-// certifies it.
+// Module detail: the header, which names the module's cloud as it spells
+// its name (`providerLabel`), with Add to Canvas and Create Stack, then the
+// tabs Details, Interface, Versions and Examples, laid out and operated as
+// the WAI-ARIA tabs pattern has them (arrow keys, Home and End move between
+// tabs; only the selected tab is in the Tab order). Details renders the
+// module's README; Interface is the certified interface `registry describe`
+// reads, which loads after the header because describing a version
+// downloads and certifies it.
+import { providerLabel } from '@lace-cloud/ui/format';
 import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -130,7 +132,7 @@ export function ModuleDetail({ state, send }: { state: DetailState; send: SendDe
               <span>
                 <VersionLabel version={row.version} status={row.status} />
               </span>
-              <span className="meta-next">{row.system.toUpperCase()}</span>
+              <span className="meta-next">{providerLabel(row.system)}</span>
               {row.categories.length > 0 && (
                 <span className="meta-next">{row.categories.join(', ')}</span>
               )}
@@ -144,6 +146,13 @@ export function ModuleDetail({ state, send }: { state: DetailState; send: SendDe
               onClick={() => send({ op: 'place', version: row.version })}
             >
               Add to Canvas
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => send({ op: 'createStack', version: row.version })}
+            >
+              Create Stack
             </button>
           </div>
         </div>
@@ -225,7 +234,7 @@ function Details({
   );
   const counted = (n: number | undefined) => (n === undefined ? '—' : `${n} defined`);
   const reference: [string, ReactNode][] = [
-    ['System', row.system.toUpperCase()],
+    ['System', providerLabel(row.system)],
     ['Kind', KIND],
     ['Latest Version', latestLabel],
     ['Author', latest?.authorProfile?.displayName ?? row.author],
@@ -391,7 +400,7 @@ export function Versions({ read, current }: { read: Read<RegistryRecord>; curren
 export function usageExample(state: DetailState, described: ModuleInterface | undefined): string {
   const { row } = state;
   const lines = [
-    `# ${moduleLabel(row)} (${row.system})`,
+    `# ${moduleLabel(row)} (${providerLabel(row.system)})`,
     `# Version: ${versionTitle(row.version, row.status)}`,
   ];
   if (described) lines.push(`# Source: ${described.source}`);

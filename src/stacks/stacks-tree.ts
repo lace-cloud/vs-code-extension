@@ -1,6 +1,11 @@
 // The Stacks tree: the stacks deployed from the current authoring root
 // (`lace stack list --source <root>`), each with its recent runs (`lace run
-// list --stack`). The view's description names the root (`rootLabel`, among
+// list --stack`), and after them, under From the Registry, the team's stacks
+// made from a published version of a Registry module, which a runner plans
+// and no directory deploys, so `--source` lists none of them (every page of
+// `lace stack list`, kept by their source). A stack made from a version is
+// no stack of the root's module: selecting it picks nothing for the root.
+// The view's description names the root (`rootLabel`, among
 // the workspace's folders open when the tree is read); it follows the
 // canvas or the Terraform file the developer turns to (a canvas whose
 // folder has left the workspace is no root, and turning to it changes
@@ -11,8 +16,11 @@
 //
 // A row's actions are the package's bindings — Preview, Apply and Scan for
 // drift on a stack, Follow logs and Cancel on a run — each run through the
-// window's runner over a `RunCtx` naming the root and the stack; the tree
-// restates no argument and no confirmation. The tree opens no session: the
+// window's runner over a `RunCtx` naming the root and the stack, the stack
+// with its source (`stackRef`), so a stack a runner plans from a Registry
+// module's version is applied with nothing read from the root, and its
+// Preview is refused in the package's words; the tree restates no argument
+// and no confirmation. The tree opens no session: the
 // commands run on the Terraform on disk. Open in portal opens the page the
 // CLI gave the run. From the palette, Preview, Apply and Scan act on a stack
 // of the root `rootToAct` names, picked by the one stack pick (`pickStack`);
@@ -22,12 +30,20 @@
 // (`runUnderProgress`), and the package's notice says how it ended: the
 // run's status, or the failure's message.
 //
-// With no stack deployed from the root, the view's action is Create Stack:
-// the package's `create` binding run through the runner over the view's
-// root, under a progress notification until its run ends
+// With no stack deployed from the root, the view's action is Create Stack,
+// its welcome's and, while stacks made from a version fill the view, its
+// title bar's: the package's `create` binding run through the runner over
+// the view's root, under a progress notification until its run ends
 // (`runUnderProgress`). The runner's form asks for what `stack create`
 // needs; the package's notice says the stack was created, and its tick
 // reads the tree again, which lists it.
+//
+// A stack made from a Registry module's version lists, before its runs, the
+// inputs its version declares and the inputs it wires (`stack-wires.ts`),
+// under Inputs: Wire on each, Unwire on each wired one, each the CLI's own
+// `stack update` run through the runner; the edit's tick reads the tree
+// again, and a read that finds a stack's wires, values or version changed
+// redraws its inputs.
 //
 // Selecting a stack picks it for the root, and the root's canvas draws its
 // badges; the tree redraws the row picked before and the row picked now.
@@ -116,6 +132,7 @@ import type { RunOutput } from './run-output';
 import type { PickStack } from './stack-pick';
 import {
   admittedLines,
+  fromModuleVersion,
   outcomeNotice,
   previewText,
   type RowLook,
@@ -129,6 +146,15 @@ import {
   stackLook,
   stackRef,
 } from './stack-rows';
+import {
+  inputLook,
+  inputsLook,
+  type StackInput,
+  stackInputs,
+  stackWires,
+  teamStacks,
+  versionOf,
+} from './stack-wires';
 
 export const STACKS_VIEW = 'laceStacks';
 export const STACKS_STATE = 'lace.stacks.state';
@@ -150,16 +176,30 @@ export const STACK_COMMANDS = {
   openInPortal: 'lace.openRunInPortal',
   openPortal: 'lace.stacks.openPortal',
   create: 'lace.stacks.create',
+  wireInput: 'lace.stacks.wireInput',
+  unwireInput: 'lace.stacks.unwireInput',
 } as const;
 
 // How many of a stack's runs its row lists.
 const RECENT_RUNS = 10;
 const SHOW_OUTPUT = 'Show Output';
 
+type StackRow = { kind: 'stack'; root: AuthoringRoot; stack: Stack };
+
 export type Row =
-  | { kind: 'stack'; root: AuthoringRoot; stack: Stack }
+  | StackRow
+  // The inputs of a stack made from a Registry module's version, and each
+  // input; `of` is the stack's row, whose stack the tree's reads keep current.
+  | { kind: 'inputs'; of: StackRow }
+  | { kind: 'input'; of: StackRow; input: StackInput }
   | { kind: 'run'; root: AuthoringRoot; stack: StackRef; run: Run }
+  | { kind: 'registry' }
   | { kind: 'note'; text: string; icon: string };
+
+// The row the stacks made from a Registry module's version are listed under,
+// one object for as long as the tree is, so VS Code keeps it expanded across
+// redraws.
+const FROM_REGISTRY: Row = { kind: 'registry' };
 
 export type StacksTreeApi = {
   window: Pick<
@@ -172,6 +212,8 @@ export type StacksTreeApi = {
     | 'onDidChangeActiveTextEditor'
     | 'onDidEndTerminalShellExecution'
     | 'showTextDocument'
+    | 'createQuickPick'
+    | 'showInputBox'
   >;
   workspace: Pick<
     typeof vscode.workspace,
@@ -206,6 +248,17 @@ export type StacksTreeOptions = {
   report: (what: string, error: unknown) => void;
 };
 
+// Whether a read changed what a stack's inputs draw: its wires, the values
+// set on it, or the version it is made from.
+const sameInputs = (a: Stack, b: Stack): boolean =>
+  JSON.stringify([a.wires, a.variables, a.source]) ===
+  JSON.stringify([b.wires, b.variables, b.source]);
+
+// A stack row's place among the tree's rows: deployed from the root, or made
+// from a Registry module's version, then its stack's id.
+const placeOf = (stack: Stack): string =>
+  `${fromModuleVersion(stack) ? 'registry' : 'root'} ${stack.id}`;
+
 // The rows with the Run `ended` drawn in place of its row, or undefined when
 // they list none: an apply's result says how it ended before a read does.
 function settledRows(rows: readonly Row[], ended: Run): Row[] | undefined {
@@ -218,6 +271,7 @@ function settledRows(rows: readonly Row[], ended: Run): Row[] | undefined {
 export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
   const { api, commands, runner, runOutput, rootState, panels, sources, pickStack, report } =
     options;
+  const wires = stackWires({ api, commands, runner, offers: options.offers });
   const BINDINGS = {
     preview: binding('preview'),
     apply: binding('apply'),
@@ -226,8 +280,6 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
     cancel: binding('run-cancel'),
     create: binding('create'),
   };
-
-  type StackRow = Extract<Row, { kind: 'stack' }>;
 
   let root: AuthoringRoot | undefined;
   // The root the tree as last read is of, which `root`, the root the next
@@ -240,6 +292,13 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
   // and the look each stack row was last drawn with.
   let shown = new Map<string, StackRow>();
   const drawn = new Map<string, RowLook>();
+  // The Inputs row of each stack made from a version VS Code has asked the
+  // children of, by stack id: the object a read that changed the stack's
+  // inputs redraws.
+  const inputsRows = new Map<string, Extract<Row, { kind: 'inputs' }>>();
+  // Every stack of the team as last read, by id, which names the stack an
+  // input is wired to.
+  let teamById = new Map<string, Stack>();
 
   // The runs the tree holds of each stack VS Code has asked runs of, by stack
   // id: the read of them started last (`at`, in the order reads of runs
@@ -392,8 +451,9 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
 
   // What one read of the tree found: whether more than one root is a
   // candidate (`lace.stacks.choice`), the root it names, the view's state
-  // and message, and the root's stacks with the runs of each stack whose runs
-  // are held, read again with it; or why there are none, a refusal kept for
+  // and message, and the root's stacks, then the team's stacks made from a
+  // Registry module's version, with the runs of each stack whose runs are
+  // held, read again with it; or why there are none, a refusal kept for
   // the welcome's action. A read that failed, whatever step failed, holds no
   // stack and says why by the failure's reason, else its message (`failed`,
   // whose welcome offers Retry).
@@ -407,10 +467,12 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
     refusal?: CommandFailure;
     stacks: readonly StackRow[];
     runs: ReadonlyMap<string, RunsRead>;
+    // Every stack of the team.
+    teamStacks?: readonly Stack[];
   };
 
   // What VS Code is to redraw of a read: the whole tree, or these rows.
-  type Redraw = 'tree' | readonly StackRow[];
+  type Redraw = 'tree' | readonly Row[];
 
   async function readTree(): Promise<TreeRead> {
     let choice = false;
@@ -436,11 +498,18 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       const at = of;
       const anywhere = await commands.anywhere();
       // The team named beside the root is the one this list was scoped to.
-      const [listed, team] = await Promise.all([
+      // Every page of `stack list` holds the team's stacks made from a
+      // Registry module's version, which `--source` never lists, since no
+      // directory deploys one.
+      const [listed, all, team] = await Promise.all([
         commandDocument(anywhere, 'stack list', { source: rootPath(at) }),
+        teamStacks(anywhere),
         commandDocument(anywhere, 'team current', {}),
       ]);
-      const stacks = listed.items.map((stack): StackRow => ({ kind: 'stack', root: at, stack }));
+      const made = all.filter(fromModuleVersion);
+      const stacks = [...listed.items, ...made].map(
+        (stack): StackRow => ({ kind: 'stack', root: at, stack }),
+      );
       const runs = new Map(
         await Promise.all(
           stacks
@@ -452,9 +521,10 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
         choice,
         root: at,
         team: team.slug ?? undefined,
-        state: stacks.length === 0 ? 'noStack' : 'stacks',
+        state: listed.items.length === 0 ? 'noStack' : 'stacks',
         stacks,
         runs,
+        teamStacks: all,
       };
     } catch (error) {
       const failure = failureOf(error);
@@ -473,7 +543,8 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
 
   // The tree holds what a read found, and the view says it. It answers what
   // VS Code is to redraw: the whole tree when the read names another root or
-  // other stacks (which stacks, in which order), with the read's own rows;
+  // other stacks (which stacks, in which order, and which of them are made
+  // from a Registry module's version), with the read's own rows;
   // else the rows VS Code holds, each with its stack as the read found it,
   // and of them those whose look or held runs changed.
   function hold(tree: TreeRead): Redraw {
@@ -482,11 +553,11 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       heldRoot === undefined || tree.root === undefined
         ? heldRoot === tree.root
         : sameRoot(heldRoot, tree.root);
-    const ids = [...shown.keys()];
+    const places = [...shown.values()].map((row) => placeOf(row.stack));
     const sameStacks =
       sameRoots &&
-      ids.length === tree.stacks.length &&
-      tree.stacks.every((row, at) => row.stack.id === ids[at]);
+      places.length === tree.stacks.length &&
+      tree.stacks.every((row, at) => placeOf(row.stack) === places[at]);
     root = tree.root;
     heldRoot = tree.root;
     view.description =
@@ -496,8 +567,10 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
         .join(' · ');
     setState(tree.state, tree.message);
     refusal = tree.refusal;
+    teamById = new Map((tree.teamStacks ?? []).map((stack) => [stack.id, stack]));
     if (!sameStacks) {
       shown = new Map(tree.stacks.map((row) => [row.stack.id, row]));
+      inputsRows.clear();
       for (const id of [...heldRuns.keys()]) if (!shown.has(id)) heldRuns.delete(id);
       for (const [id, read] of tree.runs) holdRuns(id, read);
       drawn.clear();
@@ -505,9 +578,13 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       return 'tree';
     }
     const redrawn: StackRow[] = [];
+    // The Inputs rows of the stacks whose inputs the read changed.
+    const rewired: Row[] = [];
     for (const { stack } of tree.stacks) {
       const row = shown.get(stack.id);
       if (row === undefined) continue;
+      const inputs = inputsRows.get(stack.id);
+      if (inputs !== undefined && !sameInputs(row.stack, stack)) rewired.push(inputs);
       // The row stays the object VS Code holds and redraws, with its stack as
       // the read found it.
       row.stack = stack;
@@ -521,7 +598,7 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       if (runsChanged || !sameLook(look(row), drawn.get(stack.id))) redrawn.push(row);
     }
     for (const row of redrawn) drawn.set(row.stack.id, look(row));
-    return redrawn;
+    return [...redrawn, ...rewired];
   }
 
   // Whether two reads of a stack's runs draw the same rows: one for one, the
@@ -610,12 +687,50 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
     redraw([row.stack.id]);
   }
 
+  // The Inputs row of a stack made from a version, one object for as long as
+  // the tree holds the stack's row.
+  function inputsRowOf(of: StackRow): Row {
+    const held = inputsRows.get(of.stack.id);
+    if (held?.of === of) return held;
+    const made: Extract<Row, { kind: 'inputs' }> = { kind: 'inputs', of };
+    inputsRows.set(of.stack.id, made);
+    return made;
+  }
+
+  // The inputs of the stack of `of`, as its version declares them and as the
+  // stack wires them; when the version cannot be read, why, then the inputs
+  // the stack wires.
+  async function inputRows(of: StackRow): Promise<Row[]> {
+    const version = versionOf(of.stack);
+    if (version === undefined) return [];
+    const rows = (declared: Parameters<typeof stackInputs>[0]): Row[] =>
+      stackInputs(declared, of.stack.wires).map((input) => ({ kind: 'input', of, input }));
+    try {
+      return rows(await wires.declared(version));
+    } catch (error) {
+      return [{ kind: 'note', text: failureText(error), icon: 'error' }, ...rows([])];
+    }
+  }
+
   const look = (row: Row): RowLook => {
+    if (row.kind === 'inputs') return inputsLook(row.of.stack);
+    if (row.kind === 'input') {
+      return inputLook(row.input, row.of.stack, (id) => teamById.get(id)?.slug);
+    }
     if (row.kind === 'stack') {
       const picked = rootState.stack(row.root)?.id === row.stack.id;
       return stackLook(row.stack, picked, slotOf(row.stack.id));
     }
     if (row.kind === 'run') return runLook(row.run);
+    if (row.kind === 'registry') {
+      return {
+        label: 'From the Registry',
+        description: '',
+        tooltip: "The team's stacks made from a published version of a Registry module",
+        icon: 'package',
+        contextValue: '',
+      };
+    }
     return {
       label: row.text,
       description: '',
@@ -632,7 +747,18 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       ? `stack ${rootKey(row.root)} ${row.stack.id}`
       : row.kind === 'run'
         ? `run ${row.stack.id} ${row.run.id}`
-        : undefined;
+        : row.kind === 'registry'
+          ? 'registry'
+          : row.kind === 'inputs'
+            ? `inputs ${rootKey(row.of.root)} ${row.of.stack.id}`
+            : row.kind === 'input'
+              ? `input ${rootKey(row.of.root)} ${row.of.stack.id} ${row.input.name}`
+              : undefined;
+
+  // The rows of the stacks the tree holds that are made from a Registry
+  // module's version, or, with `made` false, deployed from the root.
+  const heldRows = (made: boolean): StackRow[] =>
+    [...shown.values()].filter((row) => fromModuleVersion(row.stack) === made);
 
   const provider: vscode.TreeDataProvider<Row> = {
     onDidChangeTreeData: changed.event,
@@ -646,13 +772,20 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
         contextValue,
         iconPath: new api.ThemeIcon(icon),
         collapsibleState:
-          row.kind === 'stack'
+          row.kind === 'stack' || row.kind === 'inputs'
             ? api.TreeItemCollapsibleState.Collapsed
-            : api.TreeItemCollapsibleState.None,
+            : row.kind === 'registry'
+              ? api.TreeItemCollapsibleState.Expanded
+              : api.TreeItemCollapsibleState.None,
       };
     },
     async getChildren(row) {
-      if (row?.kind === 'stack') return askRuns(row);
+      if (row?.kind === 'stack') {
+        const runs = askRuns(row);
+        return versionOf(row.stack) === undefined ? runs : [inputsRowOf(row), ...(await runs)];
+      }
+      if (row?.kind === 'inputs') return inputRows(row.of);
+      if (row?.kind === 'registry') return heldRows(true);
       if (row) return [];
       // The tree as the latest read holds it, read first when nothing is.
       let answered: Promise<Redraw | undefined>;
@@ -660,7 +793,7 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
         answered = latest ?? readAndHold();
         await answered;
       } while (answered !== latest);
-      return [...shown.values()];
+      return [...heldRows(false), ...(heldRows(true).length > 0 ? [FROM_REGISTRY] : [])];
     },
   };
 
@@ -764,6 +897,19 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       );
     };
 
+  // An input row's action. Invoked with no input row, it says where it acts
+  // and stops.
+  const onInput =
+    (act: (row: Extract<Row, { kind: 'input' }>) => Promise<unknown>) => async (row?: Row) => {
+      if (row?.kind === 'input') {
+        await act(row);
+        return;
+      }
+      void api.window.showInformationMessage(
+        "This command acts on an input of a stack listed in the Stacks view; choose it from that input's menu.",
+      );
+    };
+
   // Previews open as read-only documents, one per preview, each in the
   // preview's language.
   const previews = new Map<string, string>();
@@ -802,7 +948,7 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
     changed,
     previewProvider,
     view.onDidChangeSelection(({ selection: [row] }) => {
-      if (row?.kind !== 'stack') return;
+      if (row?.kind !== 'stack' || fromModuleVersion(row.stack)) return;
       const before = rootState.stack(row.root)?.id;
       rootState.pickStack(row.root, stackRef(row.stack)).then(
         () => redraw([before, row.stack.id]),
@@ -853,6 +999,8 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       [STACK_COMMANDS.create]: async () => {
         if (root) await runUnderProgress(api, runner, BINDINGS.create, { root: rootPath(root) });
       },
+      [STACK_COMMANDS.wireInput]: onInput((row) => wires.wire(row.of.stack, row.input.name)),
+      [STACK_COMMANDS.unwireInput]: onInput((row) => wires.unwire(row.of.stack, row.input.name)),
     }),
   ];
   const offActive = panels.onDidChangeActive((of) => {

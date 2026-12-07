@@ -20,6 +20,7 @@ import {
   failsWith,
   fakeCommands,
   HOME,
+  type Invoked,
   refused,
   type Script,
   timesRun,
@@ -49,6 +50,11 @@ import { fakeTreeView } from './fake-tree-view';
 import { memento, run, runs, stack, stacks } from './stack-fixtures';
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// The reads of the stacks deployed from a root (`stack list --source`), not
+// the read of the team's stacks made from a Registry module's version.
+const rootListings = (invoked: readonly Invoked[]) =>
+  invoked.filter((call) => call.path === 'stack list' && call.args.source !== undefined);
 
 // What the manifest contributes to the Stacks view: its welcomes, each
 // selected by its `when`, and its title bar's entries.
@@ -139,7 +145,8 @@ type Options = {
   // the promise settles.
   answers?: Record<string, string | Promise<string>>;
   // What each pick picks, in order: a stack by its slug, a cloud connection
-  // by its id, a module by its path in the workspace.
+  // by its id, a module by its path in the workspace, any other item by its
+  // label.
   picks?: string[];
   // What each input box answers, in order.
   inputs?: string[];
@@ -150,6 +157,10 @@ type Options = {
   openCanvases?: AuthoringRoot[];
   // The workspace's folders; one by default.
   folders?: vscode.WorkspaceFolder[];
+  // The team's stacks made from a Registry module's version, which the read
+  // of every page of `stack list` finds, or that read's answer to each page
+  // it asks for; none by default.
+  made?: Stack[] | ((args: Record<string, unknown>) => Script);
   // The tree's account is the window's own over the same commands, which
   // finds what changed outside it when asked, not a stand-in.
   windowAccount?: boolean;
@@ -158,10 +169,22 @@ type Options = {
 type Setup = ReturnType<typeof setup>;
 
 function setup(options: Options) {
+  // `stack list` as the test scripts it answers the read of the stacks
+  // deployed from a root (`--source`); the read of the team's stacks made from
+  // a Registry module's version answers `made`.
+  const { 'stack list': rootList, ...scripts } = options.scripts;
   // The team a stack list is scoped to, unless the test says otherwise.
   const commands = fakeCommands({
     'team current': { documents: [{ slug: 'platform', source: 'config' }] },
-    ...options.scripts,
+    ...scripts,
+    'stack list': (args) =>
+      args.source !== undefined
+        ? typeof rootList === 'function'
+          ? rootList(args)
+          : (rootList ?? { documents: [] })
+        : typeof options.made === 'function'
+          ? options.made(args)
+          : { documents: [stacks(...(options.made ?? []))] },
   });
   const mapping = commands.commands;
   let provider: vscode.TreeDataProvider<Row> | undefined;
@@ -208,7 +231,7 @@ function setup(options: Options) {
   const quickPicks = fakeQuickPicks<{ label: string; stack?: { slug: string }; id?: string }>(
     (items) => {
       const picked = options.picks?.shift();
-      return items.find((item) => (item.stack?.slug ?? item.id) === picked);
+      return items.find((item) => (item.stack?.slug ?? item.id ?? item.label) === picked);
     },
   );
   const api = {
@@ -474,6 +497,7 @@ describe('the stacks of the current root', () => {
 
     expect(t.commands.invoked.map((c) => [c.path, c.args])).toEqual([
       ['stack list', { source: fsPath('/work/repo/infra/prod') }],
+      ['stack list', {}],
       ['team current', {}],
     ]);
     expect(t.view.description).toBe('infra/prod · platform');
@@ -568,10 +592,13 @@ describe('the stacks of the current root', () => {
     await t.command(STACK_COMMANDS.refresh);
     await settled();
     expect(t.view.description).toBe('infra/prod · platform');
+    // Each read: the root's stacks, the stacks made from a version, the team.
     expect(t.commands.invoked.map((c) => c.args)).toEqual([
       { source: fsPath('/work/api/infra/prod') },
       {},
+      {},
       { source: fsPath('/work/api/infra/prod') },
+      {},
       {},
     ]);
   });
@@ -607,7 +634,7 @@ describe('the stacks of the current root', () => {
     expect(t.panels.tick).not.toHaveBeenCalled();
     await t.children();
     expect(t.view.description).toBe('infra/staging · platform');
-    expect(t.commands.invoked.filter((c) => c.path === 'stack list').at(-1)?.args).toEqual({
+    expect(rootListings(t.commands.invoked).at(-1)?.args).toEqual({
       source: fsPath('/work/repo/infra/staging'),
     });
   });
@@ -821,7 +848,7 @@ describe('the stacks of the current root', () => {
 
     await t.command(STACK_COMMANDS.refresh);
     await settled();
-    expect(timesRun(t.commands.invoked, 'stack list')).toBe(2);
+    expect(rootListings(t.commands.invoked)).toHaveLength(2);
     expect(t.redrawn).toEqual([]);
     expect(t.panels.tick.mock.calls).toEqual([[prod]]);
   });
@@ -916,14 +943,19 @@ describe('the stacks of the current root', () => {
     expect(t.redrawn).toEqual([undefined, undefined]);
     await t.children();
     expect(t.view.description).toBe('infra/prod · platform');
+    // Each read: the root's stacks, the stacks made from a version, the team.
     expect(t.commands.invoked.map((c) => c.args)).toEqual([
       { source: fsPath('/work/api/infra/prod') },
       {},
+      {},
       { source: fsPath('/work/api/infra/prod') },
+      {},
       {},
       { source: fsPath('/work/web/infra/prod') },
       {},
+      {},
       { source: fsPath('/work/api/infra/prod') },
+      {},
       {},
     ]);
   });
@@ -996,6 +1028,7 @@ describe('the stacks of the current root', () => {
     expect(t.view.description).toBe('repo · platform');
     expect(t.commands.invoked.map((c) => [c.path, c.args])).toEqual([
       ['stack list', { source: fsPath('/work/repo') }],
+      ['stack list', {}],
       ['team current', {}],
     ]);
   });
@@ -1063,6 +1096,7 @@ describe('the stacks of the current root', () => {
     expect(t.view.description).toBe('infra/new · platform');
     expect(t.commands.invoked.map((c) => [c.path, c.args])).toEqual([
       ['stack list', { source: fsPath('/work/repo/infra/new') }],
+      ['stack list', {}],
       ['team current', {}],
     ]);
   });
@@ -1077,7 +1111,7 @@ describe('the stacks of the current root', () => {
     await t.children();
     expect(t.messages).toEqual([]);
     expect(t.view.description).toBe('infra/new · platform');
-    expect(t.commands.invoked.filter((c) => c.path === 'stack list').at(-1)?.args).toEqual({
+    expect(rootListings(t.commands.invoked).at(-1)?.args).toEqual({
       source: fsPath('/work/repo/infra/new'),
     });
   });
@@ -1195,7 +1229,7 @@ describe('when the stacks cannot be listed', () => {
 
     t.account.fire();
     await settled();
-    expect(timesRun(t.commands.invoked, 'stack list')).toBe(2);
+    expect(rootListings(t.commands.invoked)).toHaveLength(2);
     expect(t.redrawn).toEqual([]);
   });
 });
@@ -1208,6 +1242,8 @@ describe('Create Stack', () => {
         name: 'AWS prod',
         cloud: 'aws',
         kind: 'team',
+        account: { cloud: 'aws', id: '123456789012' },
+        host: null,
         status: 'connected',
         status_reason: null,
         created_at: '2026-09-01T00:00:00Z',
@@ -1253,6 +1289,7 @@ describe('Create Stack', () => {
     const root = fsPath('/work/repo/infra/prod');
     expect(t.commands.invoked).toEqual([
       { cwd: HOME, path: 'stack list', args: { source: root } },
+      { cwd: HOME, path: 'stack list', args: {} },
       { cwd: HOME, path: 'team current', args: {} },
       { cwd: root, path: 'stack validate', args: { source: root } },
       { cwd: HOME, path: 'connection list', args: {} },
@@ -1301,14 +1338,19 @@ describe('Create Stack', () => {
     });
     expect(inputs).toEqual(['prod']);
     expect(picks).toEqual(['conn_1']);
-    expect(t.commands.paths()).toEqual(['stack list', 'team current', 'stack validate']);
+    expect(t.commands.paths()).toEqual([
+      'stack list',
+      'stack list',
+      'team current',
+      'stack validate',
+    ]);
   });
 
   test('a dismissed slug creates nothing, and the progress ends', async () => {
     const t = setup({ root: prod, scripts: { 'stack list': { documents: [stacks()] } } });
     await t.children();
     await t.command(STACK_COMMANDS.create);
-    expect(t.commands.paths()).toEqual(['stack list', 'team current']);
+    expect(t.commands.paths()).toEqual(['stack list', 'stack list', 'team current']);
     expect(t.progress.flatMap((p) => p.title ?? [])).toEqual(['Create stack: infra/prod']);
   });
 });
@@ -1324,6 +1366,7 @@ describe('a stack row', () => {
     expect(t.rootState.stack(prod)).toEqual({
       id: 'stk_1',
       slug: 'prod',
+      source: { kind: 'git', path: 'infra/prod', repoUrl: 'https://github.com/acme/repo' },
     });
     expect(t.item(row)).toMatchObject({
       description: 'prod · picked for this module',
@@ -1372,7 +1415,7 @@ describe('a stack row', () => {
     await t.children();
     await change(t);
     await settled();
-    expect(timesRun(t.commands.invoked, 'stack list')).toBe(2);
+    expect(rootListings(t.commands.invoked)).toHaveLength(2);
     expect(t.redrawn).toEqual([]);
     expect(t.panels.tick.mock.calls).toEqual([[prod]]);
   });
@@ -1410,7 +1453,8 @@ describe('a stack row', () => {
       await settled();
 
       expect(t.view.description).toBe('infra/prod · data');
-      expect(count('stack list')).toBe(lists + 1);
+      // One read of the root's stacks (`--source`) and one of the team's every page.
+      expect(count('stack list')).toBe(lists + 2);
       expect(t.panels.tick.mock.calls).toEqual([[prod]]);
     });
 
@@ -1429,7 +1473,8 @@ describe('a stack row', () => {
       await t.command(STACK_COMMANDS.refresh);
       await settled();
       expect(t.view.description).toBe('infra/prod · platform');
-      expect(count('stack list')).toBe(lists + 1);
+      // One read of the root's stacks (`--source`) and one of the team's every page.
+      expect(count('stack list')).toBe(lists + 2);
       expect(t.panels.tick.mock.calls).toEqual([[prod]]);
     });
 
@@ -1443,7 +1488,8 @@ describe('a stack row', () => {
       await settled();
 
       expect(t.report).toHaveBeenCalledWith('reading the Lace account', expect.any(Error));
-      expect(count('stack list')).toBe(lists + 1);
+      // One read of the root's stacks (`--source`) and one of the team's every page.
+      expect(count('stack list')).toBe(lists + 2);
       expect(t.panels.tick.mock.calls).toEqual([[prod]]);
     });
 
@@ -1456,7 +1502,7 @@ describe('a stack row', () => {
       await settled();
 
       expect(t.standIn.refreshWith).not.toHaveBeenCalled();
-      expect(timesRun(t.commands.invoked, 'stack list')).toBe(2);
+      expect(rootListings(t.commands.invoked)).toHaveLength(2);
     });
   });
 
@@ -1752,7 +1798,7 @@ describe('an apply', () => {
     expect(t.shownChannels).toEqual(['Lace: prod']);
     expect(t.panels.tick).toHaveBeenCalledWith(prod);
     // Each tick reads the whole tree again.
-    expect(timesRun(t.commands.invoked, 'stack list')).toBeGreaterThan(1);
+    expect(rootListings(t.commands.invoked).length).toBeGreaterThan(1);
   });
 
   test('settled, writes to the stack’s Output channel each provider version its Run ran under an admission, as lace run get prints them', async () => {
@@ -2597,5 +2643,440 @@ describe("the view's progress", () => {
     await applying;
     await settled();
     expect(overView(t).slice(shown)).toEqual([{ ended: true }, { ended: true }]);
+  });
+});
+
+describe("the team's stacks made from a Registry module's version", () => {
+  // A stack made from `lace.cloud/acme/network/<system>` 1.2.0, on a team's
+  // connection in the account `account` of the cloud `system` names.
+  const made = (id: string, slug: string, system: string, account: string): Stack => ({
+    ...stack(id, slug),
+    source: { kind: 'module_version', author: 'acme', name: 'network', system, version: '1.2.0' },
+    connection: {
+      name: `${slug}-connection`,
+      kind: 'team',
+      cloud: system,
+      account: { cloud: system, id: account },
+      host: null,
+      credentialReach: 'team',
+    },
+  });
+  const AKAMAI_ACCOUNT = 'E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B';
+  const edge = made('stk_8', 'edge', 'linode', AKAMAI_ACCOUNT);
+  const prodListed = { 'stack list': { documents: [stacks(stack('stk_1', 'prod'))] } };
+
+  test("are listed under From the Registry, after the root's, each with its release and where its connection reaches", async () => {
+    const t = setup({ root: prod, scripts: prodListed, made: [edge] });
+    const rows = await t.children();
+    expect(rows.map((row) => t.item(row).label)).toEqual(['Prod', 'From the Registry']);
+    expect(t.item(rows[1])).toMatchObject({ collapsibleState: 2, iconPath: { id: 'package' } });
+    const [edgeRow] = await t.children(rows[1]);
+    expect(t.item(edgeRow)).toMatchObject({
+      label: 'Edge',
+      description: `edge · acme/network/linode 1.2.0 · Akamai Cloud account ${AKAMAI_ACCOUNT}`,
+      contextValue: 'laceStack',
+      collapsibleState: 1,
+    });
+    expect(t.contexts).toEqual(['stacks']);
+  });
+
+  // The read of every page of `stack list` holds the stacks deployed from a
+  // directory too; only those made from a version are this row's.
+  test('keeps only the stacks made from a version, of every page stack list reads', async () => {
+    const pages: Record<string, object> = {
+      first: { items: [stack('stk_1', 'prod'), edge], nextCursor: 'c2', hasMore: true },
+      c2: { items: [made('stk_9', 'core', 'gcp', 'acme-prod')], nextCursor: null, hasMore: false },
+    };
+    const t = setup({
+      root: prod,
+      scripts: prodListed,
+      made: (args) => ({
+        documents: [pages[typeof args.cursor === 'string' ? args.cursor : 'first']],
+      }),
+    });
+    const [, group] = await t.children();
+    const rows = await t.children(group);
+    expect(rows.map((row) => t.item(row).label)).toEqual(['Edge', 'Core']);
+    expect(t.item(rows[1]).description).toBe(
+      'core · acme/network/gcp 1.2.0 · Google Cloud project acme-prod',
+    );
+    expect(
+      t.commands.invoked
+        .filter((call) => call.path === 'stack list' && call.args.source === undefined)
+        .map((call) => call.args),
+    ).toEqual([{}, { cursor: 'c2' }]);
+  });
+
+  test('with no stack deployed from the root, they are listed, and Create Stack is in the title bar', async () => {
+    const [entry, ...more] = contributes.menus['view/title'].filter(
+      (each) => each.command === STACK_COMMANDS.create,
+    );
+    expect(more).toEqual([]);
+    expect(entry.when).toBe('view == laceStacks && lace.stacks.state == noStack');
+
+    const t = setup({
+      root: prod,
+      scripts: { 'stack list': { documents: [stacks()] } },
+      made: [edge],
+    });
+    const rows = await t.children();
+    expect(t.contexts).toEqual(['noStack']);
+    expect(rows.map((row) => t.item(row).label)).toEqual(['From the Registry']);
+  });
+
+  test('none made from a version lists no From the Registry row', async () => {
+    const t = setup({ root: prod, scripts: prodListed });
+    const rows = await t.children();
+    expect(rows.map((row) => t.item(row).label)).toEqual(['Prod']);
+  });
+
+  // Its badges on the root's canvas would be another module's.
+  test("selecting one picks nothing for the root's canvas", async () => {
+    const t = setup({ root: prod, scripts: prodListed, made: [edge] });
+    const [, group] = await t.children();
+    const [edgeRow] = await t.children(group);
+    t.view.selection.fire({ selection: [edgeRow] });
+    await settled();
+    expect(t.rootState.stack(prod)).toBeUndefined();
+    expect(t.redrawn).toEqual([]);
+  });
+
+  test("a stack's row runs its actions on its stack, as any stack row's do", async () => {
+    const t = setup({
+      root: prod,
+      scripts: {
+        ...prodListed,
+        'drift scan': { documents: [{ triggered: true, reason: null, settled: null }] },
+      },
+      made: [edge],
+    });
+    const [, group] = await t.children();
+    const [edgeRow] = await t.children(group);
+    await t.command(STACK_COMMANDS.scan, edgeRow);
+    await settled();
+    expect(t.commands.invoked.find((call) => call.path === 'drift scan')?.args).toEqual({
+      stack: 'stk_8',
+      wait: true,
+    });
+  });
+
+  test('a read that finds a stack among other rows than before redraws the whole tree', async () => {
+    let reads = 0;
+    const moved = { ...edge, id: 'stk_1' };
+    const t = setup({
+      root: prod,
+      scripts: {
+        'stack list': () => ({
+          documents: [stacks(...(reads === 0 ? [stack('stk_1', 'prod')] : []))],
+        }),
+      },
+      made: () => ({ documents: [stacks(...(reads++ === 0 ? [] : [moved]))] }),
+    });
+    await t.children();
+
+    await t.command(STACK_COMMANDS.refresh);
+    await settled();
+    expect(t.redrawn).toEqual([undefined]);
+    const [group] = await t.children();
+    expect(t.item(group).label).toBe('From the Registry');
+  });
+});
+
+describe("a stack made from a Registry module's version", () => {
+  // `acme/dns/cloudflare` v1.2.0 as `registry describe` reads it: the zone it
+  // writes records in, required, and the records' time to live.
+  const DESCRIBED = {
+    author: 'acme',
+    name: 'dns',
+    system: 'cloudflare',
+    version: 'v1.2.0',
+    source: 'lace.cloud/acme/dns/cloudflare',
+    treeHash: 'h',
+    verdict: 'already-lace-style',
+    interface: {
+      inputs: [
+        {
+          name: 'zone_id',
+          type: 'string',
+          required: true,
+          description: 'The zone the records are in',
+          default: null,
+          sensitive: false,
+          ephemeral: false,
+        },
+        {
+          name: 'ttl',
+          type: 'number',
+          required: false,
+          description: '',
+          default: 300,
+          sensitive: false,
+          ephemeral: false,
+        },
+      ],
+      outputs: [],
+    },
+    domains: [],
+    publishedFrom: null,
+  };
+  const ZONE = 'stk_z';
+  // The team's stack deployed from a directory elsewhere, whose outputs the
+  // stack below reads.
+  const zone = stack(ZONE, 'zone');
+  // A stack made from that version, with the wires and values `lace stack
+  // list` says it has.
+  const dns = (wires: Stack['wires'], variables: Stack['variables'] = null): Stack => ({
+    ...stack('stk_8', 'dns'),
+    source: {
+      kind: 'module_version',
+      author: 'acme',
+      name: 'dns',
+      system: 'cloudflare',
+      version: 'v1.2.0',
+    },
+    wires,
+    variables,
+  });
+  const ZONE_WIRE = { zone_id: { stack: ZONE, output: 'zone_id' } };
+  const prodListed = { 'stack list': { documents: [stacks(stack('stk_1', 'prod'))] } };
+  const described = { 'registry describe': { documents: [DESCRIBED] } };
+  const noRuns = { 'run list': { documents: [runs()] } };
+  // What an input row draws.
+  const drawn = (t: Setup, rows: Row[]) =>
+    rows.map((row) => {
+      const { label, description, contextValue } = t.item(row);
+      return { label, description, contextValue };
+    });
+  // The stack's row under From the Registry, its Inputs row and its inputs.
+  async function inputsOf(t: Setup) {
+    const [, group] = await t.children();
+    const [row] = await t.children(group);
+    const [inputs, ...after] = await t.children(row);
+    return { row, inputs, after, rows: await t.children(inputs) };
+  }
+
+  // Catches a stack whose Apply needs the root a runner never reads, and a
+  // Preview run on a stack whose plan no directory holds.
+  test('Apply runs it in the home, reading no root, and Preview is refused in the package’s words', async () => {
+    const t = setup({
+      root: prod,
+      scripts: { ...prodListed, 'stack apply': { documents: [applyResult()] } },
+      made: [dns(null)],
+    });
+    const [, group] = await t.children();
+    const [row] = await t.children(group);
+
+    await t.command(STACK_COMMANDS.preview, row);
+    await settled();
+    expect(t.messages.map(({ level, text }) => [level, text])).toContainEqual([
+      'warn',
+      'Preview needs a stack this machine plans, not one a runner plans from a published module version',
+    ]);
+
+    await t.command(STACK_COMMANDS.apply, row);
+    await settled();
+    expect(t.commands.invoked.filter((call) => call.path.startsWith('stack ap'))).toEqual([
+      { cwd: HOME, path: 'stack apply', args: { stack: 'stk_8' } },
+    ]);
+    expect(timesRun(t.commands.invoked, 'stack preview')).toBe(0);
+  });
+
+  // Catches an input left out, a wire or value not said, or Unwire offered
+  // on an input the stack wires none of.
+  test('lists Inputs before its runs: each input its version declares, wired or set as the stack says, then each wired input the version does not declare', async () => {
+    const legacy = { legacy: { stack: ZONE, output: 'old' } };
+    const t = setup({
+      root: prod,
+      scripts: { ...prodListed, ...described, ...noRuns },
+      made: [dns({ ...ZONE_WIRE, ...legacy }, { ttl: 60 }), zone],
+    });
+    const { inputs, after, rows } = await inputsOf(t);
+
+    expect(t.item(inputs)).toMatchObject({ label: 'Inputs', collapsibleState: 1 });
+    expect(after.map((row) => t.item(row).label)).toEqual(['No runs yet']);
+    expect(drawn(t, rows)).toEqual([
+      { label: 'zone_id', description: 'wired to zone.zone_id', contextValue: 'laceInput wired' },
+      { label: 'ttl', description: 'set on the stack', contextValue: 'laceInput' },
+      {
+        label: 'legacy',
+        description: 'wired to zone.old · not declared by acme/dns/cloudflare v1.2.0',
+        contextValue: 'laceInput wired',
+      },
+    ]);
+    expect(t.commands.invoked.filter((call) => call.path === 'registry describe')).toEqual([
+      {
+        cwd: HOME,
+        path: 'registry describe',
+        args: { artifact: 'module/acme/dns/cloudflare', version: 'v1.2.0' },
+      },
+    ]);
+  });
+
+  test('a stack deployed from the root lists its runs alone', async () => {
+    const t = setup({ root: prod, scripts: { ...prodListed, ...noRuns } });
+    const [row] = await t.children();
+    expect((await t.children(row)).map((each) => t.item(each).label)).toEqual(['No runs yet']);
+  });
+
+  // Catches a wire that cannot be removed while its version cannot be read.
+  test('a version that cannot be read says why, and still lists the inputs the stack wires', async () => {
+    const t = setup({
+      root: prod,
+      scripts: { ...prodListed, ...noRuns, 'registry describe': refusal('registry_unavailable') },
+      made: [dns(ZONE_WIRE), zone],
+    });
+    const { rows } = await inputsOf(t);
+    expect(drawn(t, rows)).toEqual([
+      { label: 'registry_unavailable', description: '', contextValue: '' },
+      {
+        label: 'zone_id',
+        description: 'wired to zone.zone_id · not declared by acme/dns/cloudflare v1.2.0',
+        contextValue: 'laceInput wired',
+      },
+    ]);
+  });
+
+  // Catches a pick that filters what the CLI accepts, a wire spelt as the
+  // CLI does not read it, and an input row left drawn as it was.
+  test("Wire picks the stack among all the team's and its output, runs stack update --wire in the home, and the input is drawn wired", async () => {
+    let current = dns(null);
+    const t = setup({
+      root: prod,
+      scripts: {
+        ...prodListed,
+        ...described,
+        ...noRuns,
+        'output list': {
+          documents: [
+            {
+              outputs: [
+                { name: 'zone_id', type: 'string', sensitive: false },
+                { name: 'token', type: 'string', sensitive: true },
+              ],
+            },
+          ],
+        },
+        'stack update': () => {
+          current = dns(ZONE_WIRE);
+          return { documents: [current] };
+        },
+      },
+      made: () => ({ documents: [stacks(current, zone)] }),
+      picks: ['zone', 'zone_id'],
+    });
+    const { inputs, rows } = await inputsOf(t);
+
+    await t.command(STACK_COMMANDS.wireInput, rows[0]);
+    await settled();
+    await settled();
+
+    const [upstream, output] = t.picks;
+    expect(upstream).toMatchObject({
+      title: 'Wire zone_id: dns',
+      placeholder: 'The stack whose output zone_id reads',
+    });
+    expect(upstream.items.map((item) => item.label)).toEqual(['Dns', 'Zone']);
+    expect(output).toMatchObject({
+      title: 'Wire zone_id: dns',
+      placeholder: 'The output of zone that zone_id reads',
+    });
+    expect(output.items).toEqual([
+      { label: 'zone_id', description: 'string' },
+      { label: 'token', description: 'string · sensitive' },
+    ]);
+    expect(t.commands.invoked.filter((call) => call.path === 'output list')).toEqual([
+      { cwd: HOME, path: 'output list', args: { stack: ZONE } },
+    ]);
+    expect(t.commands.invoked.filter((call) => call.path === 'stack update')).toEqual([
+      {
+        cwd: HOME,
+        path: 'stack update',
+        args: { stack: 'stk_8', wire: ['zone_id=stk_z.zone_id'] },
+      },
+    ]);
+    expect(t.progress).toContainEqual(
+      expect.objectContaining({ title: 'Wire zone_id: dns', ended: true }),
+    );
+    expect(t.messages.map(({ level, text }) => [level, text])).toContainEqual([
+      'info',
+      'Wired zone_id of dns to zone.zone_id',
+    ]);
+    expect(t.redrawn).toContainEqual([inputs]);
+    expect(drawn(t, await t.children(inputs))[0]).toEqual({
+      label: 'zone_id',
+      description: 'wired to zone.zone_id',
+      contextValue: 'laceInput wired',
+    });
+  });
+
+  // A stack that has not applied holds no output to check a name against,
+  // and the API admits the wire; a plan checks it.
+  test('Wire to a stack that lists no output asks for the output’s name', async () => {
+    const t = setup({
+      root: prod,
+      scripts: {
+        ...prodListed,
+        ...described,
+        ...noRuns,
+        'output list': { documents: [{ outputs: [] }] },
+        'stack update': { documents: [dns(ZONE_WIRE)] },
+      },
+      made: [dns(null), zone],
+      picks: ['zone'],
+      inputs: ['zone_id'],
+    });
+    const { rows } = await inputsOf(t);
+
+    await t.command(STACK_COMMANDS.wireInput, rows[0]);
+    await settled();
+    expect(t.api.window.showInputBox).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Wire zone_id: dns',
+        prompt:
+          'zone lists no output yet. The name of its output that zone_id reads, which a plan checks when it reads the wire',
+      }),
+    );
+    expect(t.commands.invoked.find((call) => call.path === 'stack update')?.args).toEqual({
+      stack: 'stk_8',
+      wire: ['zone_id=stk_z.zone_id'],
+    });
+  });
+
+  test('Unwire runs stack update --unwire on the input, in the home', async () => {
+    const t = setup({
+      root: prod,
+      scripts: {
+        ...prodListed,
+        ...described,
+        ...noRuns,
+        'stack update': { documents: [dns(null)] },
+      },
+      made: [dns(ZONE_WIRE), zone],
+    });
+    const { rows } = await inputsOf(t);
+
+    await t.command(STACK_COMMANDS.unwireInput, rows[0]);
+    await settled();
+    expect(t.commands.invoked.filter((call) => call.path === 'stack update')).toEqual([
+      { cwd: HOME, path: 'stack update', args: { stack: 'stk_8', unwire: ['zone_id'] } },
+    ]);
+    expect(t.progress).toContainEqual(
+      expect.objectContaining({ title: 'Unwire zone_id: dns', ended: true }),
+    );
+    expect(t.messages.map(({ level, text }) => [level, text])).toContainEqual([
+      'info',
+      'Unwired zone_id of dns',
+    ]);
+  });
+
+  test('Wire and Unwire with no input row say where they act and run nothing', async () => {
+    const t = setup({ root: prod, scripts: prodListed });
+    await t.command(STACK_COMMANDS.wireInput);
+    await t.command(STACK_COMMANDS.unwireInput);
+    expect(t.messages.map(({ text }) => text)).toEqual([
+      "This command acts on an input of a stack listed in the Stacks view; choose it from that input's menu.",
+      "This command acts on an input of a stack listed in the Stacks view; choose it from that input's menu.",
+    ]);
+    expect(timesRun(t.commands.invoked, 'stack update')).toBe(0);
   });
 });

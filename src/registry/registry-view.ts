@@ -14,13 +14,15 @@
 // with Retry. The
 // organization shown is the CLI's selection, and its picker runs Select
 // Organization. Favourites and recently used are drawn as they change,
-// whichever surface placed the module.
+// whichever surface placed the module. A version's Create Stack makes a
+// stack from that version (`CreateStack`).
 import type { CommandFailure } from '@lace-cloud/canvas/engine';
 import type * as vscode from 'vscode';
 import { type Account, SELECT_ORGANIZATION, SIGN_IN } from '../account/account';
 import { type CommandOutcome, failureOf, failureText } from '../engine/command-outcome';
 import {
   loaded,
+  moduleAt,
   moduleKey,
   placement,
   type Read,
@@ -31,6 +33,7 @@ import {
   sidebarMessageOf,
   type ToPage,
 } from '../protocol/registry-protocol';
+import type { CreateStack } from '../stacks/stack-from-version';
 import { pageHtml } from '../vscode/webview-html';
 import type { Place } from './place-module';
 import type { RegistryMarks } from './registry-marks';
@@ -52,6 +55,7 @@ export type RegistryViewOptions = {
   marks: RegistryMarks;
   account: Pick<Account, 'onDidChange' | 'refreshWith'>;
   place: Place;
+  createStack: CreateStack;
   showDetail: (row: RegistryRow) => void;
   report: (what: string, error: unknown) => void;
 };
@@ -87,7 +91,7 @@ const organizationOf = (outcome: CommandOutcome<'org current'>): string | null =
   outcome.kind === 'result' ? outcome.document.slug : null;
 
 export function createRegistryView(options: RegistryViewOptions): RegistryView {
-  const { api, reads, marks, place, showDetail, report } = options;
+  const { api, reads, marks, place, createStack, showDetail, report } = options;
   let view: vscode.WebviewView | undefined;
   // What the list said last: the rows and what came with them, or the
   // state a read that gave no rows leaves.
@@ -204,6 +208,11 @@ export function createRegistryView(options: RegistryViewOptions): RegistryView {
         if (row) {
           await place(...placement(row, message.version, loaded(listing()?.records[message.key])));
         }
+        return;
+      }
+      case 'createStack': {
+        const row = rowOf(message.key);
+        if (row) await createStack(moduleAt(row, message.version));
         return;
       }
     }

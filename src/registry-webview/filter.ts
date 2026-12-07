@@ -1,17 +1,24 @@
 // What the sidebar shows of the rows it holds: the one read is unfiltered,
 // and search and the category chips narrow it here, as the developer types.
+import { providerLabel } from '@lace-cloud/ui/format';
 import { moduleLabel, type RegistryRow } from '../protocol/registry-protocol';
 
 // A row of the selected organization's own registry, beside the public one.
 export const inOrganization = (row: RegistryRow): boolean => row.visibility !== 'public';
 
-// Search reads the name, the display name, the system, the categories and
-// the description.
+// Search reads the name, the display name, the system and its cloud's name
+// (`providerLabel`: "Akamai Cloud" for `linode`), the categories and the
+// description.
 export function matchesQuery(row: RegistryRow, query: string): boolean {
   const q = query.toLowerCase().trim();
-  return [row.name, row.displayName, row.system, row.description, ...row.categories].some((text) =>
-    text.toLowerCase().includes(q),
-  );
+  return [
+    row.name,
+    row.displayName,
+    row.system,
+    providerLabel(row.system),
+    row.description,
+    ...row.categories,
+  ].some((text) => text.toLowerCase().includes(q));
 }
 
 // Every category a row carries, once, sorted: the chips.
@@ -90,7 +97,8 @@ export function shownRows(
   return rows.filter((row) => row.categories.some((category) => categories.includes(category)));
 }
 
-// Rows by their system, systems sorted, rows by label within each.
+// Rows by their system, systems sorted by the name the sidebar heads each
+// with (`providerLabel`), rows by label within each.
 export function bySystem(rows: readonly RegistryRow[]): [string, RegistryRow[]][] {
   const groups = new Map<string, RegistryRow[]>();
   for (const row of rows) {
@@ -98,7 +106,7 @@ export function bySystem(rows: readonly RegistryRow[]): [string, RegistryRow[]][
     groups.set(system, [...(groups.get(system) ?? []), row]);
   }
   return [...groups.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => providerLabel(a).localeCompare(providerLabel(b)))
     .map(([system, group]) => [
       system,
       group.sort((a, b) => moduleLabel(a).localeCompare(moduleLabel(b))),
