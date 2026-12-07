@@ -78,7 +78,7 @@ each other: every contributed command, view and tool is one a feature registers,
 | A slug-bearing row's slug beside its name: the slug only where it differs from the name, in its one-line description (then its markers, joined with ' · ') and in a tooltip's name (`Name (slug)`) | `vscode/slug-beside.ts` (`rowDescription`, `nameWithSlug`) | the organization, team and stack picks, the Stacks tree's stack rows |
 | What a settled apply says and offers | `stacks/stack-rows.ts` (`outcomeNotice`) | the Stacks tree's apply |
 | Where a cloud connection reaches, in the clouds' own words: the account it is in, by what its cloud calls one (`@lace-cloud/ui/format`'s `accountNoun`) and its id, and the account hosting a cluster, as the CLI's `account` and `host` name them | `vscode/connection-words.ts` (`connectionWords`) | the connection prompt, the Stacks tree's stack rows, the stack pick |
-| Which stacks are made from a Registry module's version (`fromModuleVersion`, by the stack's source); the stack a run names, with its source (`stackRef`) | `stacks/stack-rows.ts` | the Stacks tree, the stack pick, Wire and Unwire |
+| Which stacks are made from a Registry module's version (`fromModuleVersion`, by the stack's source), and how such a release is named: the module's address and the version as the Registry writes it, the source's `registryVersion` (`releaseWords`); the stack a run names, with its source (`stackRef`) | `stacks/stack-rows.ts` | the Stacks tree, the stack pick, Wire and Unwire |
 | The inputs of a stack made from a Registry module's version, what an input row says, and Wire and Unwire on them: their `stack update` bindings and runs | `stacks/stack-wires.ts` (`stackWires`, `stackInputs`, `inputLook`) | the Stacks tree |
 | Create Stack on a Registry module's version: its `stack create` binding and run | `stacks/stack-from-version.ts` (`stackFromVersion`) | the registry sidebar, module detail |
 | Which stack of a root a stack command no row names acts on | `stacks/stack-pick.ts` (`pickStack`) | the palette's Preview, Apply and Scan; Import Existing Resources |
@@ -93,7 +93,7 @@ demand by the first caller. The binary is the `lace` on `PATH`, where the CLI's 
 `lace.exe` (Node runs no `.cmd` or `.bat` without a shell). VS Code answers an unset setting with the manifest's
 default, never the code's fallback, so the two are one value (`src/__tests__/manifest.test.ts`). The engine is spawned
 with a stdin pipe the manager holds and exits when it closes, so an extension host that dies takes its engine, sessions
-and locks with it. The extension speaks engine protocol 27 (`@lace-cloud/proto`'s `ENGINE_PROTOCOL_VERSION`), the
+and locks with it. The extension speaks engine protocol 28 (`@lace-cloud/proto`'s `ENGINE_PROTOCOL_VERSION`), the
 protocol of the CLI release `LACE_CLI_VERSION` names, and the handshake's protocol version and engine contract
 (`ENGINE_CONTRACT`) decide compatibility: `@lace-cloud/host` refuses an engine of another protocol or another contract
 with `EngineIdentityMismatchError`, and the message names which side to update, or, for an engine of this protocol built
@@ -331,18 +331,20 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   the package's bindings take its way: Apply runs it with nothing read from the root, a runner planning it from its
   version, and Preview is refused in the package's words, since only a stack this machine plans is previewed. Its row
   lists, before its runs, **Inputs** (`stacks/stack-wires.ts`): each input its version declares, as `registry describe`
-  of the version reads it (read once per version while the window runs; a read that failed is read again at the next
-  ask, and says why above the inputs the stack wires), with the output it is wired to (`wires`, the stack by its slug
-  among the team's stacks the tree read, else its id) or `set on the stack` (`variables`), in `stack describe`'s
-  words, then each input the stack wires that the version does not declare. An input row's `contextValue` is
-  `laceInput`, then `wired` while it is wired; **Wire** (`lace.stacks.wireInput`) is on every input and **Unwire**
-  (`lace.stacks.unwireInput`) on a wired one alone (`__tests__/manifest.test.ts` reads both against each input row's
-  state). Wire picks the stack whose output the input reads among every page of `stack list`, nothing filtered, then
-  the output among those `output list --stack` lists, or asks for the output's name when it lists none (a stack that
-  has not applied, whose wire a plan checks), and runs `stack update <stack> --wire <input>=<stack id>.<output>`; Unwire
-  runs `stack update <stack> --unwire <input>`; each through the window's runner under a progress notification
-  ("Wire <input>: <stack>"), over a `RunCtx` naming the stack alone, in the home. What the CLI or the API refuses (a
-  loop through the team's wires, an input set on the stack, an output the applied state does not hold) is their notice.
+  of the version reads it, the version named as the Registry writes it (the source's `registryVersion`; the source's
+  `version` is the terraform form, which the Registry does not resolve), read once per version while the window runs (a
+  read that failed is read again at the next ask, and says why above the inputs the stack wires), with the output it is
+  wired to (`wires`, the stack by its slug among the team's stacks the tree read, else its id) or `set on the stack`
+  (`variables`), in `stack describe`'s words, then each input the stack wires that the version does not declare. An
+  input row's `contextValue` is `laceInput`, then `wired` while it is wired; **Wire** (`lace.stacks.wireInput`) is on
+  every input and **Unwire** (`lace.stacks.unwireInput`) on a wired one alone (`__tests__/manifest.test.ts` reads both
+  against each input row's state). Wire picks the stack whose output the input reads among every page of `stack list`,
+  nothing filtered, then the output among those `output list --stack` lists, or asks for the output's name when it lists
+  none (a stack that has not applied, whose wire a plan checks), and runs
+  `stack update <stack> --wire <input>=<stack id>.<output>`; Unwire runs `stack update <stack> --unwire <input>`; each
+  through the window's runner under a progress notification ("Wire <input>: <stack>"), over a `RunCtx` naming the stack
+  alone, in the home. What the CLI or the API refuses (a loop through the team's wires, an input set on the stack, an
+  output the applied state does not hold) is their notice.
   Each edit's tick reads the tree again; a read that finds a stack's wires, values or version changed redraws its
   Inputs row, the one object the tree keeps for it while it holds the stack's row.
 - A run row is labelled by its kind and id, and described by its status in the words of its kind as `run list` prints

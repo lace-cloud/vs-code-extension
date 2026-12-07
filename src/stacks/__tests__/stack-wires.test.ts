@@ -3,6 +3,7 @@ import type { Stack } from '../stack-rows';
 import {
   type DeclaredInput,
   inputLook,
+  inputsLook,
   stackInputs,
   unwireAction,
   wireAction,
@@ -21,7 +22,9 @@ const declared = (name: string, over: Partial<DeclaredInput> = {}): DeclaredInpu
   ...over,
 });
 
-// A stack made from `acme/dns/cloudflare` v1.2.0.
+// A stack made from `acme/dns/cloudflare` v1.2.0, its source as `lace stack
+// list` carries it: the version in terraform form and as the Registry writes
+// it.
 const dns: Stack = {
   ...stack('stk_8', 'dns'),
   source: {
@@ -29,7 +32,8 @@ const dns: Stack = {
     author: 'acme',
     name: 'dns',
     system: 'cloudflare',
-    version: 'v1.2.0',
+    version: '1.2.0',
+    registryVersion: 'v1.2.0',
   },
 };
 
@@ -96,6 +100,20 @@ describe('the inputs of a stack made from a module version', () => {
       () => undefined,
     );
     expect(look).toMatchObject({ description: 'set on the stack', contextValue: 'laceInput' });
+  });
+
+  test('an undeclared input and the Inputs row name the version as the Registry writes it, never the terraform form the source carries', () => {
+    const legacy = inputLook(
+      { name: 'legacy', wire: { stack: 'stk_gone', output: 'old' } },
+      dns,
+      () => undefined,
+    );
+    expect(legacy.description).toBe(
+      'wired to stk_gone.old · not declared by acme/dns/cloudflare v1.2.0',
+    );
+    expect(inputsLook(dns).tooltip).toBe(
+      'The inputs acme/dns/cloudflare v1.2.0 declares, and the inputs the stack wires',
+    );
   });
 });
 

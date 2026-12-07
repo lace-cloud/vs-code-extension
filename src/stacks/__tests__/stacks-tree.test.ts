@@ -2647,11 +2647,18 @@ describe("the view's progress", () => {
 });
 
 describe("the team's stacks made from a Registry module's version", () => {
-  // A stack made from `lace.cloud/acme/network/<system>` 1.2.0, on a team's
+  // A stack made from `lace.cloud/acme/network/<system>` v1.2.0, on a team's
   // connection in the account `account` of the cloud `system` names.
   const made = (id: string, slug: string, system: string, account: string): Stack => ({
     ...stack(id, slug),
-    source: { kind: 'module_version', author: 'acme', name: 'network', system, version: '1.2.0' },
+    source: {
+      kind: 'module_version',
+      author: 'acme',
+      name: 'network',
+      system,
+      version: '1.2.0',
+      registryVersion: 'v1.2.0',
+    },
     connection: {
       name: `${slug}-connection`,
       kind: 'team',
@@ -2673,7 +2680,7 @@ describe("the team's stacks made from a Registry module's version", () => {
     const [edgeRow] = await t.children(rows[1]);
     expect(t.item(edgeRow)).toMatchObject({
       label: 'Edge',
-      description: `edge · acme/network/linode 1.2.0 · Akamai Cloud account ${AKAMAI_ACCOUNT}`,
+      description: `edge · acme/network/linode v1.2.0 · Akamai Cloud account ${AKAMAI_ACCOUNT}`,
       contextValue: 'laceStack',
       collapsibleState: 1,
     });
@@ -2698,7 +2705,7 @@ describe("the team's stacks made from a Registry module's version", () => {
     const rows = await t.children(group);
     expect(rows.map((row) => t.item(row).label)).toEqual(['Edge', 'Core']);
     expect(t.item(rows[1]).description).toBe(
-      'core · acme/network/gcp 1.2.0 · Google Cloud project acme-prod',
+      'core · acme/network/gcp v1.2.0 · Google Cloud project acme-prod',
     );
     expect(
       t.commands.invoked
@@ -2824,7 +2831,8 @@ describe("a stack made from a Registry module's version", () => {
   // stack below reads.
   const zone = stack(ZONE, 'zone');
   // A stack made from that version, with the wires and values `lace stack
-  // list` says it has.
+  // list` says it has: its source names the version in terraform form and as
+  // the Registry writes it.
   const dns = (wires: Stack['wires'], variables: Stack['variables'] = null): Stack => ({
     ...stack('stk_8', 'dns'),
     source: {
@@ -2832,7 +2840,8 @@ describe("a stack made from a Registry module's version", () => {
       author: 'acme',
       name: 'dns',
       system: 'cloudflare',
-      version: 'v1.2.0',
+      version: '1.2.0',
+      registryVersion: 'v1.2.0',
     },
     wires,
     variables,
@@ -2903,6 +2912,34 @@ describe("a stack made from a Registry module's version", () => {
         contextValue: 'laceInput wired',
       },
     ]);
+    expect(t.commands.invoked.filter((call) => call.path === 'registry describe')).toEqual([
+      {
+        cwd: HOME,
+        path: 'registry describe',
+        args: { artifact: 'module/acme/dns/cloudflare', version: 'v1.2.0' },
+      },
+    ]);
+  });
+
+  test('asks registry describe for its version as the Registry writes it, which the Registry resolves, never the terraform form its source carries', async () => {
+    const t = setup({
+      root: prod,
+      scripts: {
+        ...prodListed,
+        ...noRuns,
+        'registry describe': (args) =>
+          args.version === DESCRIBED.version
+            ? { documents: [DESCRIBED] }
+            : refusal('unspecified', { message: 'Manifest version not found' }),
+      },
+      made: [dns(null)],
+    });
+    const { inputs, rows } = await inputsOf(t);
+
+    expect(drawn(t, rows).map(({ label }) => label)).toEqual(['zone_id', 'ttl']);
+    expect(t.item(inputs).tooltip).toBe(
+      'The inputs acme/dns/cloudflare v1.2.0 declares, and the inputs the stack wires',
+    );
     expect(t.commands.invoked.filter((call) => call.path === 'registry describe')).toEqual([
       {
         cwd: HOME,
