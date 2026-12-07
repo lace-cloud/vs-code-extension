@@ -257,7 +257,7 @@ const DESCRIBE_REGISTRY_MODULE = 'lace_describe_registry_module';
 // and the CLI's refusal names the artifact it found no row of
 // (`module/acme/vpc/aws`).
 const NOT_PUBLIC =
-  /^lace registry describe failed \(reason unauthenticated\): resolve acme\/vpc\/aws: module\/acme\/vpc\/aws is not in the public registry/;
+  /^lace registry describe failed \(reason unauthenticated\): resolve acme\/vpc\/aws: module\/acme\/vpc\/aws is not published publicly/;
 
 // A search's answer: the trimmed list of registry modules.
 const SEARCHED = { modules: expect.any(Array), truncated: expect.any(Boolean) };
@@ -566,7 +566,7 @@ describe('the registry tools in the home, signed out', () => {
     await expect(
       window.invoke(DESCRIBE_REGISTRY_MODULE, { root: ROOT, module: 'acme/vpc/aws' }),
     ).rejects.toThrow(
-      "module/acme/vpc/aws is not in the public registry; sign in (`lace login`) to use your organization's modules",
+      "module/acme/vpc/aws is not published publicly; sign in (`lace login`) to use your organization's private modules",
     );
     expect(window.invoked.map(({ cwd, path }) => [cwd, path])).toEqual([
       [window.home, 'registry list'],
@@ -582,7 +582,7 @@ describe('the registry tools in the home, signed out', () => {
     await expect(
       window.invoke(DESCRIBE_REGISTRY_MODULE, { root: ROOT, module: 'acme/vpc/aws' }),
     ).rejects.toThrow(
-      "lace registry describe failed (reason unauthenticated): resolve acme/vpc/aws: module/acme/vpc/aws is not in the public registry; sign in (`lace login`) to use your organization's modules",
+      "lace registry describe failed (reason unauthenticated): resolve acme/vpc/aws: module/acme/vpc/aws is not published publicly; sign in (`lace login`) to use your organization's private modules",
     );
   });
 });

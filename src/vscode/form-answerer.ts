@@ -12,12 +12,17 @@
 //               slugs is the API's rule, kept nowhere here: a name that is
 //               none is refused by the CLI with the API's own message
 //   connection  a pick of the team's cloud connections (`lace connection
-//               list`, in the home), each as the CLI reports it, on screen
-//               while the list is read (`pick.ts`). A list that cannot be
-//               read closes the pick, cancels the form and says why, with
-//               the ways out its reason names; an empty one closes it,
-//               cancels the form and says a connection is added in the
-//               portal, with Open Portal on the page the list names
+//               list`, in the home), each by its name, described by where
+//               it reaches in the clouds' own words (`connectionWords`: the
+//               account it is in, by its cloud's noun for one and its id,
+//               and the account hosting a cluster), never the cloud's code
+//               or the connection's status code, and detailed by the reason
+//               its last check gave, when it gave
+//               one; on screen while the list is read (`pick.ts`). A list
+//               that cannot be read closes the pick, cancels the form and
+//               says why, with the ways out its reason names; an empty one
+//               closes it, cancels the form and says a connection is added
+//               in the portal, with Open Portal on the page the list names
 //               (`createUrl`)
 //   state       an open dialog for one statefile of any name, opened at the
 //               root the run names
@@ -37,6 +42,7 @@ import { commandDocument, failureOf, failureText } from '../engine/command-outco
 import type { CommandsMapping } from '../engine/commands-mapping';
 import type { Answerer, Form } from '../engine/runner-host';
 import { type AuthoringRoot, type RootSources, rootOfRun, rootUri } from '../roots/authoring-roots';
+import { connectionWords } from './connection-words';
 import { notice, type OfferActions, offersFor } from './offers';
 import { pickFrom } from './pick';
 import { runTitle } from './run-progress';
@@ -115,7 +121,8 @@ export function formAnswerer(options: FormAnswererOptions): Answerer {
           listed.then(({ items, createUrl }) => ({
             items: items.map((connection) => ({
               label: connection.name,
-              description: `${connection.cloud} · ${connection.status} · ${connection.id}`,
+              description: connectionWords(connection),
+              ...(connection.status_reason === null ? {} : { detail: connection.status_reason }),
               id: connection.id,
             })),
             none: () =>

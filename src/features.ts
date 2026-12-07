@@ -29,6 +29,7 @@ import {
   resourceImporter,
 } from './stacks/import-resources';
 import { createRunOutput, type RunOutput } from './stacks/run-output';
+import { stackFromVersion } from './stacks/stack-from-version';
 import { type PickStack, stackPick } from './stacks/stack-pick';
 import { stacksTree } from './stacks/stacks-tree';
 import { createRootState, type RootState } from './state/root-state';
@@ -184,7 +185,8 @@ function moduleCommands({ api, modules }: Host): vscode.Disposable {
   return disposingAll(registerCommands(api, modules.table));
 }
 
-// The registry sidebar, module detail and Add Module to Canvas.
+// The registry sidebar, module detail with each version's Create Stack, and
+// Add Module to Canvas.
 function registry(host: Host): vscode.Disposable {
   const { api, context, report } = host;
   const reads = registryReads(host.commands);
@@ -198,11 +200,13 @@ function registry(host: Host): vscode.Disposable {
     log: host.log,
     placed: (module) => marks.placed(moduleKey(module)),
   });
+  const createStack = stackFromVersion(api, host.runner);
   const details = createModuleDetailPanels({
     api,
     extensionUri: context.extensionUri,
     reads,
     place,
+    createStack,
     report,
   });
   const view = createRegistryView({
@@ -212,6 +216,7 @@ function registry(host: Host): vscode.Disposable {
     marks,
     account: host.account,
     place,
+    createStack,
     showDetail: details.show,
     report,
   });

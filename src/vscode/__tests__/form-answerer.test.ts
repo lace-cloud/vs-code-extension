@@ -18,18 +18,37 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const repo = folder('/work/repo');
 const PROD = '/work/repo/infra/prod';
-const STACK = { id: 'stk_1', slug: 'prod' };
+const STACK = { id: 'stk_1', slug: 'prod', source: null };
 const PORTAL = 'https://portal/o/acme/t/platform/connections/new';
 
+// The account a connection of each cloud is in, by its id there.
+const ACCOUNTS: Readonly<Record<string, string>> = {
+  aws: '123456789012',
+  gcp: 'acme-prod',
+  linode: 'E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B',
+  kubernetes: 'prod-1',
+};
+
 // A team's connection as `lace connection list` lists it: the cloud it is in,
-// and the API's status (`pending`, `connected` or `error`).
-const connection = (id: string, name: string, status = 'connected', cloud = 'aws') => ({
+// the API's status (`pending`, `connected` or `error`), the reason its last
+// check gave, null for none, the account it is in and the account that hosts
+// it, null for none.
+const connection = (
+  id: string,
+  name: string,
+  status = 'connected',
+  cloud = 'aws',
+  reason: string | null = null,
+  host: { cloud: string; id: string } | null = null,
+) => ({
   id,
   name,
   cloud,
   kind: 'team',
+  account: { cloud, id: ACCOUNTS[cloud] },
+  host,
   status,
-  status_reason: null,
+  status_reason: reason,
   created_at: '2026-09-01T00:00:00Z',
   updated_at: '2026-09-01T00:00:00Z',
   metadata: {},
@@ -202,10 +221,11 @@ describe('the answerer', () => {
     expect(form.submit).toHaveBeenCalledWith({ slug: 'prod' });
   });
 
-  // Each item says its connection's own cloud, status and id, as the CLI
-  // lists them: a description read from a field the CLI does not print says
-  // `undefined`.
-  test('asks for the connection by a pick of what the CLI lists, nothing filtered, each with its cloud, and submits the id picked', async () => {
+  // Each item says where its connection reaches in the cloud's own words:
+  // its account by the cloud's noun for one, and the account hosting a
+  // cluster; never the code the CLI's document carries, nor its status code
+  // or its id. Catches a raw cloud id, a status code, or a dropped host.
+  test('asks for the connection by a pick of what the CLI lists, nothing filtered, each with where it reaches in its words, and submits the id picked', async () => {
     const t = setup({
       scripts: {
         'connection list': {
@@ -213,6 +233,10 @@ describe('the answerer', () => {
             connections(
               connection('conn_1', 'AWS prod'),
               connection('conn_2', 'Old', 'error', 'gcp'),
+              connection('conn_3', 'Cluster', 'connected', 'kubernetes', null, {
+                cloud: 'gcp',
+                id: 'acme-prod',
+              }),
             ),
           ],
         },
@@ -231,12 +255,47 @@ describe('the answerer', () => {
           placeholder: 'The cloud connection',
         },
         items: [
-          { label: 'AWS prod', description: 'aws · connected · conn_1', id: 'conn_1' },
-          { label: 'Old', description: 'gcp · error · conn_2', id: 'conn_2' },
+          { label: 'AWS prod', description: 'AWS account 123456789012', id: 'conn_1' },
+          { label: 'Old', description: 'Google Cloud project acme-prod', id: 'conn_2' },
+          {
+            label: 'Cluster',
+            description: 'Kubernetes cluster prod-1 · hosted in Google Cloud project acme-prod',
+            id: 'conn_3',
+          },
         ],
       },
     ]);
     expect(form.submit).toHaveBeenCalledWith({ connection: 'conn_2' });
+  });
+
+  // The reason a connection's last check gave is what tells a broken one
+  // apart before a stack is made on it; one with none is detailed by nothing.
+  test('details a connection by the reason its last check gave', async () => {
+    const reason = 'Lace could not assume the role: AccessDenied';
+    const t = setup({
+      scripts: {
+        'connection list': {
+          documents: [
+            connections(
+              connection('conn_1', 'Akamai prod', 'connected', 'linode'),
+              connection('conn_2', 'Old', 'error', 'aws', reason),
+            ),
+          ],
+        },
+      },
+      picks: ['conn_1'],
+    });
+    t.answer('create', ['connection'], { root: PROD });
+    await settled();
+
+    expect(t.asked[0].items).toEqual([
+      {
+        label: 'Akamai prod',
+        description: 'Akamai Cloud account E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B',
+        id: 'conn_1',
+      },
+      { label: 'Old', description: 'AWS account 123456789012', detail: reason, id: 'conn_2' },
+    ]);
   });
 
   test('the connection pick is on screen, busy and titled by the run, while the connections are listed', async () => {

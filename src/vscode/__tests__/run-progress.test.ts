@@ -6,7 +6,7 @@ import { runTitle, runUnderProgress } from '../run-progress';
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const repo = folder('/work/repo');
-const STACK = { id: 'stk_1', slug: 'prod' };
+const STACK = { id: 'stk_1', slug: 'prod', source: null };
 
 describe("a run's title", () => {
   test.each([

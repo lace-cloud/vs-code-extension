@@ -245,6 +245,25 @@ describe('the host protocol', () => {
   });
 });
 
+// A stack deployed from a directory of a git repository, and one made from a
+// Registry module's version, each named with its source.
+const PROD = {
+  id: 'stk_1',
+  slug: 'prod',
+  source: { kind: 'git' as const, repoUrl: 'https://github.com/acme/repo', path: 'infra/prod' },
+};
+const EDGE = {
+  id: 'stk_8',
+  slug: 'edge',
+  source: {
+    kind: 'module_version' as const,
+    author: 'acme',
+    name: 'network',
+    system: 'cloudflare',
+    version: 'v1.2.0',
+  },
+};
+
 describe('events from the host', () => {
   test('reach every page listener in order; a malformed one reaches none', () => {
     const { a, b } = pair();
@@ -252,23 +271,35 @@ describe('events from the host', () => {
     const heard = vi.fn();
     page.onEvent(heard);
 
-    postEvent(b, { op: 'stack', value: { id: 'stk_1', slug: 'prod' } });
+    postEvent(b, { op: 'stack', value: PROD });
     postEvent(b, { op: 'tick' });
     b.post({ kind: 'event', event: { op: 'stack', value: { id: 1 } } });
     b.post({ kind: 'event', event: { op: 'reload' } });
 
-    expect(heard.mock.calls).toEqual([
-      [{ op: 'stack', value: { id: 'stk_1', slug: 'prod' } }],
-      [{ op: 'tick' }],
-    ]);
+    expect(heard.mock.calls).toEqual([[{ op: 'stack', value: PROD }], [{ op: 'tick' }]]);
   });
 
-  test('pageEventOf accepts a stack with or without a value, and a tick', () => {
+  // The canvas gates a stack's commands by its source: a stack read without
+  // it would be taken for one this machine plans. Catches a source dropped,
+  // or one of no shape the CLI prints passed on.
+  test('pageEventOf accepts a stack with its source, or no value, and a tick', () => {
     expect(pageEventOf({ op: 'stack' })).toEqual({ op: 'stack' });
-    expect(pageEventOf({ op: 'stack', value: { id: 'a', slug: 'b', extra: 1 } })).toEqual({
+    expect(pageEventOf({ op: 'stack', value: { ...PROD, extra: 1 } })).toEqual({
       op: 'stack',
-      value: { id: 'a', slug: 'b' },
+      value: PROD,
     });
+    expect(pageEventOf({ op: 'stack', value: EDGE })).toEqual({ op: 'stack', value: EDGE });
+    expect(pageEventOf({ op: 'stack', value: { ...PROD, source: null } })).toEqual({
+      op: 'stack',
+      value: { ...PROD, source: null },
+    });
+    expect(pageEventOf({ op: 'stack', value: { id: 'a', slug: 'b' } })).toBeNull();
+    expect(
+      pageEventOf({ op: 'stack', value: { ...EDGE, source: { kind: 'module_version' } } }),
+    ).toBeNull();
+    expect(
+      pageEventOf({ op: 'stack', value: { ...PROD, source: { kind: 'tarball' } } }),
+    ).toBeNull();
     expect(pageEventOf({ op: 'tick' })).toEqual({ op: 'tick' });
     expect(pageEventOf(null)).toBeNull();
   });

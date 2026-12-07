@@ -20,7 +20,7 @@ const action = (id: string) => {
 };
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const STACK = { id: 'stk_1', slug: 'prod' };
+const STACK = { id: 'stk_1', slug: 'prod', source: null };
 // What `drift scan` renders for a scan it triggered and did not wait on.
 const SCAN_TRIGGERED = { stack: STACK, triggered: true, reason: null, settled: null };
 const RESULT = {
@@ -148,7 +148,10 @@ describe('the runner host', () => {
     const ticked: CommandRun[] = [];
     runners.onDidTick((run) => ticked.push(run));
     const prod = { root: '/repo/prod', stack: STACK };
-    const staging = { root: '/repo/staging', stack: { id: 'stk_2', slug: 'staging' } };
+    const staging = {
+      root: '/repo/staging',
+      stack: { id: 'stk_2', slug: 'staging', source: null },
+    };
 
     await runners.run(action('scan'), prod);
     await runners.run(action('scan'), staging);
@@ -204,7 +207,10 @@ describe('the runner host', () => {
   test('one store for the window: an apply of one root is refused while one runs anywhere', async () => {
     const { window, runners, presenter } = host({ 'stack apply': { held: true } });
     await runners.run(action('apply'), { root: '/repo/a', stack: STACK });
-    await runners.run(action('apply'), { root: '/repo/b', stack: { id: 'stk_2', slug: 'b' } });
+    await runners.run(action('apply'), {
+      root: '/repo/b',
+      stack: { id: 'stk_2', slug: 'b', source: null },
+    });
     expect(window.commands.invoked).toHaveLength(1);
     expect(presenter.notify).toHaveBeenCalledWith('warn', 'A run is in progress');
   });
@@ -234,7 +240,7 @@ describe('the runner host', () => {
       [...runners.store.getSnapshot().running].map(([on, { path }]) => [on, path]);
 
     await runners.run(action('scan'), { stack: STACK });
-    await runners.run(action('scan'), { stack: { id: 'stk_2', slug: 'qa' } });
+    await runners.run(action('scan'), { stack: { id: 'stk_2', slug: 'qa', source: null } });
     expect(running()).toEqual([
       ['stack:stk_1', 'drift scan'],
       ['stack:stk_2', 'drift scan'],

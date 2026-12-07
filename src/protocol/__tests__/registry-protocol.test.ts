@@ -55,6 +55,12 @@ describe('the registry protocol', () => {
       { op: 'place', key: 'lace/vpc/aws', version: '1.2.0' },
     ],
     [{ op: 'place', key: 'lace/vpc/aws' }, null],
+    [
+      { op: 'createStack', key: 'lace/vpc/aws', version: 'v1.2.0', slug: 'prod' },
+      { op: 'createStack', key: 'lace/vpc/aws', version: 'v1.2.0' },
+    ],
+    [{ op: 'createStack', key: 'lace/vpc/aws' }, null],
+    [{ op: 'createStack', version: 'v1.2.0' }, null],
     [{ op: 'versions', key: 3 }, null],
     [{ op: 'run', key: 'x' }, null],
     ['ready', null],
@@ -74,6 +80,11 @@ describe('the registry protocol', () => {
       { op: 'place', version: '1.0.0' },
     ],
     [{ op: 'place' }, null],
+    [
+      { op: 'createStack', version: 'v1.0.0', connection: 'conn_1' },
+      { op: 'createStack', version: 'v1.0.0' },
+    ],
+    [{ op: 'createStack', version: 2 }, null],
     [{ op: 'refresh' }, null],
   ])('a detail message %j reads as %j', (raw, parsed) => {
     expect(detailMessageOf(raw)).toEqual(parsed);

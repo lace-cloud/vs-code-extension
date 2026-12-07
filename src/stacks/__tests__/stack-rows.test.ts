@@ -6,6 +6,7 @@ import {
 } from '@lace-cloud/canvas/engine';
 import { describe, expect, test } from 'vitest';
 import {
+  fromModuleVersion,
   outcomeNotice,
   previewText,
   refusedState,
@@ -13,6 +14,7 @@ import {
   runLook,
   type Stack,
   stackLook,
+  stackRef,
 } from '../stack-rows';
 import { run, stack } from './stack-fixtures';
 
@@ -162,6 +164,81 @@ describe("a stack row's look", () => {
       }),
     ).toBe('Source: lace/aws-role/aws 1.4.0');
     expect(sourceOf(null)).toBe('Source: none');
+  });
+
+  // A team's connection as `lace stack list` names it beside the stack.
+  const awsProd: Stack['connection'] = {
+    name: 'aws-prod',
+    kind: 'team',
+    cloud: 'aws',
+    account: { cloud: 'aws', id: '123456789012' },
+    host: null,
+    credentialReach: 'team',
+  };
+
+  test('says where its connection reaches in the cloud words, in the row and in its tooltip', () => {
+    const look = stackLook({ ...named, connection: awsProd }, true, null);
+    expect(look.description).toBe('picked for this module · AWS account 123456789012');
+    expect(look.tooltip.split('\n')[2]).toBe('Connection: aws-prod (AWS account 123456789012)');
+    expect(stackLook({ ...drifted, connection: awsProd }, false, null).description).toBe(
+      'AWS account 123456789012 · drift drifted (1)',
+    );
+  });
+
+  test('names the connection by its id where the document names no connection', () => {
+    const look = stackLook({ ...named, connectionId: 'conn_9' }, false, null);
+    expect(look.description).toBe('');
+    expect(look.tooltip.split('\n')[2]).toBe('Connection: conn_9');
+  });
+
+  test('a stack made from a module version leads with that release', () => {
+    const made = {
+      ...named,
+      source: {
+        kind: 'module_version' as const,
+        author: 'acme',
+        name: 'network',
+        system: 'linode',
+        version: '1.2.0',
+      },
+      connection: {
+        name: 'akamai-prod',
+        kind: 'team',
+        cloud: 'linode',
+        account: { cloud: 'linode', id: 'E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B' },
+        host: null,
+        credentialReach: 'team',
+      },
+    };
+    expect(stackLook(made, false, null).description).toBe(
+      'acme/network/linode 1.2.0 · Akamai Cloud account E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B',
+    );
+    expect(fromModuleVersion(made)).toBe(true);
+    expect(fromModuleVersion(named)).toBe(false);
+    expect(fromModuleVersion({ ...named, source: null })).toBe(false);
+  });
+
+  // The source decides whether a runner plans the stack: a ref without it
+  // runs a module-version stack's Apply as one this machine plans, which
+  // needs a root it has none of, and lets Preview run on it.
+  test('names the stack a run acts on by its id, its slug and its source', () => {
+    const release = {
+      kind: 'module_version' as const,
+      author: 'acme',
+      name: 'network',
+      system: 'cloudflare',
+      version: 'v1.2.0',
+    };
+    expect(stackRef({ ...stack('stk_8', 'edge'), source: release })).toEqual({
+      id: 'stk_8',
+      slug: 'edge',
+      source: release,
+    });
+    expect(stackRef({ ...stack('stk_1', 'prod'), source: null })).toEqual({
+      id: 'stk_1',
+      slug: 'prod',
+      source: null,
+    });
   });
 });
 

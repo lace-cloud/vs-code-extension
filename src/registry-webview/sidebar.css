@@ -188,7 +188,9 @@ body {
 }
 
 /* A heading over a list of modules: a section's, which is a button that
- * folds the section, or the favourites', which is only a heading. */
+ * folds the section, or the favourites', which is only a heading. Each says
+ * its title as it is written: a cloud's section is headed by the cloud's
+ * name as the cloud spells it, never in capitals. */
 .list-heading,
 .system-header {
   display: flex;
@@ -197,7 +199,6 @@ body {
   padding: 6px 8px 4px;
   font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--vscode-sideBarSectionHeader-foreground);
   margin-top: 4px;
@@ -234,6 +235,8 @@ body {
 
 .system-body .system-header {
   padding-left: 20px;
+  /* A system's heading is its cloud's name, read as the cloud spells it. */
+  text-transform: none;
 }
 
 .module-count {
@@ -364,7 +367,8 @@ body {
 
 /* At rest a row's actions take no width (see "Row actions" below). */
 .module-star,
-.module-add {
+.module-add,
+.module-stack {
   flex-shrink: 0;
   width: 0;
   height: 22px;
@@ -386,7 +390,8 @@ body {
 }
 
 .module-star:hover,
-.module-add:hover {
+.module-add:hover,
+.module-stack:hover {
   background: var(--vscode-toolbar-hoverBackground);
 }
 
@@ -549,7 +554,8 @@ body {
 }
 
 /* Its negative margin keeps the version row as tall as its label. */
-.version-row-add {
+.version-row-add,
+.version-row-stack {
   flex-shrink: 0;
   width: 20px;
   height: 20px;
@@ -566,7 +572,8 @@ body {
   font-size: 14px;
 }
 
-.version-row-add:hover {
+.version-row-add:hover,
+.version-row-stack:hover {
   background: var(--vscode-toolbar-hoverBackground);
 }
 
@@ -581,8 +588,8 @@ body {
  * as a VS Code tree's label does; while they show they take their width
  * back and the name narrows. The row's height is the same in every state.
  * A version row's label is short, so its "+" keeps its width. */
-.module-item:hover :is(.module-star, .module-add, .version-toggle),
-.module-item:has(:focus-visible) :is(.module-star, .module-add, .version-toggle),
+.module-item:hover :is(.module-star, .module-add, .module-stack, .version-toggle),
+.module-item:has(:focus-visible) :is(.module-star, .module-add, .module-stack, .version-toggle),
 .module-star.starred,
 .version-toggle.expanded {
   width: 22px;
@@ -596,8 +603,8 @@ body {
   margin-left: 2px;
 }
 
-.version-row:hover .version-row-add,
-.version-row:has(:focus-visible) .version-row-add {
+.version-row:hover :is(.version-row-add, .version-row-stack),
+.version-row:has(:focus-visible) :is(.version-row-add, .version-row-stack) {
   opacity: 1;
 }
 
@@ -621,8 +628,10 @@ body {
   :where(
     .module-star,
     .module-add,
+    .module-stack,
     .version-toggle,
     .version-row-add,
+    .version-row-stack,
     .filter-toggle:not(:disabled),
     .chip,
     .retry-btn

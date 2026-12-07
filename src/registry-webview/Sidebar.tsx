@@ -1,10 +1,13 @@
 // The registry sidebar: search with category chips (CategoryChips),
 // favourites, recently used, the organization's modules and the public ones,
-// each by system, every row (ModuleRow) with its versions on expand, its "+"
-// and its star. The organization shown is the CLI's selection; its picker, a
-// dropdown labelled Organization, runs the extension's Select Organization.
+// each by system, headed by its cloud's name as it spells it
+// (`providerLabel`: "Akamai Cloud", "Google Cloud"), every row (ModuleRow)
+// with its versions on expand, its "+", its Create Stack and its star. The
+// organization shown is the CLI's selection; its picker, a dropdown labelled
+// Organization, runs the extension's Select Organization.
 // Every control is a button of its own, none inside another, so each is
 // reached by Tab, activated by Enter and Space, and announced as a control.
+import { providerLabel } from '@lace-cloud/ui/format';
 import { type ReactNode, useEffect, useState } from 'react';
 import type { RegistryRow, SendSidebarMessage, SidebarState } from '../protocol/registry-protocol';
 import { moduleKey } from '../protocol/registry-protocol';
@@ -235,7 +238,7 @@ function Modules({
       <Section
         key={system}
         id={`${prefix}${system}`}
-        title={system.toUpperCase()}
+        title={providerLabel(system)}
         count={rows.length}
         collapsed={collapsed}
         onToggle={collapse}

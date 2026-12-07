@@ -20,6 +20,7 @@ import { settled } from '../../engine/__tests__/fake-engine';
 import { described, GUIDE, list, record, row } from '../../protocol/__tests__/registry-fixtures';
 import type { SidebarState } from '../../protocol/registry-protocol';
 import { uri } from '../../roots/__tests__/fake-uri';
+import type { CreateStack } from '../../stacks/stack-from-version';
 import type { Place } from '../place-module';
 import { type RegistryMarks, registryMarks } from '../registry-marks';
 import { LIST_LIMIT, registryReads } from '../registry-reads';
@@ -96,6 +97,7 @@ function setup(
     Uri: { parse: (value: string) => ({ parsed: value }) },
   };
   const place = vi.fn<Place>(async () => {});
+  const createStack = vi.fn<CreateStack>(async () => {});
   const showDetail = vi.fn();
   const reports: unknown[] = [];
   const changes = new Set<() => void>();
@@ -122,6 +124,7 @@ function setup(
     marks: marks ?? registryMarks(memento()),
     account: windowAccount ?? account,
     place,
+    createStack,
     showDetail,
     report: (_what, error) => reports.push(error),
   });
@@ -133,6 +136,7 @@ function setup(
     invoked,
     api,
     place,
+    createStack,
     showDetail,
     reports,
     account,
@@ -373,6 +377,20 @@ describe('the registry sidebar', () => {
 
     expect(place.mock.calls[0][2]).toMatchObject({ version: 'v3.0.0', status: 'published' });
     expect(timesRun(invoked, 'registry get')).toBe(reads);
+  });
+
+  // The version a row shows and one of its others, each by the module's
+  // address at that version.
+  test('makes a stack from the version of the row the page names', async () => {
+    const { page, createStack } = setup({ 'registry list': { documents: [list([VPC])] } });
+    await settled();
+    await page.send({ op: 'createStack', key: 'acme/vpc/aws', version: 'v2.0.0' });
+    await page.send({ op: 'createStack', key: 'acme/vpc/aws', version: 'v1.1.0' });
+    await page.send({ op: 'createStack', key: 'acme/none/aws', version: 'v1.0.0' });
+    expect(createStack.mock.calls).toEqual([
+      [{ author: 'acme', name: 'vpc', system: 'aws', version: 'v2.0.0' }],
+      [{ author: 'acme', name: 'vpc', system: 'aws', version: 'v1.1.0' }],
+    ]);
   });
 
   test('passes no latest for a row whose versions were not read', async () => {

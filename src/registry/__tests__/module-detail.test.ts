@@ -49,15 +49,17 @@ function setup(answers: Record<string, Script>) {
     ViewColumn: { Active: -1 },
   };
   const place = vi.fn(async () => {});
+  const createStack = vi.fn(async () => {});
   const report = vi.fn();
   const details = createModuleDetailPanels({
     api: api as never,
     extensionUri: uri('/ext'),
     reads: registryReads(commands),
     place,
+    createStack,
     report,
   });
-  return { details, made, invoked, place, api, report };
+  return { details, made, invoked, place, createStack, api, report };
 }
 
 const VPC = row();
@@ -182,6 +184,25 @@ describe('module detail', () => {
     expect(place.mock.calls).toEqual([
       [{ author: 'acme', name: 'vpc', system: 'aws', version: 'v2.0.0' }, 'published', undefined],
     ]);
+  });
+
+  test('Create Stack makes a stack from the version the page names, and a refused one is reported', async () => {
+    const { details, made, createStack, report } = setup({
+      'registry get': { documents: [record()] },
+      'registry describe': { documents: [described] },
+    });
+    details.show(VPC);
+    made[0].send({ op: 'createStack', version: 'v2.0.0' });
+    made[0].send({ op: 'createStack' });
+    expect(createStack.mock.calls).toEqual([
+      [{ author: 'acme', name: 'vpc', system: 'aws', version: 'v2.0.0' }],
+    ]);
+
+    const failure = new Error('the engine stopped');
+    createStack.mockRejectedValueOnce(failure);
+    made[0].send({ op: 'createStack', version: 'v1.0.0' });
+    await settled();
+    expect(report).toHaveBeenCalledWith('creating a stack from acme/vpc/aws v1.0.0', failure);
   });
 
   test('serves its page under a CSP that loads https images', () => {

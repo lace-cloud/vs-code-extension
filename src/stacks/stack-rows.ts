@@ -1,6 +1,7 @@
 // What the Stacks tree draws, as pure functions of the CLI's documents and
 // of naming a root: the state a view that names no root shows and the state
-// a list of stacks leaves the view in, each row's label, icon and actions,
+// a list of stacks leaves the view in, which stacks are made from a Registry
+// module's version, each row's label, icon and actions,
 // an apply's outcome as a notice with what it offers, the provider versions
 // its Run ran under an admission, and a preview as a document.
 import type {
@@ -13,6 +14,7 @@ import type {
 import { type ByReason, byReason } from '../engine/command-outcome';
 import { moduleKey } from '../protocol/registry-protocol';
 import type { Found } from '../roots/authoring-roots';
+import { connectionWords } from '../vscode/connection-words';
 import { type Offer, offersFor } from '../vscode/offers';
 import { nameWithSlug, rowDescription } from '../vscode/slug-beside';
 
@@ -59,7 +61,11 @@ export function rootlessState(found: Rootless): StacksState {
   return ROOTLESS[found.kind];
 }
 
-export const stackRef = (stack: Stack): StackRef => ({ id: stack.id, slug: stack.slug });
+// The stack a run names: its id, its slug and its source, which decides
+// where its plan reads its tree (a runner plans a stack made from a Registry
+// module's version, so Apply and Destroy run it with no root and Preview
+// refuses it, in the package's words).
+export const stackRef = ({ id, slug, source }: Stack): StackRef => ({ id, slug, source });
 
 export type RowLook = {
   label: string;
@@ -74,10 +80,9 @@ export function sameLook(a: RowLook, b: RowLook | undefined): boolean {
   return b !== undefined && (Object.keys(a) as (keyof RowLook)[]).every((key) => a[key] === b[key]);
 }
 
-// What a stack's row or pick says beside its name: its slug where it differs, whether it is the
-// stack picked for its module, then the `more` a row adds.
-export const stackDescription = (stack: Stack, picked: boolean, more: string[] = []): string =>
-  rowDescription(stack, [...(picked ? ['picked for this module'] : []), ...more]);
+// Whether a stack is made from one published version of a Registry module: a runner plans that
+// version, and the stack is deployed from no directory, so `stack list --source` never lists it.
+export const fromModuleVersion = (stack: Stack): boolean => stack.source?.kind === 'module_version';
 
 // What a stack is bound to, as its tooltip says it: a directory of a git repository, one release of
 // a Registry module, or none.
@@ -88,8 +93,25 @@ const sourceWords = (source: Stack['source']): string =>
       ? `${source.repoUrl}${source.path ? ` ${source.path}` : ''}`
       : `${moduleKey(source)} ${source.version}`;
 
+// What a stack's row or pick says beside its name: its slug where it differs, whether it is the
+// stack picked for its module, the module release a stack made from one is of, where its
+// connection reaches in the clouds' own words (`connectionWords`), then the `more` a row adds.
+export const stackDescription = (stack: Stack, picked: boolean, more: string[] = []): string =>
+  rowDescription(stack, [
+    ...(picked ? ['picked for this module'] : []),
+    ...(fromModuleVersion(stack) ? [sourceWords(stack.source)] : []),
+    ...(stack.connection === null ? [] : [connectionWords(stack.connection)]),
+    ...more,
+  ]);
+
+// A stack's connection, as its tooltip says it: the connection's name and where it reaches; the
+// connection's id where the stack's document names no connection.
+const connectionLine = ({ connection, connectionId }: Stack): string =>
+  connection === null ? connectionId : `${connection.name} (${connectionWords(connection)})`;
+
 // A stack row: its name, and its slug where it differs, whether it is the stack picked for its
-// module, its last drift scan, and an apply of it under way.
+// module, the module release it is made from, where its connection reaches, its last drift scan,
+// and an apply of it under way.
 export function stackLook(stack: Stack, picked: boolean, run: RunSlot): RowLook {
   const applying =
     run !== null && run.outcome.kind === 'running' ? run.stages.at(-1)?.name : undefined;
@@ -108,6 +130,7 @@ export function stackLook(stack: Stack, picked: boolean, run: RunSlot): RowLook 
     tooltip: [
       `Stack: ${nameWithSlug(stack)}`,
       `Source: ${sourceWords(stack.source)}`,
+      `Connection: ${connectionLine(stack)}`,
       `Last applied: ${stack.lastApply?.completedAt ?? 'never'}`,
       `Last drift scan: ${stack.lastDriftScanAt ?? 'never'}`,
     ].join('\n'),

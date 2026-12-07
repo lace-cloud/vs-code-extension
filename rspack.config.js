@@ -18,8 +18,9 @@ const typescript = (jsx) => ({
 
 module.exports = [
   {
-    // The extension host bundle (Node). It imports `@lace-cloud/host` and the
-    // React-free `@lace-cloud/canvas/engine`, never the canvas barrel.
+    // The extension host bundle (Node). It imports `@lace-cloud/host`, the
+    // React-free `@lace-cloud/canvas/engine` and `@lace-cloud/ui/format`, never
+    // the canvas barrel.
     name: 'extension',
     entry: './src/extension.ts',
     output: {
