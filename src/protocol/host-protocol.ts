@@ -201,7 +201,8 @@ const optionalString = (value: unknown): value is string | undefined =>
 
 // A stack's source as `stack list` carries it: null for a stack bound to no
 // source, a directory of a git repository, or one release of a Registry
-// module; undefined for anything else.
+// module, its version in terraform form and as the Registry writes it
+// (`registryVersion`); undefined for anything else.
 function stackSourceOf(value: unknown): StackRef['source'] | undefined {
   if (value === null) return null;
   if (!record(value)) return undefined;
@@ -218,12 +219,13 @@ function stackSourceOf(value: unknown): StackRef['source'] | undefined {
     };
   }
   if (value.kind !== 'module_version') return undefined;
-  const { author, name, system, version } = value;
+  const { author, name, system, version, registryVersion } = value;
   return typeof author === 'string' &&
     typeof name === 'string' &&
     typeof system === 'string' &&
-    typeof version === 'string'
-    ? { kind: 'module_version', author, name, system, version }
+    typeof version === 'string' &&
+    typeof registryVersion === 'string'
+    ? { kind: 'module_version', author, name, system, version, registryVersion }
     : undefined;
 }
 

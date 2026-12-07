@@ -150,7 +150,7 @@ describe("a stack row's look", () => {
     expect(stackLook(named, false, null).tooltip.split('\n')[0]).toBe('Stack: prod');
   });
 
-  test('says what a stack is bound to: a directory of a repository, a release of a module, or none', () => {
+  test('says what a stack is bound to: a directory of a repository, a release of a module as --source-module names it with the version as the Registry writes it, or none', () => {
     const sourceOf = (source: Stack['source']) =>
       stackLook({ ...named, source }, false, null).tooltip.split('\n')[1];
     expect(sourceOf(named.source)).toBe('Source: https://github.com/acme/repo infra/prod');
@@ -161,8 +161,9 @@ describe("a stack row's look", () => {
         name: 'aws-role',
         system: 'aws',
         version: '1.4.0',
+        registryVersion: 'v1.4.0',
       }),
-    ).toBe('Source: lace/aws-role/aws 1.4.0');
+    ).toBe('Source: module/lace/aws-role/aws@v1.4.0');
     expect(sourceOf(null)).toBe('Source: none');
   });
 
@@ -191,7 +192,7 @@ describe("a stack row's look", () => {
     expect(look.tooltip.split('\n')[2]).toBe('Connection: conn_9');
   });
 
-  test('a stack made from a module version leads with that release', () => {
+  test('a stack made from a module version leads with that release, the version as the Registry writes it, never the terraform form', () => {
     const made = {
       ...named,
       source: {
@@ -200,6 +201,7 @@ describe("a stack row's look", () => {
         name: 'network',
         system: 'linode',
         version: '1.2.0',
+        registryVersion: 'v1.2.0',
       },
       connection: {
         name: 'akamai-prod',
@@ -211,7 +213,7 @@ describe("a stack row's look", () => {
       },
     };
     expect(stackLook(made, false, null).description).toBe(
-      'acme/network/linode 1.2.0 · Akamai Cloud account E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B',
+      'acme/network/linode v1.2.0 · Akamai Cloud account E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B',
     );
     expect(fromModuleVersion(made)).toBe(true);
     expect(fromModuleVersion(named)).toBe(false);
@@ -221,13 +223,14 @@ describe("a stack row's look", () => {
   // The source decides whether a runner plans the stack: a ref without it
   // runs a module-version stack's Apply as one this machine plans, which
   // needs a root it has none of, and lets Preview run on it.
-  test('names the stack a run acts on by its id, its slug and its source', () => {
+  test('names the stack a run acts on by its id, its slug and its source, both spellings of its version kept', () => {
     const release = {
       kind: 'module_version' as const,
       author: 'acme',
       name: 'network',
       system: 'cloudflare',
-      version: 'v1.2.0',
+      version: '1.2.0',
+      registryVersion: 'v1.2.0',
     };
     expect(stackRef({ ...stack('stk_8', 'edge'), source: release })).toEqual({
       id: 'stk_8',
