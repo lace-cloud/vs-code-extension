@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { commandOutcome } from '../command-outcome';
 import { moduleDirectory, realEngine } from './real-engine';
@@ -81,6 +81,14 @@ const KEYS: [string, () => Record<string, string>][] = [
     },
   ],
   ['their LACE_CONFIG_DIR', () => ({ LACE_CONFIG_DIR: savedKey(join(developer, 'config')) })],
+  [
+    'their XDG_CONFIG_HOME',
+    () => {
+      const config = join(developer, 'xdg-config');
+      savedKey(join(config, 'lace'));
+      return { XDG_CONFIG_HOME: config };
+    },
+  ],
 ];
 
 describe.each(KEYS)('a developer whose key is in %s', (_where, shell) => {
@@ -136,11 +144,19 @@ describe.each(TOOLS)('a developer whose %s names a binary of their own', (name, 
   });
 });
 
+// The CLI reads XDG_CACHE_HOME only when it holds an absolute path, as the
+// XDG Base Directory Specification has it (version 0.8, section 2: "All paths
+// set in these environment variables must be absolute. If an implementation
+// encounters a relative path in any of these variables it should consider the
+// path invalid and ignore it.", https://specifications.freedesktop.org/basedir-spec/latest/),
+// so the shell here sets it to an absolute path only: a relative one would be
+// ignored, and the test would pass whatever the engine does with it.
 describe('a developer whose caches are under XDG_CACHE_HOME', () => {
   const cache = () => join(developer, 'cache');
   inShell(() => ({ XDG_CACHE_HOME: cache() }));
 
   test("a test's engine validates a module, and keeps nothing there", async () => {
+    expect(isAbsolute(cache())).toBe(true);
     const { root } = moduleDirectory();
     const { commands } = realEngine();
     const outcome = await commandOutcome(await commands.at(root), 'module validate', {});

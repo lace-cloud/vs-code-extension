@@ -616,8 +616,10 @@ It names no tool, so it is true wherever the tools are absent (`src/__tests__/in
   developer. The engine is `bin/lace` when one is there, else the `lace` on `PATH`, and it is the release
   `LACE_CLI_VERSION` names: a binary whose `lace version -o json` says another version, any other build of the CLI
   included, is refused before a test runs. The developer's environment (`signedOutEnvironment`) unsets each variable the
-  CLI reads a developer's state from (`DEVELOPER_STATE_ENV`: the home, the Lace config directory, the key, the Lace
-  server, the organization and team, the cache directory, and a binary for each tool the CLI pins) but the home's.
+  CLI reads a developer's state from (`DEVELOPER_STATE_ENV`: the home, the Lace config directory and the user
+  configuration directory, the key, the Lace server, the organization and team, the cache directory, and a binary for
+  each tool the CLI pins) but the home's. A test that sets the cache directory (`XDG_CACHE_HOME`) sets an absolute
+  path, the only kind the CLI reads.
 - **The chat tools end to end**: `tools/__tests__/lm-tools.engine.test.ts` invokes every tool `registerLaceTools`
   registers with a `root`, over the real engine, the window's canvas panels (with stand-in custom editors) and
   commands mapping, signed out; a delete makes no request of the extension's own beyond the engine. The same file
