@@ -1,6 +1,7 @@
 import { bridgeCaller } from '@lace-cloud/canvas/engine';
 import { type EngineTransport, serveEngineBridge } from '@lace-cloud/host';
 import { describe, expect, test, vi } from 'vitest';
+import { PLANNED_BY_RUNNER, PLANNED_HERE } from '../../stacks/__tests__/stack-fixtures';
 import {
   type HostHandlers,
   hostCaller,
@@ -245,25 +246,10 @@ describe('the host protocol', () => {
   });
 });
 
-// A stack deployed from a directory of a git repository, and one made from a
-// Registry module's version, each named with its source.
-const PROD = {
-  id: 'stk_1',
-  slug: 'prod',
-  source: { kind: 'git' as const, repoUrl: 'https://github.com/acme/repo', path: 'infra/prod' },
-};
-const EDGE = {
-  id: 'stk_8',
-  slug: 'edge',
-  source: {
-    kind: 'module_version' as const,
-    author: 'acme',
-    name: 'network',
-    system: 'cloudflare',
-    version: '1.2.0',
-    registryVersion: 'v1.2.0',
-  },
-};
+// A stack this machine plans, and one a Runner plans, each named with who
+// plans it.
+const PROD = { id: 'stk_1', slug: 'prod', plannedBy: PLANNED_HERE };
+const EDGE = { id: 'stk_8', slug: 'edge', plannedBy: PLANNED_BY_RUNNER };
 
 describe('events from the host', () => {
   test('reach every page listener in order; a malformed one reaches none', () => {
@@ -280,33 +266,22 @@ describe('events from the host', () => {
     expect(heard.mock.calls).toEqual([[{ op: 'stack', value: PROD }], [{ op: 'tick' }]]);
   });
 
-  // The canvas gates a stack's commands by its source: a stack read without
-  // it would be taken for one this machine plans. Catches a source dropped,
-  // or one of no shape the CLI prints passed on.
-  test('pageEventOf accepts a stack with its source, a release with both spellings of its version, or no value, and a tick', () => {
+  // The canvas gates a stack's commands by who plans it: a stack read without
+  // it would be taken for one this machine plans. Catches who plans it
+  // dropped, or a planner of no kind the CLI prints passed on.
+  test('pageEventOf accepts a stack with who plans it, this machine or a Runner, or no value, and a tick', () => {
     expect(pageEventOf({ op: 'stack' })).toEqual({ op: 'stack' });
     expect(pageEventOf({ op: 'stack', value: { ...PROD, extra: 1 } })).toEqual({
       op: 'stack',
       value: PROD,
     });
     expect(pageEventOf({ op: 'stack', value: EDGE })).toEqual({ op: 'stack', value: EDGE });
-    expect(pageEventOf({ op: 'stack', value: { ...PROD, source: null } })).toEqual({
-      op: 'stack',
-      value: { ...PROD, source: null },
-    });
     expect(pageEventOf({ op: 'stack', value: { id: 'a', slug: 'b' } })).toBeNull();
-    expect(
-      pageEventOf({ op: 'stack', value: { ...EDGE, source: { kind: 'module_version' } } }),
-    ).toBeNull();
-    expect(
-      pageEventOf({
-        op: 'stack',
-        value: { ...EDGE, source: { ...EDGE.source, registryVersion: undefined } },
-      }),
-    ).toBeNull();
-    expect(
-      pageEventOf({ op: 'stack', value: { ...PROD, source: { kind: 'tarball' } } }),
-    ).toBeNull();
+    const plannedBy = (value: unknown) =>
+      pageEventOf({ op: 'stack', value: { ...PROD, plannedBy: value } });
+    expect(plannedBy({ kind: 'runner' })).toBeNull();
+    expect(plannedBy({ kind: 'cloud', human: 'Planned in the cloud' })).toBeNull();
+    expect(plannedBy(null)).toBeNull();
     expect(pageEventOf({ op: 'tick' })).toEqual({ op: 'tick' });
     expect(pageEventOf(null)).toBeNull();
   });

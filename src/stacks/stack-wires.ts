@@ -41,6 +41,7 @@ import { notice, type OfferActions, offersFor } from '../vscode/offers';
 import { pickFrom } from '../vscode/pick';
 import { type RunProgressApi, runUnderProgress } from '../vscode/run-progress';
 import {
+  fromModuleVersion,
   type ModuleVersion,
   type RowLook,
   releaseWords,
@@ -63,7 +64,7 @@ export type StackInput = {
 
 // The version a stack is made from, when it is made from one.
 export const versionOf = (stack: Stack): ModuleVersion | undefined =>
-  stack.source?.kind === 'module_version' ? stack.source : undefined;
+  fromModuleVersion(stack) ? stack.source : undefined;
 
 // The inputs of a stack made from a module version: each input `declared`
 // lists, in its order, with the output the stack wires it to, then each

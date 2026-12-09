@@ -16,11 +16,12 @@ import {
 import { commandDocument, commandOutcome } from '../../engine/command-outcome';
 import { type Answerer, binding, createRunnerHost } from '../../engine/runner-host';
 import { refusedState } from '../stack-rows';
+import { PLANNED_HERE } from './stack-fixtures';
 
-// A stack of each module directory, bound to no source, so this machine plans
-// it from the directory its command runs in.
-const STACK_A = { id: 'stk_a', slug: 'a', source: null };
-const STACK_B = { id: 'stk_b', slug: 'b', source: null };
+// A stack of each module directory, which this machine plans from the
+// directory its command runs in.
+const STACK_A = { id: 'stk_a', slug: 'a', plannedBy: PLANNED_HERE };
+const STACK_B = { id: 'stk_b', slug: 'b', plannedBy: PLANNED_HERE };
 
 // A git repository with two module directories.
 function twoRoots(): { a: string; b: string } {
@@ -83,8 +84,9 @@ describe('one runner for the window', () => {
     await commandDocument(await commands.at(a), 'module lock', {});
 
     // A preview reads the Stack it names before anything in its root (a
-    // Stack a Runner plans is refused a preview on this machine), so signed
-    // out it ends at the credential, in an uncertified root too.
+    // Runner plans a Stack whose source is a published module version, and
+    // its preview reads nothing on this machine), so signed out it ends at
+    // the credential, in an uncertified root too.
     expect(await previewRefusal(a, STACK_A)).toBe('unauthenticated');
     expect(await previewRefusal(b, STACK_B)).toBe('unauthenticated');
 

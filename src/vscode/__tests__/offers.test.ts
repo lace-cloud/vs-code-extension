@@ -6,10 +6,11 @@ import {
 } from '@lace-cloud/canvas/engine';
 import { describe, expect, test, vi } from 'vitest';
 import type { Noticed } from '../../engine/runner-host';
+import { PLANNED_HERE } from '../../stacks/__tests__/stack-fixtures';
 import { notice, type OfferActions, offeringPresenter, offersFor } from '../offers';
 import { type Button, clicked, shownBy } from './fake-messages';
 
-const STACK = { id: 'stk_1', slug: 'prod', source: null };
+const STACK = { id: 'stk_1', slug: 'prod', plannedBy: PLANNED_HERE };
 const CERTIFICATION: CommandFailure = {
   reason: 'no_certification',
   message: 'no certification',

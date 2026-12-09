@@ -8,7 +8,7 @@ import {
   unwireAction,
   wireAction,
 } from '../stack-wires';
-import { stack } from './stack-fixtures';
+import { PLANNED_BY_RUNNER, stack } from './stack-fixtures';
 
 // An input as `registry describe` reads it.
 const declared = (name: string, over: Partial<DeclaredInput> = {}): DeclaredInput => ({
@@ -24,7 +24,7 @@ const declared = (name: string, over: Partial<DeclaredInput> = {}): DeclaredInpu
 
 // A stack made from `acme/dns/cloudflare` v1.2.0, its source as `lace stack
 // list` carries it: the version in terraform form and as the Registry writes
-// it.
+// it; a Runner plans it.
 const dns: Stack = {
   ...stack('stk_8', 'dns'),
   source: {
@@ -35,6 +35,7 @@ const dns: Stack = {
     version: '1.2.0',
     registryVersion: 'v1.2.0',
   },
+  plannedBy: PLANNED_BY_RUNNER,
 };
 
 describe('the inputs of a stack made from a module version', () => {

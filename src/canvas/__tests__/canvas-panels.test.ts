@@ -13,6 +13,7 @@ import type { RootHold } from '../../engine/root-sessions';
 import { createRunnerHost } from '../../engine/runner-host';
 import { folder, fsPath, uri } from '../../roots/__tests__/fake-uri';
 import type { AuthoringRoot } from '../../roots/authoring-roots';
+import { PLANNED_HERE } from '../../stacks/__tests__/stack-fixtures';
 import { createRootState } from '../../state/root-state';
 import { type Button, clicked, shownBy } from '../../vscode/__tests__/fake-messages';
 import { CANVAS_VIEW_TYPE, canvasUri, createCanvasPanels } from '../canvas-panels';
@@ -23,12 +24,8 @@ const prod: AuthoringRoot = { folder: repo, relative: 'infra/prod' };
 const other: AuthoringRoot = { folder: repo, relative: 'infra/other' };
 // The directory of `prod` as the engine is told it.
 const PROD = fsPath('/work/repo/infra/prod');
-// Two stacks of the prod root, each named with its source.
-const deployed = (id: string, slug: string) => ({
-  id,
-  slug,
-  source: { kind: 'git' as const, repoUrl: 'https://github.com/acme/repo', path: 'infra/prod' },
-});
+// Two stacks of the prod root, each named with who plans it: this machine.
+const deployed = (id: string, slug: string) => ({ id, slug, plannedBy: PLANNED_HERE });
 const PROD_STACK = deployed('stk_1', 'prod');
 const STAGING_STACK = deployed('stk_2', 'staging');
 // The lock `module lock` writes in `prod`; the CLI writes the paths of its

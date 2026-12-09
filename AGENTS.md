@@ -78,7 +78,7 @@ each other: every contributed command, view and tool is one a feature registers,
 | A slug-bearing row's slug beside its name: the slug only where it differs from the name, in its one-line description (then its markers, joined with ' · ') and in a tooltip's name (`Name (slug)`) | `vscode/slug-beside.ts` (`rowDescription`, `nameWithSlug`) | the organization, team and stack picks, the Stacks tree's stack rows |
 | What a settled apply says and offers | `stacks/stack-rows.ts` (`outcomeNotice`) | the Stacks tree's apply |
 | Where a cloud connection reaches, in the clouds' own words: the account it is in, by what its cloud calls one (`@lace-cloud/ui/format`'s `accountNoun`) and its id, and the account hosting a cluster, as the CLI's `account` and `host` name them | `vscode/connection-words.ts` (`connectionWords`) | the connection prompt, the Stacks tree's stack rows, the stack pick |
-| Which stacks are made from a Registry module's version (`fromModuleVersion`, by the stack's source), and how such a release is named: the module's address and the version as the Registry writes it, the source's `registryVersion` (`releaseWords`); the stack a run names, with its source (`stackRef`) | `stacks/stack-rows.ts` | the Stacks tree, the stack pick, Wire and Unwire |
+| Which stacks are made from a Registry module's version (`fromModuleVersion`, by the stack's source), and how such a release is named: the module's address and the version as the Registry writes it, the source's `registryVersion` (`releaseWords`); the stack a run names, with who plans it (`stackRef`) | `stacks/stack-rows.ts` | the Stacks tree, the stack pick, Wire and Unwire |
 | The inputs of a stack made from a Registry module's version, what an input row says, and Wire and Unwire on them: their `stack update` bindings and runs | `stacks/stack-wires.ts` (`stackWires`, `stackInputs`, `inputLook`) | the Stacks tree |
 | Create Stack on a Registry module's version: its `stack create` binding and run | `stacks/stack-from-version.ts` (`stackFromVersion`) | the registry sidebar, module detail |
 | Which stack of a root a stack command no row names acts on | `stacks/stack-pick.ts` (`pickStack`) | the palette's Preview, Apply and Scan; Import Existing Resources |
@@ -93,7 +93,7 @@ demand by the first caller. The binary is the `lace` on `PATH`, where the CLI's 
 `lace.exe` (Node runs no `.cmd` or `.bat` without a shell). VS Code answers an unset setting with the manifest's
 default, never the code's fallback, so the two are one value (`src/__tests__/manifest.test.ts`). The engine is spawned
 with a stdin pipe the manager holds and exits when it closes, so an extension host that dies takes its engine, sessions
-and locks with it. The extension speaks engine protocol 28 (`@lace-cloud/proto`'s `ENGINE_PROTOCOL_VERSION`), the
+and locks with it. The extension speaks engine protocol 29 (`@lace-cloud/proto`'s `ENGINE_PROTOCOL_VERSION`), the
 protocol of the CLI release `LACE_CLI_VERSION` names, and the handshake's protocol version and engine contract
 (`ENGINE_CONTRACT`) decide compatibility: `@lace-cloud/host` refuses an engine of another protocol or another contract
 with `EngineIdentityMismatchError`, and the message names which side to update, or, for an engine of this protocol built
@@ -140,7 +140,7 @@ validate` when Terraform found errors), and that is a result.
 
 **The runner host** is the window's one `createActionRunner` over the home port and one result store. The Stacks tree,
 the stack palette commands, Create Stack and Import Existing Resources run the package's bindings through it with a
-`RunCtx` naming the root and the stack, the stack with its source (`stackRef`); a Registry version's Create Stack runs
+`RunCtx` naming the root and the stack, the stack with who plans it (`stackRef`); a Registry version's Create Stack runs
 its own binding of `stack create`, made with the package's `defineCommand`, over a `RunCtx` naming neither, and Wire and
 Unwire their own bindings of `stack update`, made the same way, over a `RunCtx` naming the stack alone; the binding owns the arguments, the confirmation and
 the result folding, and the host draws the store. A binding that declares the root runs in it. What is under way is the store's to say, and the
@@ -327,29 +327,29 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   context key `lace.stacks.choice`, set on each read of the tree). The view's description names it (`rootLabel`). A
   change of the workspace's folders reads the tree again, and a root whose folder left the workspace is dropped and
   found again.
-- A stack made from a Registry module's version names its source in every `RunCtx` the tree builds (`stackRef`), so
-  the package's bindings take its way: Apply runs it with nothing read from the root, a runner planning it from its
-  version, and Preview is refused in the package's words, since only a stack this machine plans is previewed. Its row
-  lists, before its runs, **Inputs** (`stacks/stack-wires.ts`): each input its version declares, as `registry describe`
-  of the version reads it, the version named as the Registry writes it (the source's `registryVersion`; the source's
-  `version` is the terraform form, which the Registry does not resolve), read once per version while the window runs (a
-  read that failed is read again at the next ask, and says why above the inputs the stack wires), with the output it is
-  wired to (`wires`, the stack by its slug among the team's stacks the tree read, else its id) or `set on the stack`
-  (`variables`), in `stack describe`'s words, then each input the stack wires that the version does not declare. An
-  input row's `contextValue` is `laceInput`, then `wired` while it is wired; **Wire** (`lace.stacks.wireInput`) is on
-  every input and **Unwire** (`lace.stacks.unwireInput`) on a wired one alone (`__tests__/manifest.test.ts` reads both
-  against each input row's state). Wire picks the stack whose output the input reads among every page of `stack list`,
-  nothing filtered, then the output among those `output list --stack` lists, or asks for the output's name when it lists
-  none (a stack that has not applied, whose wire a plan checks), and runs
-  `stack update <stack> --wire <input>=<stack id>.<output>`; Unwire runs `stack update <stack> --unwire <input>`; each
-  through the window's runner under a progress notification ("Wire <input>: <stack>"), over a `RunCtx` naming the stack
-  alone, in the home. What the CLI or the API refuses (a loop through the team's wires, an input set on the stack, an
-  output the applied state does not hold) is their notice.
-  Each edit's tick reads the tree again; a read that finds a stack's wires, values or version changed redraws its
-  Inputs row, the one object the tree keeps for it while it holds the stack's row.
+- A stack made from a Registry module's version is named in every `RunCtx` the tree builds with who plans it, a Runner
+  (`stackRef`, its `plannedBy`), so the package's bindings take its way: Preview and Apply run it with nothing read from
+  the root, a runner planning it from its version. Its row lists, before its runs, **Inputs** (`stacks/stack-wires.ts`):
+  each input its version declares, as `registry describe` of the version reads it, the version named as the Registry
+  writes it (the source's `registryVersion`; the source's `version` is the terraform form, which the Registry does not
+  resolve), read once per version while the window runs (a read that failed is read again at the next ask, and says why
+  above the inputs the stack wires), with the output it is wired to (`wires`, the stack by its slug among the team's
+  stacks the tree read, else its id) or `set on the stack` (`variables`), in `stack describe`'s words, then each input
+  the stack wires that the version does not declare. An input row's `contextValue` is `laceInput`, then `wired` while it
+  is wired; **Wire** (`lace.stacks.wireInput`) is on every input and **Unwire** (`lace.stacks.unwireInput`) on a wired
+  one alone (`__tests__/manifest.test.ts` reads both against each input row's state). Wire picks the stack whose output
+  the input reads among every page of `stack list`, nothing filtered, then the output among those `output list --stack`
+  lists, or asks for the output's name when it lists none (a stack that has not applied, whose wire a plan checks), and
+  runs `stack update <stack> --wire <input>=<stack id>.<output>`; Unwire runs `stack update <stack> --unwire <input>`;
+  each through the window's runner under a progress notification ("Wire <input>: <stack>"), over a `RunCtx` naming the
+  stack alone, in the home. What the CLI or the API refuses (a loop through the team's wires, an input set on the stack,
+  an output the applied state does not hold) is their notice. Each edit's tick reads the tree again; a read that finds a
+  stack's wires, values or version changed redraws its Inputs row, the one object the tree keeps for it while it holds
+  the stack's row.
 - A run row is labelled by its kind and id, and described by its status in the words of its kind as `run list` prints
-  them (`statusWords`: "auto-applying", "auto-destroying" for a destroy), never the code, then its plan counts; its
-  tooltip says the same words, and its icon is read from the status code.
+  them (`statusWords`: "auto-applying", "auto-destroying" for a destroy), never the code, then, once it is planned,
+  its plan as the Plan line writes it (`@lace-cloud/ui/format`'s `planLineText`: "1 to import +3 ~1 −1", "no
+  changes"), as `lace run get` prints it; its tooltip says the same words, and its icon is read from the status code.
 - Row actions are the canvas package's bindings run through the runner: `preview`, `apply`, `scan` on a stack,
   `follow-logs`, `run-cancel` on a run; Open in Portal opens the URL the CLI gave the run. Cancel runs under a progress
   notification titled by the run ("Cancel: <run id>") until its run ends, and ends with the package's notice: the run's
@@ -405,9 +405,10 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   its reference and its page is offered as **Open <system> <reference>**, the system named in the words the CLI carries
   (`systemWords`), which opens that page. A preview opens as a read-only `lace-preview:` document once its plan lands:
   each part as `lace stack preview` prints it and its JSON carries it (`plan.human`, `resolution.human`,
-  `advisories.human`), composing none: the plan as terraform shows it, ending with terraform's own summary; the gate's
-  resolution; and the Advisories. The document is set to the language `lace-plan` as it opens; the manifest contributes
-  that language with no file of its own and with `editor.wordWrap` on, so its lines wrap.
+  `advisories.human`, `plannedBy.human`), composing none: the plan as terraform shows it on this machine, ending with
+  terraform's own summary, or a Runner's plan as its Plan line; the gate's resolution; the Advisories; and who planned
+  it. The document is set to the language `lace-plan` as it opens; the manifest contributes that language with no file
+  of its own and with `editor.wordWrap` on, so its lines wrap.
 - When the view names no root, the context key `lace.stacks.state` selects the welcome view by the reason `findRoot`
   gives (`rootlessState`): `noFolder` (Open Folder, VS Code's own `workbench.action.files.openFolder`), `noModule` (Open
   Canvas starts one), `severalModules` (Choose Module). When the stacks cannot be listed, or a read of the tree fails at
@@ -432,7 +433,7 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   source-refused banner offers it beside Convert on the panel's root, and **Lace: Import Existing Resources**
   (`lace.importResources`) on the root `rootToAct` names; never on the canvas's toolbar or a stack row. It picks the
   stack with the one stack pick (a root with no stack stops there), saves the root's dirty `.tf` editors as Convert
-  does, the CLI declaring `stack import` a rewrite (`saveBuffersBefore`), then runs the package's `import` binding over
+  does, the CLI declaring `module import` a rewrite (`saveBuffersBefore`), then runs the package's `import` binding over
   `{root, stack}` under a progress notification ("Import existing resources: <stack>") until its run ends; the form asks
   for the statefile. The package's notice says what the import did, and an import that stopped at `import_residual`
   offers Import the rest over the same run's context. Nothing detects a statefile and nothing filters the stacks by

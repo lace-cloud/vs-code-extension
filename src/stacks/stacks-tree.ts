@@ -17,14 +17,14 @@
 // A row's actions are the package's bindings — Preview, Apply and Scan for
 // drift on a stack, Follow logs and Cancel on a run — each run through the
 // window's runner over a `RunCtx` naming the root and the stack, the stack
-// with its source (`stackRef`), so a stack a runner plans from a Registry
-// module's version is applied with nothing read from the root, and its
-// Preview is refused in the package's words; the tree restates no argument
-// and no confirmation. The tree opens no session: the
-// commands run on the Terraform on disk. Open in portal opens the page the
-// CLI gave the run. From the palette, Preview, Apply and Scan act on a stack
-// of the root `rootToAct` names, picked by the one stack pick (`pickStack`);
-// a run's actions act only on a run row, and invoked with none they say so.
+// with who plans it (`stackRef`), so a stack a runner plans from a Registry
+// module's version is previewed and applied with nothing read from the root;
+// the tree restates no argument and no confirmation. The tree opens no
+// session: the commands run on the Terraform on disk. Open in portal opens the
+// page the CLI gave the run. From the palette, Preview, Apply and Scan act on
+// a stack of the root `rootToAct` names, picked by the one stack pick
+// (`pickStack`); a run's actions act only on a run row, and invoked with none
+// they say so.
 // A run row offers Cancel only while its run is running (`runLook`); Cancel
 // runs under a progress notification titled by the run until its run ends
 // (`runUnderProgress`), and the package's notice says how it ended: the

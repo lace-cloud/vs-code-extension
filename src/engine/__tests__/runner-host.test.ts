@@ -9,7 +9,7 @@ import {
   type RunCtx,
 } from '@lace-cloud/canvas/engine';
 import { describe, expect, test, vi } from 'vitest';
-import { run, stack } from '../../stacks/__tests__/stack-fixtures';
+import { PLANNED_HERE, run, stack } from '../../stacks/__tests__/stack-fixtures';
 import { createRunnerHost, type FailureAnswer, type Form } from '../runner-host';
 import { fakeCommands, type Invoked, refused, VALID_SOURCE } from './fake-commands';
 
@@ -20,13 +20,13 @@ const action = (id: string) => {
 };
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const STACK = { id: 'stk_1', slug: 'prod', source: null };
+const STACK = { id: 'stk_1', slug: 'prod', plannedBy: PLANNED_HERE };
 // What `drift scan` renders for a scan it triggered and did not wait on.
 const SCAN_TRIGGERED = { stack: STACK, triggered: true, reason: null, settled: null };
 const RESULT = {
   type: 'result',
   run: run('run_1', 'apply_succeeded'),
-  summary: { resourceAdd: 1, resourceChange: 0, resourceDestroy: 0 },
+  summary: { resourceImport: 0, resourceAdd: 1, resourceChange: 0, resourceDestroy: 0 },
   error: null,
 };
 
@@ -150,7 +150,7 @@ describe('the runner host', () => {
     const prod = { root: '/repo/prod', stack: STACK };
     const staging = {
       root: '/repo/staging',
-      stack: { id: 'stk_2', slug: 'staging', source: null },
+      stack: { id: 'stk_2', slug: 'staging', plannedBy: PLANNED_HERE },
     };
 
     await runners.run(action('scan'), prod);
@@ -209,7 +209,7 @@ describe('the runner host', () => {
     await runners.run(action('apply'), { root: '/repo/a', stack: STACK });
     await runners.run(action('apply'), {
       root: '/repo/b',
-      stack: { id: 'stk_2', slug: 'b', source: null },
+      stack: { id: 'stk_2', slug: 'b', plannedBy: PLANNED_HERE },
     });
     expect(window.commands.invoked).toHaveLength(1);
     expect(presenter.notify).toHaveBeenCalledWith('warn', 'A run is in progress');
@@ -240,7 +240,9 @@ describe('the runner host', () => {
       [...runners.store.getSnapshot().running].map(([on, { path }]) => [on, path]);
 
     await runners.run(action('scan'), { stack: STACK });
-    await runners.run(action('scan'), { stack: { id: 'stk_2', slug: 'qa', source: null } });
+    await runners.run(action('scan'), {
+      stack: { id: 'stk_2', slug: 'qa', plannedBy: PLANNED_HERE },
+    });
     expect(running()).toEqual([
       ['stack:stk_1', 'drift scan'],
       ['stack:stk_2', 'drift scan'],

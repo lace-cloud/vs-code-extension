@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import { fakeEngine } from '../../engine/__tests__/fake-engine';
 import type { HostCaller, PageEvent } from '../../protocol/host-protocol';
+import { PLANNED_HERE } from '../../stacks/__tests__/stack-fixtures';
 import { canvasPage, reportFocus } from '../page';
 import { canvasPorts } from '../ports';
 
@@ -31,12 +32,8 @@ async function booted() {
   return { engine, host, send, notices, ports };
 }
 
-// A stack of the root, picked for it, named with its source.
-const picked = (id: string, slug: string) => ({
-  id,
-  slug,
-  source: { kind: 'git' as const, repoUrl: 'https://github.com/acme/repo', path: slug },
-});
+// A stack of the root, picked for it, named with who plans it: this machine.
+const picked = (id: string, slug: string) => ({ id, slug, plannedBy: PLANNED_HERE });
 const PROD = picked('stk_1', 'prod');
 const STAGING = picked('stk_2', 'staging');
 const DEV = picked('stk_3', 'dev');

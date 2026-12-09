@@ -196,44 +196,24 @@ function failureOf(value: unknown): CommandFailure | null {
   }
 }
 
-const optionalString = (value: unknown): value is string | undefined =>
-  value === undefined || typeof value === 'string';
-
-// A stack's source as `stack list` carries it: null for a stack bound to no
-// source, a directory of a git repository, or one release of a Registry
-// module, its version in terraform form and as the Registry writes it
-// (`registryVersion`); undefined for anything else.
-function stackSourceOf(value: unknown): StackRef['source'] | undefined {
-  if (value === null) return null;
-  if (!record(value)) return undefined;
-  if (value.kind === 'git') {
-    const { repoUrl, ref, path } = value;
-    if (typeof repoUrl !== 'string' || !optionalString(ref) || !optionalString(path)) {
-      return undefined;
-    }
-    return {
-      kind: 'git',
-      repoUrl,
-      ...(ref === undefined ? {} : { ref }),
-      ...(path === undefined ? {} : { path }),
-    };
-  }
-  if (value.kind !== 'module_version') return undefined;
-  const { author, name, system, version, registryVersion } = value;
-  return typeof author === 'string' &&
-    typeof name === 'string' &&
-    typeof system === 'string' &&
-    typeof version === 'string' &&
-    typeof registryVersion === 'string'
-    ? { kind: 'module_version', author, name, system, version, registryVersion }
-    : undefined;
+// Who plans a stack, as `stack list` carries it: its code, `client` for the
+// machine a command runs on or `runner` for a Runner, and the words a person
+// reads for it; null for anything else.
+function plannedByOf(value: unknown): StackRef['plannedBy'] | null {
+  if (!record(value)) return null;
+  const { kind, human } = value;
+  return (kind === 'client' || kind === 'runner') && typeof human === 'string'
+    ? { kind, human }
+    : null;
 }
 
-// A stack as a frame names it: its id, its slug and its source.
-function stackRefOf(value: unknown): StackRef | null {
+// A stack as a frame names it: its id, its slug and who plans it. The
+// window's kept pick is read with it too, so a record that is not one is no
+// pick.
+export function stackRefOf(value: unknown): StackRef | null {
   if (!record(value) || typeof value.id !== 'string' || typeof value.slug !== 'string') return null;
-  const source = stackSourceOf(value.source);
-  return source === undefined ? null : { id: value.id, slug: value.slug, source };
+  const plannedBy = plannedByOf(value.plannedBy);
+  return plannedBy === null ? null : { id: value.id, slug: value.slug, plannedBy };
 }
 
 export function pageEventOf(value: unknown): PageEvent | null {

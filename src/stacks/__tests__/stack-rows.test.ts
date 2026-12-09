@@ -16,7 +16,7 @@ import {
   stackLook,
   stackRef,
 } from '../stack-rows';
-import { run, stack } from './stack-fixtures';
+import { PLANNED_BY_RUNNER, PLANNED_HERE, run, stack } from './stack-fixtures';
 
 // The Advisories of a preview: none, from one bound Agent that answered,
 // with the lines `lace stack preview` prints for them.
@@ -42,9 +42,10 @@ const HUMAN = [
   'Plan: 1 to add, 0 to change, 0 to destroy.',
 ].join('\n');
 
-// A preview whose gate resolution is awaiting approval, which `lace stack
-// preview` words "approval required", decided by one Binding's rule, with the
-// lines it prints for it, unless `more` says otherwise.
+// A preview of a plan made on this machine whose gate resolution is awaiting
+// approval, which `lace stack preview` words "approval required", decided by
+// one Binding's rule, with the lines it prints for it, unless `more` says
+// otherwise.
 const preview = (
   more: { mode?: string; modeWords?: string; decidedBy?: object[]; human?: string } = {},
   advisories: object = NO_ADVISORIES,
@@ -53,9 +54,10 @@ const preview = (
     stack: { id: 'stk_1', slug: 'prod' },
     treeHash: 'h1',
     plan: {
-      summary: { resourceAdd: 1, resourceChange: 0, resourceDestroy: 0 },
+      summary: { resourceImport: 0, resourceAdd: 1, resourceChange: 0, resourceDestroy: 0 },
       human: HUMAN,
     },
+    plannedBy: PLANNED_HERE,
     resolution: {
       mode: 'awaiting_approval',
       modeWords: 'approval required',
@@ -102,8 +104,24 @@ describe("a preview's document", () => {
     ]);
   });
 
-  test("ends with the Advisories, after the gate's resolution", () => {
-    expect(previewText(preview()).endsWith('\n\nAdvisories: none\n')).toBe(true);
+  test("ends with who planned it, after the Advisories, which follow the gate's resolution", () => {
+    expect(
+      previewText(preview()).endsWith('\n\nAdvisories: none\n\nPlanned on this machine\n'),
+    ).toBe(true);
+  });
+
+  // Catches a Runner's plan drawn as one made on this machine, or a planner
+  // the document leaves out: a Runner's preview carries its plan as its Plan
+  // line, and who planned it in the words the CLI carries.
+  test("holds a Runner's plan as its Plan line, and says a Runner planned it", () => {
+    const planned = preview();
+    const text = previewText({
+      ...planned,
+      plan: { ...planned.plan, human: 'Plan: +1' },
+      plannedBy: PLANNED_BY_RUNNER,
+    });
+    expect(text.split('\n').slice(0, 4)).toEqual(['Preview of prod (tree h1)', '', 'Plan: +1', '']);
+    expect(text.endsWith('\n\nAdvisories: none\n\nPlanned by a Runner\n')).toBe(true);
   });
 
   // Catches the extension composing its own gate or Advisories lines: from
@@ -203,6 +221,7 @@ describe("a stack row's look", () => {
         version: '1.2.0',
         registryVersion: 'v1.2.0',
       },
+      plannedBy: PLANNED_BY_RUNNER,
       connection: {
         name: 'akamai-prod',
         kind: 'team',
@@ -220,10 +239,10 @@ describe("a stack row's look", () => {
     expect(fromModuleVersion({ ...named, source: null })).toBe(false);
   });
 
-  // The source decides whether a runner plans the stack: a ref without it
-  // runs a module-version stack's Apply as one this machine plans, which
-  // needs a root it has none of, and lets Preview run on it.
-  test('names the stack a run acts on by its id, its slug and its source, both spellings of its version kept', () => {
+  // Who plans the stack decides where its plan reads its tree: a ref without
+  // it runs a module-version stack's Preview and Apply as one this machine
+  // plans, which needs a root it has none of.
+  test('names the stack a run acts on by its id, its slug and who plans it', () => {
     const release = {
       kind: 'module_version' as const,
       author: 'acme',
@@ -232,15 +251,12 @@ describe("a stack row's look", () => {
       version: '1.2.0',
       registryVersion: 'v1.2.0',
     };
-    expect(stackRef({ ...stack('stk_8', 'edge'), source: release })).toEqual({
-      id: 'stk_8',
-      slug: 'edge',
-      source: release,
-    });
+    const edge = { ...stack('stk_8', 'edge'), source: release, plannedBy: PLANNED_BY_RUNNER };
+    expect(stackRef(edge)).toEqual({ id: 'stk_8', slug: 'edge', plannedBy: PLANNED_BY_RUNNER });
     expect(stackRef({ ...stack('stk_1', 'prod'), source: null })).toEqual({
       id: 'stk_1',
       slug: 'prod',
-      source: null,
+      plannedBy: PLANNED_HERE,
     });
   });
 });
@@ -258,10 +274,52 @@ describe("a run row's status", () => {
     };
     const look = runLook(destroying);
     expect(look.label).toBe('destroy Run · run_1');
-    expect(look.description).toBe('auto-destroying · +1 ~2 -0');
+    expect(look.description).toBe('auto-destroying · +1 ~2');
     expect(look.tooltip.split('\n')).toContain('Kind: destroy Run');
     expect(look.tooltip.split('\n')).toContain('Status: auto-destroying');
     expect(look.icon).toBe('sync~spin');
+  });
+});
+
+describe("a run row's plan", () => {
+  // The row of a Run in `status` whose plan totals are, in Terraform's order,
+  // what it imports, adds, changes and destroys: each null until it is
+  // planned, and its imports null where its record holds no count of them.
+  const described = (status: string, [imports, adds, changes, destroys]: (number | null)[]) =>
+    runLook({
+      ...run('run_1', status),
+      planResourceImport: imports,
+      planResourceAdd: adds,
+      planResourceChange: changes,
+      planResourceDestroy: destroys,
+    }).description;
+
+  // Catches a row that composes plan counts of its own: the imports left out,
+  // the terms of none written, or zero counts drawn for a Run not yet planned.
+  test('is the Plan line once the Run is planned: its imports, then each term that is not none', () => {
+    expect(described('plan_succeeded', [3, 1, 0, 1])).toBe('plan ready · 3 to import +1 −1');
+    expect(described('plan_succeeded', [null, 0, 0, 0])).toBe('plan ready · no changes');
+    expect(described('cancelled', [null, null, null, null])).toBe('cancelled');
+  });
+
+  // Catches a tooltip that drops the Plan line the row's description shows,
+  // or writes one for a Run not yet planned.
+  test('its tooltip holds the Plan line as `lace run get` prints it, under the status, once planned', () => {
+    const tooltip = (status: string, totals: (number | null)[]) =>
+      runLook({
+        ...run('run_1', status),
+        planResourceImport: totals[0] ?? null,
+        planResourceAdd: totals[1] ?? null,
+        planResourceChange: totals[2] ?? null,
+        planResourceDestroy: totals[3] ?? null,
+      }).tooltip.split('\n');
+    expect(tooltip('plan_succeeded', [3, 1, 0, 1]).slice(2, 4)).toEqual([
+      'Status: plan ready',
+      'Plan: 3 to import +1 −1',
+    ]);
+    expect(tooltip('cancelled', [null, null, null, null]).some((l) => l.startsWith('Plan:'))).toBe(
+      false,
+    );
   });
 });
 
