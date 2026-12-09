@@ -2973,9 +2973,7 @@ describe("a stack made from a Registry module's version", () => {
     ]);
   });
 
-  // Catches a pick that filters what the CLI accepts, a wire spelt as the
-  // CLI does not read it, and an input row left drawn as it was.
-  test("Wire picks the stack among all the team's and its output, runs stack update --wire in the home, and the input is drawn wired", async () => {
+  test('Wire picks another stack and its output, runs stack update --wire in the home, and draws the wired input', async () => {
     let current = dns(null);
     const t = setup({
       root: prod,
@@ -3012,7 +3010,7 @@ describe("a stack made from a Registry module's version", () => {
       title: 'Wire zone_id: dns',
       placeholder: 'The stack whose output zone_id reads',
     });
-    expect(upstream.items.map((item) => item.label)).toEqual(['Dns', 'Zone']);
+    expect(upstream.items.map((item) => item.label)).toEqual(['Zone']);
     expect(output).toMatchObject({
       title: 'Wire zone_id: dns',
       placeholder: 'The output of zone that zone_id reads',
@@ -3044,6 +3042,25 @@ describe("a stack made from a Registry module's version", () => {
       description: 'wired to zone.zone_id',
       contextValue: 'laceInput wired',
     });
+  });
+
+  test('Wire closes the picker and says why when the current stack is the only one', async () => {
+    const t = setup({
+      root: prod,
+      scripts: { ...prodListed, ...described, ...noRuns },
+      made: [dns(null)],
+    });
+    const { rows } = await inputsOf(t);
+
+    await t.command(STACK_COMMANDS.wireInput, rows[0]);
+
+    expect(t.picks).toMatchObject([{ visible: false, items: [] }]);
+    expect(t.messages.map(({ level, text }) => [level, text])).toContainEqual([
+      'info',
+      'This team has no other stack to wire from.',
+    ]);
+    expect(timesRun(t.commands.invoked, 'output list')).toBe(0);
+    expect(timesRun(t.commands.invoked, 'stack update')).toBe(0);
   });
 
   // A stack that has not applied holds no output to check a name against,
