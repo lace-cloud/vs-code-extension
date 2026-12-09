@@ -9,6 +9,7 @@ import type * as vscode from 'vscode';
 import { fakeCommands, refused, VALID_SOURCE } from '../../engine/__tests__/fake-commands';
 import { binding, createRunnerHost, type Form } from '../../engine/runner-host';
 import { folder, fsPath, uri } from '../../roots/__tests__/fake-uri';
+import { PLANNED_HERE } from '../../stacks/__tests__/stack-fixtures';
 import { formAnswerer } from '../form-answerer';
 import { type OfferActions, offeringPresenter } from '../offers';
 import { type Button, clicked, titleOf } from './fake-messages';
@@ -18,7 +19,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const repo = folder('/work/repo');
 const PROD = '/work/repo/infra/prod';
-const STACK = { id: 'stk_1', slug: 'prod', source: null };
+const STACK = { id: 'stk_1', slug: 'prod', plannedBy: PLANNED_HERE };
 const PORTAL = 'https://portal/o/acme/t/platform/connections/new';
 
 // The account a connection of each cloud is in, by its id there.

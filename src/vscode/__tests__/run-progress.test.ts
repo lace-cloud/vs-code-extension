@@ -2,11 +2,12 @@ import { describe, expect, test, vi } from 'vitest';
 import { binding } from '../../engine/runner-host';
 import { folder } from '../../roots/__tests__/fake-uri';
 import { rootOfRun } from '../../roots/authoring-roots';
+import { PLANNED_HERE } from '../../stacks/__tests__/stack-fixtures';
 import { runTitle, runUnderProgress } from '../run-progress';
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const repo = folder('/work/repo');
-const STACK = { id: 'stk_1', slug: 'prod', source: null };
+const STACK = { id: 'stk_1', slug: 'prod', plannedBy: PLANNED_HERE };
 
 describe("a run's title", () => {
   test.each([

@@ -19,8 +19,8 @@ diagnostics in the Problems panel, and adds palette commands for everything that
   the executable whose full path the setting `lace.binaryPath` names. On Windows that executable is `lace.exe`, and
   `where.exe lace` prints its path; the extension runs no `.cmd` or `.bat` shim, so name the `.exe`. In a remote window
   (Remote - SSH, WSL, a dev container, Codespaces) or `code serve-web`, the setting is the machine's: set it under the
-  **Remote** tab of Settings, to the CLI's path on that machine. The extension runs Lace CLI v2.75.1. It speaks engine
-  protocol 28, which Lace CLI v2.75.1 speaks, and reads the engine contract that release serves; a CLI of another
+  **Remote** tab of Settings, to the CLI's path on that machine. The extension runs Lace CLI v2.76.0. It speaks engine
+  protocol 29, which Lace CLI v2.76.0 speaks, and reads the engine contract that release serves; a CLI of another
   protocol or another contract is refused when the engine starts, and the extension says what to update.
 - The module's directory inside a git repository: Generate writes Terraform only there, and git is how you review what it
   wrote.
@@ -180,15 +180,14 @@ module, picks another.
 - On a stack: **Preview**, **Apply** and **Scan for Drift**. On a run: **Follow Logs**, **Cancel Run** while the run
   has not ended, and **Open in Portal** when the run has a page there.
 - A runner plans a stack made from a Registry module's version, from that version and the inputs the stack stores:
-  **Apply** runs it, reading nothing on your machine, and **Preview**, which plans the module on disk, says it plans
-  only a stack your machine plans. Before its runs, its row lists its **Inputs**: each input its version declares, as
-  `lace registry describe` reads the version, with the output of another stack it is wired to or the value set on it,
-  then any input the stack wires that the version does not declare, which a plan refuses until the wire is removed.
-  **Wire** on an input sets it from an output of another stack of your team (`lace stack update --wire`): you pick
-  the stack, then the output among those `lace output list` lists, or, for a stack that has not applied yet, type the
-  output's name, which a plan checks when it reads the wire. **Unwire** on a wired input removes its wire
-  (`lace stack update --unwire`). Lace refuses a wire that would loop through your team's wires, an input set on the
-  stack, or an output the stack's applied state does not hold, in its own words.
+  **Preview** and **Apply** ask a runner for its plan, reading nothing on your machine. Before its runs, its row lists
+  its **Inputs**: each input its version declares, as `lace registry describe` reads the version, with the output of
+  another stack it is wired to or the value set on it, then any input the stack wires that the version does not declare,
+  which a plan refuses until the wire is removed. **Wire** on an input sets it from an output of another stack of your
+  team (`lace stack update --wire`): you pick the stack, then the output among those `lace output list` lists, or, for a
+  stack that has not applied yet, type the output's name, which a plan checks when it reads the wire. **Unwire** on a
+  wired input removes its wire (`lace stack update --unwire`). Lace refuses a wire that would loop through your team's
+  wires, an input set on the stack, or an output the stack's applied state does not hold, in its own words.
 - Selecting a stack picks it for its module, and the module's canvas draws that stack's badges on its nodes. A stack
   made from a Registry module's version is no stack of the module's: selecting it picks nothing.
 - **Apply** runs under a progress notification you can cancel. Every line it prints, the Preview Advisory included, goes to
@@ -196,8 +195,8 @@ module, picks another.
   version its run ran under your organization's admission is written there too, as `lace run get` prints it. An apply held for approval
   names the change request the run waits on: each requirement with its state and whether Lace or a change-management
   system decides it, and each record that system keeps, with its state and **Open** on the record's page.
-- **Preview** opens the plan, the gate's resolution and the Advisories of the Agents bound at Preview as a read-only
-  Lace Plan document, whose lines wrap.
+- **Preview** opens the plan, the gate's resolution, the Advisories of the Agents bound at Preview and who planned it
+  (your machine or a runner) as a read-only Lace Plan document, whose lines wrap.
 - A stack command refused because the module has no current certification offers **Validate**, which validates that
   module. One refused because the module keeps no `.terraform.lock.hcl` offers **Lock providers**, which runs
   `lace module lock` in the module and names the lockfile it wrote, to commit before you run the command again.

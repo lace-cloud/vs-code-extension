@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type * as vscode from 'vscode';
 import { folder } from '../../roots/__tests__/fake-uri';
 import type { AuthoringRoot } from '../../roots/authoring-roots';
+import { PLANNED_HERE } from '../../stacks/__tests__/stack-fixtures';
 import { createRootState } from '../root-state';
 
 function memento(): vscode.Memento {
@@ -18,14 +19,11 @@ function memento(): vscode.Memento {
 const repo = folder('/repo');
 const prod: AuthoringRoot = { folder: repo, relative: 'prod' };
 const dev: AuthoringRoot = { folder: repo, relative: 'dev' };
-// A stack deployed from a directory of a git repository, named with its source.
-const deployed = (id: string, slug: string, path: string) => ({
-  id,
-  slug,
-  source: { kind: 'git' as const, repoUrl: 'https://github.com/acme/repo', path },
-});
-const PROD_STACK = deployed('stk_1', 'prod', 'prod');
-const DEV_STACK = deployed('stk_2', 'dev', 'dev');
+// A stack deployed from a directory of a git repository, named with who plans
+// it: this machine.
+const deployed = (id: string, slug: string) => ({ id, slug, plannedBy: PLANNED_HERE });
+const PROD_STACK = deployed('stk_1', 'prod');
+const DEV_STACK = deployed('stk_2', 'dev');
 
 describe('the picked stack', () => {
   test("is kept per root, and a root's listener hears each of its picks after it is kept", async () => {

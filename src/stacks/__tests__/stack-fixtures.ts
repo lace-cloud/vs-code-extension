@@ -1,9 +1,23 @@
-// The documents the stack commands' tests script: a stack as `lace stack
-// list` lists it, and the list; a run as `lace run list` lists it, with its
-// status in the words of its kind, and the list; and a `Memento` that keeps
-// what the window keeps per root.
+// The documents the stack commands' tests script: who plans a stack, as `lace
+// stack list` names it beside each stack; a stack as `lace stack list` lists
+// it, and the list; a run as `lace run list` lists it, with its status in the
+// words of its kind, and the list; and a `Memento` that keeps what the window
+// keeps per root.
 import type * as vscode from 'vscode';
 import type { Run, Stack } from '../stack-rows';
+
+// Who plans a stack (`plannedBy`), its code and the words the API declares
+// for it: the machine a command runs on, for a stack whose source is a tree a
+// developer holds or none, and a Runner, for a stack made from a Registry
+// module's version.
+export const PLANNED_HERE: Stack['plannedBy'] = {
+  kind: 'client',
+  human: 'Planned on this machine',
+};
+export const PLANNED_BY_RUNNER: Stack['plannedBy'] = {
+  kind: 'runner',
+  human: 'Planned by a Runner',
+};
 
 export const stack = (id: string, slug: string): Stack => ({
   id,
@@ -14,6 +28,7 @@ export const stack = (id: string, slug: string): Stack => ({
   name: slug[0].toUpperCase() + slug.slice(1),
   description: null,
   source: { kind: 'git' as const, repoUrl: 'https://github.com/acme/repo', path: 'infra/prod' },
+  plannedBy: PLANNED_HERE,
   variables: null,
   stateSerial: 1,
   stateLineage: null,
@@ -86,6 +101,7 @@ export const run = (
   sourcePrUrl: null,
   sourceOverride: false,
   sourceTreeHash: null,
+  planResourceImport: 0,
   planResourceAdd: 1,
   planResourceChange: 2,
   planResourceDestroy: 0,

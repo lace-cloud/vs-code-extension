@@ -47,7 +47,15 @@ import {
   stacksTree,
 } from '../stacks-tree';
 import { fakeTreeView } from './fake-tree-view';
-import { memento, run, runs, stack, stacks } from './stack-fixtures';
+import {
+  memento,
+  PLANNED_BY_RUNNER,
+  PLANNED_HERE,
+  run,
+  runs,
+  stack,
+  stacks,
+} from './stack-fixtures';
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -114,24 +122,39 @@ const NO_GATE = {
   bindings: [],
   human: 'Gate: auto-apply — no binding decided',
 };
-// A preview of prod: one bucket to add, an auto-applying gate, no Agent bound.
+// A preview of prod, planned on this machine: one bucket to add, an
+// auto-applying gate, no Agent bound.
 const PROD_PREVIEW = {
   stack: { id: 'stk_1', slug: 'prod' },
   treeHash: 'h1',
   plan: {
-    summary: { resourceAdd: 1, resourceChange: 0, resourceDestroy: 0 },
+    summary: { resourceImport: 0, resourceAdd: 1, resourceChange: 0, resourceDestroy: 0 },
     human: '+ aws_s3_bucket.b',
   },
   resolution: NO_GATE,
   advisories: NO_AGENT,
+  plannedBy: PLANNED_HERE,
 };
 const PROD_PREVIEW_TEXT =
-  'Preview of prod (tree h1)\n\n+ aws_s3_bucket.b\n\nGate: auto-apply — no binding decided\n\nAdvisories: no Agent is installed and bound at Preview\n';
+  'Preview of prod (tree h1)\n\n+ aws_s3_bucket.b\n\nGate: auto-apply — no binding decided\n\nAdvisories: no Agent is installed and bound at Preview\n\nPlanned on this machine\n';
+// A preview that plans nothing, made on this machine, of the stack `ident`
+// names.
+const emptyPreview = (ident: { id: string; slug: string }) => ({
+  stack: ident,
+  treeHash: 'h1',
+  plan: {
+    summary: { resourceImport: 0, resourceAdd: 0, resourceChange: 0, resourceDestroy: 0 },
+    human: '',
+  },
+  resolution: NO_GATE,
+  advisories: NO_AGENT,
+  plannedBy: PLANNED_HERE,
+});
 const COMPLETED = '2026-09-01T01:00:00Z';
 const applyResult = (error: string | null = null) => ({
   type: 'result',
   run: run('run_9', error ? 'apply_failed' : 'apply_succeeded', { completedAt: COMPLETED }),
-  summary: { resourceAdd: 1, resourceChange: 0, resourceDestroy: 0 },
+  summary: { resourceImport: 0, resourceAdd: 1, resourceChange: 0, resourceDestroy: 0 },
   error,
 });
 // A failure document whose message is its reason.
@@ -539,7 +562,7 @@ describe('the stacks of the current root', () => {
     expect(runRows.map((row) => t.item(row))).toMatchObject([
       {
         label: 'apply Run · run_1',
-        description: 'applied · +1 ~2 -0',
+        description: 'applied · +1 ~2',
         contextValue: 'laceRun ended portal',
         iconPath: { id: 'pass-filled' },
       },
@@ -1363,11 +1386,7 @@ describe('a stack row', () => {
     const [row] = await t.children();
     t.view.selection.fire({ selection: [row] });
     await settled();
-    expect(t.rootState.stack(prod)).toEqual({
-      id: 'stk_1',
-      slug: 'prod',
-      source: { kind: 'git', path: 'infra/prod', repoUrl: 'https://github.com/acme/repo' },
-    });
+    expect(t.rootState.stack(prod)).toEqual({ id: 'stk_1', slug: 'prod', plannedBy: PLANNED_HERE });
     expect(t.item(row)).toMatchObject({
       description: 'prod · picked for this module',
       iconPath: { id: 'layers-active' },
@@ -1856,20 +1875,7 @@ describe('an apply', () => {
       scripts: {
         'stack list': { documents: [stacks(stack('stk_s', 'staging'))] },
         'stack apply': refusal('no_certification'),
-        'stack preview': {
-          documents: [
-            {
-              stack: { id: 'stk_p', slug: 'prod' },
-              treeHash: 'h1',
-              plan: {
-                summary: { resourceAdd: 0, resourceChange: 0, resourceDestroy: 0 },
-                human: '',
-              },
-              resolution: NO_GATE,
-              advisories: NO_AGENT,
-            },
-          ],
-        },
+        'stack preview': { documents: [emptyPreview({ id: 'stk_p', slug: 'prod' })] },
         'module validate': {
           documents: [
             validation('/work/repo/infra/staging', [
@@ -2016,20 +2022,7 @@ describe('an apply', () => {
       scripts: {
         'stack list': { documents: [stacks(stack('stk_1', 'prod'))] },
         'stack apply': { held: true },
-        'stack preview': {
-          documents: [
-            {
-              stack: { id: 'stk_s', slug: 'staging' },
-              treeHash: 'h1',
-              plan: {
-                summary: { resourceAdd: 0, resourceChange: 0, resourceDestroy: 0 },
-                human: '',
-              },
-              resolution: NO_GATE,
-              advisories: NO_AGENT,
-            },
-          ],
-        },
+        'stack preview': { documents: [emptyPreview({ id: 'stk_s', slug: 'staging' })] },
       },
     });
     const [row] = await t.children();
@@ -2647,8 +2640,9 @@ describe("the view's progress", () => {
 });
 
 describe("the team's stacks made from a Registry module's version", () => {
-  // A stack made from `lace.cloud/acme/network/<system>` v1.2.0, on a team's
-  // connection in the account `account` of the cloud `system` names.
+  // A stack made from `lace.cloud/acme/network/<system>` v1.2.0, which a
+  // Runner plans, on a team's connection in the account `account` of the cloud
+  // `system` names.
   const made = (id: string, slug: string, system: string, account: string): Stack => ({
     ...stack(id, slug),
     source: {
@@ -2659,6 +2653,7 @@ describe("the team's stacks made from a Registry module's version", () => {
       version: '1.2.0',
       registryVersion: 'v1.2.0',
     },
+    plannedBy: PLANNED_BY_RUNNER,
     connection: {
       name: `${slug}-connection`,
       kind: 'team',
@@ -2832,7 +2827,7 @@ describe("a stack made from a Registry module's version", () => {
   const zone = stack(ZONE, 'zone');
   // A stack made from that version, with the wires and values `lace stack
   // list` says it has: its source names the version in terraform form and as
-  // the Registry writes it.
+  // the Registry writes it, and a Runner plans it.
   const dns = (wires: Stack['wires'], variables: Stack['variables'] = null): Stack => ({
     ...stack('stk_8', 'dns'),
     source: {
@@ -2843,6 +2838,7 @@ describe("a stack made from a Registry module's version", () => {
       version: '1.2.0',
       registryVersion: 'v1.2.0',
     },
+    plannedBy: PLANNED_BY_RUNNER,
     wires,
     variables,
   });
@@ -2864,12 +2860,37 @@ describe("a stack made from a Registry module's version", () => {
     return { row, inputs, after, rows: await t.children(inputs) };
   }
 
-  // Catches a stack whose Apply needs the root a runner never reads, and a
-  // Preview run on a stack whose plan no directory holds.
-  test('Apply runs it in the home, reading no root, and Preview is refused in the package’s words', async () => {
+  // A Runner's preview of the stack, as `lace stack preview` carries it: its
+  // plan as its Plan line, an auto-applying gate, no Advisory, and who
+  // planned it; a Runner's Preview names no count of the Agents it activated.
+  const DNS_PREVIEW = {
+    stack: { id: 'stk_8', slug: 'dns' },
+    treeHash: 'h8',
+    plan: {
+      summary: { resourceImport: 0, resourceAdd: 1, resourceChange: 0, resourceDestroy: 0 },
+      human: 'Plan: +1',
+    },
+    resolution: NO_GATE,
+    advisories: {
+      queue: { manifestation: 'preview', floor: 0.5, entries: [], belowFloor: 0 },
+      truncated: false,
+      window: null,
+      pending: 0,
+      human: 'Advisories: none',
+    },
+    plannedBy: PLANNED_BY_RUNNER,
+  };
+
+  // Catches a stack whose Preview or Apply needs the root a runner never
+  // reads, or a Runner's Preview drawn as one this machine planned.
+  test('Preview and Apply run it in the home, reading no root, and its Preview says a Runner planned it', async () => {
     const t = setup({
       root: prod,
-      scripts: { ...prodListed, 'stack apply': { documents: [applyResult()] } },
+      scripts: {
+        ...prodListed,
+        'stack preview': { documents: [DNS_PREVIEW] },
+        'stack apply': { documents: [applyResult()] },
+      },
       made: [dns(null)],
     });
     const [, group] = await t.children();
@@ -2877,17 +2898,17 @@ describe("a stack made from a Registry module's version", () => {
 
     await t.command(STACK_COMMANDS.preview, row);
     await settled();
-    expect(t.messages.map(({ level, text }) => [level, text])).toContainEqual([
-      'warn',
-      'Preview needs a stack this machine plans, not one a runner plans from a published module version',
+    expect(t.opened).toEqual([
+      'Preview of dns (tree h8)\n\nPlan: +1\n\nGate: auto-apply — no binding decided\n\nAdvisories: none\n\nPlanned by a Runner\n',
     ]);
 
     await t.command(STACK_COMMANDS.apply, row);
     await settled();
-    expect(t.commands.invoked.filter((call) => call.path.startsWith('stack ap'))).toEqual([
+    const planned = new Set(['stack preview', 'stack apply']);
+    expect(t.commands.invoked.filter((call) => planned.has(call.path))).toEqual([
+      { cwd: HOME, path: 'stack preview', args: { stack: 'stk_8' } },
       { cwd: HOME, path: 'stack apply', args: { stack: 'stk_8' } },
     ]);
-    expect(timesRun(t.commands.invoked, 'stack preview')).toBe(0);
   });
 
   // Catches an input left out, a wire or value not said, or Unwire offered
