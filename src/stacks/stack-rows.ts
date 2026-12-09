@@ -209,6 +209,7 @@ export function runLook(run: Run): RowLook {
       `Run: ${run.id}`,
       `Kind: ${run.kindWords}`,
       `Status: ${run.statusWords}`,
+      ...planLine(run).map((line) => `Plan: ${line}`),
       `Started: ${run.startedAt ?? 'not yet'}`,
       ...(run.completedAt ? [`Completed: ${run.completedAt}`] : []),
       ...(run.errorMessage ? [`Error: ${run.errorMessage}`] : []),

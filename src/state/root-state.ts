@@ -13,8 +13,9 @@ import { type AuthoringRoot, rootUri, sameRoot } from '../roots/authoring-roots'
 const ROOTS = 'lace.roots';
 const NO_ARRANGEMENT: CanvasArrangement = {};
 
-// The kept stack is read out of `unknown`: a record another version of the
-// extension kept may lack a field a stack now has, and reads as no pick.
+// The window's storage holds what any version of the extension wrote, so the
+// kept stack is read through the frame's stack rule, and a record that is not
+// a stack reference reads as no pick.
 type Kept = { stack?: unknown; arrangement?: CanvasArrangement };
 
 export type RootState = {

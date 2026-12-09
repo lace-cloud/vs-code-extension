@@ -301,6 +301,26 @@ describe("a run row's plan", () => {
     expect(described('plan_succeeded', [null, 0, 0, 0])).toBe('plan ready · no changes');
     expect(described('cancelled', [null, null, null, null])).toBe('cancelled');
   });
+
+  // Catches a tooltip that drops the Plan line the row's description shows,
+  // or writes one for a Run not yet planned.
+  test('its tooltip holds the Plan line as `lace run get` prints it, under the status, once planned', () => {
+    const tooltip = (status: string, totals: (number | null)[]) =>
+      runLook({
+        ...run('run_1', status),
+        planResourceImport: totals[0] ?? null,
+        planResourceAdd: totals[1] ?? null,
+        planResourceChange: totals[2] ?? null,
+        planResourceDestroy: totals[3] ?? null,
+      }).tooltip.split('\n');
+    expect(tooltip('plan_succeeded', [3, 1, 0, 1]).slice(2, 4)).toEqual([
+      'Status: plan ready',
+      'Plan: 3 to import +1 −1',
+    ]);
+    expect(tooltip('cancelled', [null, null, null, null]).some((l) => l.startsWith('Plan:'))).toBe(
+      false,
+    );
+  });
 });
 
 describe("a run row's actions", () => {

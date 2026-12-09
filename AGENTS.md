@@ -433,7 +433,7 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   source-refused banner offers it beside Convert on the panel's root, and **Lace: Import Existing Resources**
   (`lace.importResources`) on the root `rootToAct` names; never on the canvas's toolbar or a stack row. It picks the
   stack with the one stack pick (a root with no stack stops there), saves the root's dirty `.tf` editors as Convert
-  does, the CLI declaring `stack import` a rewrite (`saveBuffersBefore`), then runs the package's `import` binding over
+  does, the CLI declaring `module import` a rewrite (`saveBuffersBefore`), then runs the package's `import` binding over
   `{root, stack}` under a progress notification ("Import existing resources: <stack>") until its run ends; the form asks
   for the statefile. The package's notice says what the import did, and an import that stopped at `import_residual`
   offers Import the rest over the same run's context. Nothing detects a statefile and nothing filters the stacks by
