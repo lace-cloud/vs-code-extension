@@ -48,6 +48,16 @@ describe('the picked stack', () => {
       PROD_STACK,
     );
   });
+
+  test('a kept record that is not a stack, as one kept without who plans it, reads as no pick', async () => {
+    const storage = memento();
+    await createRootState(storage).pickStack(prod, PROD_STACK);
+    const [key] = Object.keys(storage.get<Record<string, unknown>>('lace.roots', {}));
+    await storage.update('lace.roots', {
+      [key as string]: { stack: { id: 'stk_1', slug: 'prod', source: { kind: 'git' } } },
+    });
+    expect(createRootState(storage).stack(prod)).toBeUndefined();
+  });
 });
 
 describe('the canvas arrangement', () => {

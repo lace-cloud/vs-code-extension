@@ -207,8 +207,10 @@ function plannedByOf(value: unknown): StackRef['plannedBy'] | null {
     : null;
 }
 
-// A stack as a frame names it: its id, its slug and who plans it.
-function stackRefOf(value: unknown): StackRef | null {
+// A stack as a frame names it: its id, its slug and who plans it. The
+// window's kept pick is read with it too, so a record that is not one is no
+// pick.
+export function stackRefOf(value: unknown): StackRef | null {
   if (!record(value) || typeof value.id !== 'string' || typeof value.slug !== 'string') return null;
   const plannedBy = plannedByOf(value.plannedBy);
   return plannedBy === null ? null : { id: value.id, slug: value.slug, plannedBy };
