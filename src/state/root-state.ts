@@ -7,12 +7,16 @@
 import type { StackRef } from '@lace-cloud/canvas/engine';
 import type { CanvasArrangement } from '@lace-cloud/proto';
 import type * as vscode from 'vscode';
+import { stackRefOf } from '../protocol/host-protocol';
 import { type AuthoringRoot, rootUri, sameRoot } from '../roots/authoring-roots';
 
 const ROOTS = 'lace.roots';
 const NO_ARRANGEMENT: CanvasArrangement = {};
 
-type Kept = { stack?: StackRef; arrangement?: CanvasArrangement };
+// The window's storage holds what any version of the extension wrote, so the
+// kept stack is read through the frame's stack rule, and a record that is not
+// a stack reference reads as no pick.
+type Kept = { stack?: unknown; arrangement?: CanvasArrangement };
 
 export type RootState = {
   // The stack picked for `root`, when one is.
@@ -31,9 +35,9 @@ export function createRootState(state: vscode.Memento): RootState {
   const keep = (root: AuthoringRoot, change: Kept): Thenable<void> =>
     state.update(ROOTS, { ...all(), [rootUri(root).toString()]: { ...kept(root), ...change } });
   return {
-    stack: (root) => kept(root).stack,
+    stack: (root) => stackRefOf(kept(root).stack) ?? undefined,
     async pickStack(root, stack) {
-      await keep(root, { stack: { id: stack.id, slug: stack.slug, source: stack.source } });
+      await keep(root, { stack: { id: stack.id, slug: stack.slug, plannedBy: stack.plannedBy } });
       for (const each of [...listeners]) if (sameRoot(each.root, root)) each.listener(stack);
     },
     onDidPickStack(root, listener) {

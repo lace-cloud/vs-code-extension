@@ -11,6 +11,7 @@ import type {
   RunSlot,
   StackRef,
 } from '@lace-cloud/canvas/engine';
+import { planLineText } from '@lace-cloud/ui/format';
 import { type ByReason, byReason } from '../engine/command-outcome';
 import { moduleKey } from '../protocol/registry-protocol';
 import type { Found } from '../roots/authoring-roots';
@@ -62,11 +63,11 @@ export function rootlessState(found: Rootless): StacksState {
   return ROOTLESS[found.kind];
 }
 
-// The stack a run names: its id, its slug and its source, which decides
-// where its plan reads its tree (a runner plans a stack made from a Registry
-// module's version, so Apply and Destroy run it with no root and Preview
-// refuses it, in the package's words).
-export const stackRef = ({ id, slug, source }: Stack): StackRef => ({ id, slug, source });
+// The stack a run names: its id, its slug and who plans it (`plannedBy`), which
+// decides where its plan reads its tree (a runner plans a stack made from a
+// Registry module's version, so Preview, Apply and Destroy run it with no
+// root, a runner planning it from that version).
+export const stackRef = ({ id, slug, plannedBy }: Stack): StackRef => ({ id, slug, plannedBy });
 
 export type RowLook = {
   label: string;
@@ -171,22 +172,44 @@ const STATUS_ICONS: Readonly<Record<string, string>> = {
   rejected: 'error',
 };
 
+// A Run's plan as the Plan line writes it (`planLineText`: `1 to import +3 ~1
+// −1`, `no changes`), as `lace run get` prints it, once the Run is planned;
+// its totals are null until then, and a Run not yet planned has none.
+function planLine({
+  planResourceImport,
+  planResourceAdd,
+  planResourceChange,
+  planResourceDestroy,
+}: Run): string[] {
+  return planResourceAdd === null || planResourceChange === null || planResourceDestroy === null
+    ? []
+    : [
+        planLineText({
+          resourceImport: planResourceImport,
+          resourceAdd: planResourceAdd,
+          resourceChange: planResourceChange,
+          resourceDestroy: planResourceDestroy,
+        }),
+      ];
+}
+
 // A run row: its kind in words and its id, its status in the words of its
 // kind, each as `run list` prints them (`kindWords`: "destroy Run";
 // `statusWords`: "auto-destroying" for a destroy's `auto_apply`), never a
-// code, and plan counts; its icon is read from the status code. Its actions follow its `contextValue`, a list of tokens:
-// `ended` once its document says when it completed (`completedAt`, set when
-// a run of any kind reaches its end), else `running`; `portal` when the CLI
-// gave it its page.
+// code, and its plan's Plan line once it is planned (`planLine`); its icon is
+// read from the status code. Its actions follow its `contextValue`, a list of
+// tokens: `ended` once its document says when it completed (`completedAt`,
+// set when a run of any kind reaches its end), else `running`; `portal` when
+// the CLI gave it its page.
 export function runLook(run: Run): RowLook {
-  const count = (n: number | null) => n ?? 0;
   return {
     label: `${run.kindWords} · ${run.id.slice(0, 12)}`,
-    description: `${run.statusWords} · +${count(run.planResourceAdd)} ~${count(run.planResourceChange)} -${count(run.planResourceDestroy)}`,
+    description: [run.statusWords, ...planLine(run)].join(' · '),
     tooltip: [
       `Run: ${run.id}`,
       `Kind: ${run.kindWords}`,
       `Status: ${run.statusWords}`,
+      ...planLine(run).map((line) => `Plan: ${line}`),
       `Started: ${run.startedAt ?? 'not yet'}`,
       ...(run.completedAt ? [`Completed: ${run.completedAt}`] : []),
       ...(run.errorMessage ? [`Error: ${run.errorMessage}`] : []),
@@ -306,10 +329,18 @@ export function admittedLines({ run }: Pick<SettledRun, 'run'>): string[] {
 type Preview = JsonOf<'stack preview'>;
 
 // A preview as a read-only document: its title, then each part as `lace
-// stack preview` prints it and `-o json` carries it (`human`): the plan as
-// terraform shows it, which ends with terraform's own summary of it, the
-// gate's resolution, and the Advisories.
-export function previewText({ stack, treeHash, plan, resolution, advisories }: Preview): string {
+// stack preview` prints it and `-o json` carries it (`human`): the plan, as
+// terraform shows it on this machine, which ends with terraform's own summary
+// of it, or a Runner's plan as its Plan line; the gate's resolution; the
+// Advisories; and who planned it.
+export function previewText({
+  stack,
+  treeHash,
+  plan,
+  resolution,
+  advisories,
+  plannedBy,
+}: Preview): string {
   return [
     `Preview of ${stack.slug} (tree ${treeHash})`,
     '',
@@ -318,6 +349,8 @@ export function previewText({ stack, treeHash, plan, resolution, advisories }: P
     resolution.human,
     '',
     advisories.human,
+    '',
+    plannedBy.human,
     '',
   ].join('\n');
 }

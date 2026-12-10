@@ -14,13 +14,13 @@
 // refuses until the wire is removed.
 //
 // Wire (`lace stack update <stack> --wire <input>=<stack>.<output>`) picks
-// the stack whose output the input reads among every stack of the team, as
+// the stack whose output the input reads among the team's other stacks, as
 // every page of `lace stack list` lists them, then the output among those
 // `lace output list --stack` lists for it; a stack that lists none (it has
 // not applied yet) is asked for the output's name, which a plan checks when
-// it reads the wire. Nothing is filtered: what the CLI or the API refuses
-// (a loop through the team's wires, an input set on the stack, an output the
-// stack's applied state does not hold) is refused in their words. Unwire
+// it reads the wire. What the CLI or the API refuses (a loop through the
+// team's wires, an input set on the stack, an output the stack's applied
+// state does not hold) is refused in their words. Unwire
 // (`lace stack update <stack> --unwire <input>`) is on a wired input alone,
 // as the CLI refuses it on any other. Each edit names the stack by its id
 // and runs in the developer's home, since it reads no directory; its tick
@@ -41,6 +41,7 @@ import { notice, type OfferActions, offersFor } from '../vscode/offers';
 import { pickFrom } from '../vscode/pick';
 import { type RunProgressApi, runUnderProgress } from '../vscode/run-progress';
 import {
+  fromModuleVersion,
   type ModuleVersion,
   type RowLook,
   releaseWords,
@@ -63,7 +64,7 @@ export type StackInput = {
 
 // The version a stack is made from, when it is made from one.
 export const versionOf = (stack: Stack): ModuleVersion | undefined =>
-  stack.source?.kind === 'module_version' ? stack.source : undefined;
+  fromModuleVersion(stack) ? stack.source : undefined;
 
 // The inputs of a stack made from a module version: each input `declared`
 // lists, in its order, with the output the stack wires it to, then each
@@ -267,13 +268,15 @@ export function stackWires(options: StackWiresOptions): StackWires {
       commands
         .anywhere()
         .then(teamStacks)
+        .then((items) => items.filter((each) => each.id !== stack.id))
         .then((items) => ({
           items: items.map((each) => ({
             label: each.name,
             description: stackDescription(each, false),
             stack: each,
           })),
-          none: () => void api.window.showInformationMessage('The team has no stack yet.'),
+          none: () =>
+            void api.window.showInformationMessage('This team has no other stack to wire from.'),
         })),
       {
         title: `Wire ${input}: ${stack.slug}`,
