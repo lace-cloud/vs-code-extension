@@ -188,7 +188,7 @@ function setup(options: Options) {
   // deployed from a root (`--source`); the read of the stacks made from a
   // Registry module's version answers `made`.
   const { 'stack list': rootList, ...scripts } = options.scripts;
-  // The team a stack list is scoped to, unless the test says otherwise.
+  // The team `platform` is selected, unless the test says otherwise.
   const commands = fakeCommands({
     'team current': { documents: [{ slug: 'platform', source: 'config' }] },
     ...scripts,
@@ -511,7 +511,7 @@ describe('the stacks of the current root', () => {
 
     expect(t.commands.invoked.map((c) => [c.path, c.args])).toEqual([
       ['stack list', { source: fsPath('/work/repo/infra/prod') }],
-      ['stack list', {}],
+      ['stack list', { limit: 500 }],
       ['team current', {}],
     ]);
     expect(t.view.description).toBe('infra/prod · platform');
@@ -609,10 +609,10 @@ describe('the stacks of the current root', () => {
     // Each read: the root's stacks, the stacks made from a version, the team.
     expect(t.commands.invoked.map((c) => c.args)).toEqual([
       { source: fsPath('/work/api/infra/prod') },
-      {},
+      { limit: 500 },
       {},
       { source: fsPath('/work/api/infra/prod') },
-      {},
+      { limit: 500 },
       {},
     ]);
   });
@@ -670,10 +670,10 @@ describe('the stacks of the current root', () => {
     // One read of the selection, the organization and its teams beside the lists.
     expect(t.commands.invoked.map((c) => [c.path, c.args])).toEqual([
       ['stack list', { source: fsPath('/work/repo/infra/prod') }],
-      ['stack list', {}],
+      ['stack list', { limit: 500 }],
       ['team current', {}],
       ['org current', {}],
-      ['team list', {}],
+      ['team list', { limit: 500 }],
     ]);
   });
 
@@ -696,8 +696,8 @@ describe('the stacks of the current root', () => {
     const [row] = await t.children();
     expect(t.item(row).description).toBe('web · platform');
     expect(t.commands.invoked.filter((c) => c.path === 'team list').map((c) => c.args)).toEqual([
-      {},
-      { cursor: 'c2' },
+      { limit: 500 },
+      { limit: 500, cursor: 'c2' },
     ]);
   });
 
@@ -1051,16 +1051,16 @@ describe('the stacks of the current root', () => {
     // Each read: the root's stacks, the stacks made from a version, the team.
     expect(t.commands.invoked.map((c) => c.args)).toEqual([
       { source: fsPath('/work/api/infra/prod') },
-      {},
+      { limit: 500 },
       {},
       { source: fsPath('/work/api/infra/prod') },
-      {},
+      { limit: 500 },
       {},
       { source: fsPath('/work/web/infra/prod') },
-      {},
+      { limit: 500 },
       {},
       { source: fsPath('/work/api/infra/prod') },
-      {},
+      { limit: 500 },
       {},
     ]);
   });
@@ -1133,7 +1133,7 @@ describe('the stacks of the current root', () => {
     expect(t.view.description).toBe('repo · platform');
     expect(t.commands.invoked.map((c) => [c.path, c.args])).toEqual([
       ['stack list', { source: fsPath('/work/repo') }],
-      ['stack list', {}],
+      ['stack list', { limit: 500 }],
       ['team current', {}],
     ]);
   });
@@ -1201,7 +1201,7 @@ describe('the stacks of the current root', () => {
     expect(t.view.description).toBe('infra/new · platform');
     expect(t.commands.invoked.map((c) => [c.path, c.args])).toEqual([
       ['stack list', { source: fsPath('/work/repo/infra/new') }],
-      ['stack list', {}],
+      ['stack list', { limit: 500 }],
       ['team current', {}],
     ]);
   });
@@ -1415,7 +1415,7 @@ describe('Create Stack', () => {
     const root = fsPath('/work/repo/infra/prod');
     expect(t.commands.invoked).toEqual([
       { cwd: HOME, path: 'stack list', args: { source: root } },
-      { cwd: HOME, path: 'stack list', args: {} },
+      { cwd: HOME, path: 'stack list', args: { limit: 500 } },
       { cwd: HOME, path: 'team current', args: {} },
       // Create Stack reads the selection, to say whose stack it makes.
       { cwd: HOME, path: 'team current', args: {} },
@@ -1492,10 +1492,12 @@ describe('Create Stack', () => {
     ]);
   });
 
-  // Catches a Create Stack run with no team selected that does not say it
-  // makes the organization's stack, which only an org admin creates, before
-  // it asks for anything.
-  test('with no team selected, its progress and its prompts say it makes a stack of the organization, before it runs', async () => {
+  // With no team selected `stack create` asks for a stack of the
+  // organization, which the API admits from a published module release
+  // alone: a create from a directory is refused whatever is answered. Catches
+  // a Create Stack that asks for a slug and a connection for a create that
+  // cannot succeed.
+  test('with no team selected, says before it asks anything that a stack of the organization runs no directory, and runs nothing', async () => {
     const t = setup({
       root: prod,
       scripts: {
@@ -1503,43 +1505,44 @@ describe('Create Stack', () => {
         ...NONE_SELECTED,
         'connection list': { documents: [connections] },
         'stack validate': { documents: [VALID_SOURCE] },
-        'stack create': { documents: [organizationStack('stk_2', 'shared')] },
+        'stack create': { documents: [] },
       },
       inputs: ['shared'],
       picks: ['conn_1'],
     });
     await t.children();
+    const before = t.commands.invoked.length;
     await t.command(STACK_COMMANDS.create);
     await settled();
 
-    const title = 'Create stack of the organization: infra/prod';
-    expect(t.progress.flatMap((p) => p.title ?? [])).toEqual([title]);
-    expect(t.api.window.showInputBox).toHaveBeenCalledWith(expect.objectContaining({ title }));
-    expect(t.picks).toMatchObject([{ title }]);
-    expect(t.commands.invoked.find((call) => call.path === 'stack create')?.args).toEqual({
-      source: fsPath('/work/repo/infra/prod'),
-      slug: 'shared',
-      connection: 'conn_1',
-    });
+    expect(t.messages).toEqual([
+      {
+        level: 'warn',
+        text: 'No team is selected, so Create Stack would ask for a stack of the organization, which runs a published module release, never a directory. Select a team to create a stack of this module.',
+        buttons: [],
+      },
+    ]);
+    expect(t.commands.invoked.slice(before).map((call) => call.path)).toEqual(['team current']);
+    expect(t.api.window.showInputBox).not.toHaveBeenCalled();
+    expect(t.picks).toEqual([]);
+    expect(t.progress.flatMap((p) => p.title ?? [])).toEqual([]);
   });
 
-  // The API's refusal of a create naming no team by a caller who is no org
-  // admin, as the CLI ends on it: no reason of Lace's, the API's code and
-  // its sentence. Catches a refusal of Create Stack reworded, or offered a
-  // way out its reason does not name.
+  // The API's refusal of a stack on a disconnected connection, as the CLI
+  // ends on it: no reason of Lace's, the API's code and its sentence. Catches
+  // a refusal of Create Stack reworded, or offered a way out its reason does
+  // not name.
   test("a refusal of stack create is said in the CLI's words, with no way out its reason does not name", async () => {
-    const message =
-      'Not an org admin. A stack of a team is created naming its team: the `x-team-slug` header, or in the CLI the team `lace team use` selected or `--team`.';
+    const message = 'The connection AWS prod is disconnected.';
     const t = setup({
       root: prod,
       scripts: {
         'stack list': { documents: [stacks()] },
-        ...NONE_SELECTED,
         'connection list': { documents: [connections] },
         'stack validate': { documents: [VALID_SOURCE] },
-        'stack create': refusal('unspecified', { message, apiCode: 'forbidden' }),
+        'stack create': refusal('unspecified', { message, apiCode: 'connection_not_connected' }),
       },
-      inputs: ['shared'],
+      inputs: ['prod'],
       picks: ['conn_1'],
     });
     await t.children();
@@ -2877,7 +2880,7 @@ describe("the stacks made from a Registry module's version", () => {
       t.commands.invoked
         .filter((call) => call.path === 'stack list' && call.args.source === undefined)
         .map((call) => call.args),
-    ).toEqual([{}, { cursor: 'c2' }]);
+    ).toEqual([{ limit: 500 }, { limit: 500, cursor: 'c2' }]);
   });
 
   test('with no stack deployed from the root, they are listed, and Create Stack is in the title bar', async () => {
@@ -3294,6 +3297,59 @@ describe("a stack made from a Registry module's version", () => {
       description: 'wired to platform/zone.zone_id',
       contextValue: 'laceInput wired',
     });
+  });
+
+  // With no team selected `stack list` lists the stacks of every team the
+  // developer reads. Catches two teams' stacks of one name offered alike.
+  test('Wire with no team selected says whose each stack it offers is, as stack list does in its TEAM column', async () => {
+    const t = setup({
+      root: prod,
+      scripts: { ...prodListed, ...described, ...noRuns, ...NONE_SELECTED },
+      made: [
+        dns(null),
+        { ...zone, teamId: 'team_platform' },
+        { ...stack('stk_y', 'zone'), teamId: 'team_data' },
+      ],
+    });
+    const { rows } = await inputsOf(t);
+
+    await t.command(STACK_COMMANDS.wireInput, rows[0]);
+
+    expect(t.picks[0].items).toMatchObject([
+      { label: 'Zone', description: 'zone · platform' },
+      { label: 'Zone', description: 'zone · data' },
+    ]);
+  });
+
+  // A share withdrawn changes no wire of the stack, only whether its team
+  // may read the output the wire names. Catches Inputs left saying a wire
+  // reads an output its team may no longer read, whose plan is refused.
+  test('a read that finds only where a wire reads from changed redraws its Inputs, which say the output is no longer shared', async () => {
+    let readable = true;
+    const wired = dns(ZONE_WIRE);
+    const t = setup({
+      root: prod,
+      scripts: { ...prodListed, ...described, ...noRuns },
+      made: () => ({
+        documents: [
+          stacks(
+            { ...wired, wiredFrom: { zone_id: { ...wired.wiredFrom.zone_id, readable } } },
+            zone,
+          ),
+        ],
+      }),
+    });
+    const { inputs, rows } = await inputsOf(t);
+    expect(drawn(t, rows)[0].description).toBe('wired to platform/zone.zone_id');
+
+    readable = false;
+    await t.command(STACK_COMMANDS.refresh);
+    await settled();
+
+    expect(t.redrawn).toContainEqual([inputs]);
+    expect(drawn(t, await t.children(inputs))[0].description).toBe(
+      'wired to platform/zone.zone_id (not shared with this team)',
+    );
   });
 
   test('Wire closes the picker and says why when the current stack is the only one', async () => {

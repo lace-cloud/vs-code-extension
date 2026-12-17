@@ -9,7 +9,7 @@ import { fakeQuickPicks } from '../../vscode/__tests__/fake-quick-pick';
 import { formAnswerer } from '../../vscode/form-answerer';
 import { type OfferActions, offeringPresenter } from '../../vscode/offers';
 import { moduleRelease, stackFromVersion } from '../stack-from-version';
-import { organizationStack, stack } from './stack-fixtures';
+import { stack, teams } from './stack-fixtures';
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -19,9 +19,14 @@ const EDGE = { author: 'acme', name: 'network', system: 'linode', version: 'v1.2
 const RELEASE = 'module/acme/network/linode@v1.2.0';
 const TITLE = 'Create stack in team platform from acme/network/linode v1.2.0';
 // What `lace team current` reports with the team `platform` selected, and
-// with none.
-const PLATFORM = { 'team current': { documents: [{ slug: 'platform', source: 'config' }] } };
+// with none, and the organization's teams as `lace team list` lists them.
+const PLATFORM = {
+  'team current': { documents: [{ slug: 'platform', source: 'config' }] },
+  'team list': { documents: [teams('platform', 'data')] },
+};
 const NONE_SELECTED = { 'team current': { documents: [{ slug: null, source: null }] } };
+// The stack `stack create` answers: `edge`, of the team `team`.
+const created = (team: string) => ({ ...stack('stk_9', 'edge'), teamId: `team_${team}` });
 // The one cloud connection `lace connection list` lists.
 const CONNECTIONS = {
   items: [
@@ -137,7 +142,7 @@ describe('Create Stack on a version of a Registry module', () => {
     const t = setup(
       {
         'connection list': { documents: [CONNECTIONS] },
-        'stack create': { documents: [stack('stk_9', 'edge')] },
+        'stack create': { documents: [created('platform')] },
       },
       { inputs: ['edge'], picks: ['conn_1'] },
     );
@@ -145,8 +150,9 @@ describe('Create Stack on a version of a Registry module', () => {
     await settled();
 
     expect(t.commands.invoked).toEqual([
-      // The selection, read to say whose stack it makes.
+      // The selection, read to say whose stack it makes, and the teams, which name whose it made.
       { cwd: HOME, path: 'team current', args: {} },
+      { cwd: HOME, path: 'team list', args: { limit: 500 } },
       { cwd: HOME, path: 'connection list', args: {} },
       {
         cwd: HOME,
@@ -179,37 +185,62 @@ describe('Create Stack on a version of a Registry module', () => {
     expect(t.ticks).toHaveLength(1);
   });
 
+  // The team is the CLI's to send when the create runs: one selected in a
+  // terminal while the prompts were open is the stack's. Catches a notice
+  // that names the team read before the prompts where the stack is
+  // another's.
+  test('its notice names the team of the stack the CLI answers, whatever team was selected when it began', async () => {
+    const t = setup(
+      {
+        'connection list': { documents: [CONNECTIONS] },
+        'stack create': { documents: [created('data')] },
+      },
+      { inputs: ['edge'], picks: ['conn_1'] },
+    );
+    await t.create(EDGE);
+    await settled();
+    expect(t.progress).toEqual([{ title: TITLE, ended: true }]);
+    expect(t.messages).toContainEqual({
+      level: 'info',
+      text: 'Created stack edge in team data',
+      buttons: [],
+    });
+  });
+
   // With no team selected `lace stack create` asks for a stack of the
-  // organization, which only an org admin creates. Catches a run that does
-  // not say so before it asks for anything, and a notice that calls the
-  // organization's stack a team's.
-  test('with no team selected, its progress and prompts say it makes a stack of the organization, and its notice that it made one', async () => {
+  // organization, which deploys through a cloud account's own connection:
+  // the API refuses one on any connection `lace connection list` lists.
+  // Catches a create that asks for a slug and a team's connection and is
+  // then refused, whatever is answered.
+  test('with no team selected, says before it asks anything what a stack of the organization deploys through, names the command that creates one, and runs nothing', async () => {
     const t = setup(
       {
         ...NONE_SELECTED,
         'connection list': { documents: [CONNECTIONS] },
-        'stack create': { documents: [organizationStack('stk_2', 'shared')] },
+        'stack create': { documents: [] },
       },
       { inputs: ['shared'], picks: ['conn_1'] },
     );
     await t.create(EDGE);
     await settled();
 
-    const title = 'Create stack of the organization from acme/network/linode v1.2.0';
-    expect(t.boxes).toMatchObject([{ title }]);
-    expect(t.picks).toMatchObject([{ title }]);
-    expect(t.progress).toEqual([{ title, ended: true }]);
-    expect(t.messages).toContainEqual({
-      level: 'info',
-      text: 'Created stack shared of the organization',
-      buttons: [],
-    });
+    expect(t.messages).toEqual([
+      {
+        level: 'warn',
+        text: `No team is selected, so Create Stack would ask for a stack of the organization, which deploys through a cloud account's own connection. Select a team, or run: lace stack create <slug> --source-module ${RELEASE} --connection <an id lace account list lists>`,
+        buttons: [],
+      },
+    ]);
+    expect(t.commands.paths()).toEqual(['team current']);
+    expect(t.boxes).toEqual([]);
+    expect(t.picks).toEqual([]);
+    expect(t.progress).toEqual([]);
   });
 
   test('a dismissed slug creates nothing, and the progress ends', async () => {
     const t = setup({ 'connection list': { documents: [CONNECTIONS] } });
     await t.create(EDGE);
-    expect(t.commands.paths()).toEqual(['team current']);
+    expect(t.commands.paths()).toEqual(['team current', 'team list']);
     expect(t.progress).toEqual([{ title: TITLE, ended: true }]);
   });
 

@@ -80,7 +80,7 @@ each other: every contributed command, view and tool is one a feature registers,
 | Where a cloud connection reaches, in the clouds' own words: the account it is in, by what its cloud calls one (`@lace-cloud/ui/format`'s `accountNoun`) and its id, and the account hosting a cluster, as the CLI's `account` and `host` name them | `vscode/connection-words.ts` (`connectionWords`) | the connection prompt, the Stacks tree's stack rows, the stack pick |
 | Which stacks are made from a Registry module's version (`fromModuleVersion`, by the stack's source), and how such a release is named: the module's address and the version as the Registry writes it, the source's `registryVersion` (`releaseWords`); the stack a run names, with who plans it (`stackRef`) | `stacks/stack-rows.ts` | the Stacks tree, the stack pick, Wire and Unwire |
 | The inputs of a stack made from a Registry module's version, what an input row says, and Wire and Unwire on them: their `stack update` bindings and runs; every stack `stack list` lists, every page of it (`listedStacks`) | `stacks/stack-wires.ts` (`stackWires`, `stackInputs`, `inputLook`) | the Stacks tree |
-| Whose a stack is, in the CLI's words: its team by the slug `team list` names it by, or the API's words for a stack of no team, the organization's own (`ownerWords`, `teamSlugs`); the team a command sends now (`selectedTeam`) and whose stack `stack create` makes with it (`createsWords`) | `stacks/stack-owner.ts` | the Stacks tree, Create Stack, Create Stack on a version |
+| Whose a stack is, in the CLI's words: its team by the slug `team list` names it by, or the API's words for a stack of no team, the organization's own (`ownerWords`, `teamSlugs`); whose stacks a list read now lists and whose a row of it is (`listScope`, `ownerIn`); the team a command sends now (`selectedTeam`), whose stack `stack create` makes with it (`createsWords`) and what Create Stack says with none selected; every page of a list, 500 a page as the CLI's own read of the teams asks, failing where a page says more follow and names no cursor (`everyPage`) | `stacks/stack-owner.ts` | the Stacks tree, the stack pick, Wire, Create Stack, Create Stack on a version |
 | Create Stack on a Registry module's version: its `stack create` binding and run | `stacks/stack-from-version.ts` (`stackFromVersion`) | the registry sidebar, module detail |
 | Which stack of a root a stack command no row names acts on | `stacks/stack-pick.ts` (`pickStack`) | the palette's Preview, Apply and Scan; Import Existing Resources |
 | Import Existing Resources on a root | `stacks/import-resources.ts` (`resourceImporter`) | the canvas's source-refused banner, the palette |
@@ -155,7 +155,7 @@ over a restarted engine tells its ticks the same way. The host runs each binding
   object was answered before is reused by argument name; the answerer (`vscode/form-answerer.ts`) asks the rest, one
   prompt per argument name: `slug` an input box that opens on the root's directory name as it is, selected, and refuses
   an empty value (which names are slugs is the API's rule, and the CLI refuses one that is none with the API's message;
-  a run over no root proposes nothing), `connection` a pick from `lace connection list`, each connection by its name,
+  a run over no root proposes nothing), `connection` a pick of the selected team's connections from `lace connection list`, each connection by its name,
   described by where it reaches in the clouds' own words (`connectionWords`) and detailed by the reason its last check
   gave, on screen while the list is read (a list that cannot be read, or an empty one, closes it, cancels the form and
   says why), `state` an open dialog for one file; any other name cancels the
@@ -308,12 +308,24 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
 - **Create Stack** on a row, on each of its other versions and in module detail's header (`createStack`, a version)
   makes a stack from that version (`stacks/stack-from-version.ts`): `lace stack create <slug> --source-module
   module/<author>/<name>/<system>@<version>` through the window's runner, under a progress notification titled by the
-  version, the form asking for the slug and the connection as Create Stack's does. The stack is the selected team's,
-  or, with no team selected, the organization's, which only an org admin creates: the team `team current` reports is
-  read before the run, and the run's title, which its progress and both prompts carry, says whose stack it makes
-  (`createsWords`: "Create stack in team platform from …", "Create stack of the organization from …"). Its notice
-  says the stack was created and whose it is, by the stack the CLI answers (a `teamId` of null is the
-  organization's), and its tick reads the Stacks tree again. A create the CLI or the API refuses is their notice.
+  version, the form asking for the slug and the connection as Create Stack's does. The stack is the selected team's:
+  the team `team current` reports is read before the run, and the run's title, which its progress and both prompts
+  carry, says whose stack it makes (`createsWords`: "Create stack in team platform from …"). Its notice says the
+  stack was created and whose it is by the stack the CLI answers, never by the team read before the prompts: its
+  `teamId`, named from the organization's teams (`teamSlugs`, read before the run), by its id where they hold no
+  slug for it. Its tick reads the Stacks tree again. A create the CLI or the API refuses is their notice.
+- **With no team selected Create Stack creates nothing**, on a version or on a root. `stack create` then asks for a
+  stack of the organization (kind `administration` in the API: the one stack that administers a cloud account),
+  which only an org admin creates, on a cloud account's own connection whose setup grants administration, from a
+  published module release alone. The API refuses one on any team's connection ("belongs to a team: a stack of the
+  organization deploys through an account's anchor") and from any other source (`source_not_admitted`), and
+  `connection list`, which the connection prompt reads, never holds an account's own connection: `account list`
+  lists them, with each one's `administration`, and the canvas package binds no document of it, so the extension
+  cannot read it. So each Create Stack reads `team current` first and, with none selected, says before it asks
+  anything why it creates nothing (`stacks/stack-owner.ts`): on a root, that a stack of the organization runs a
+  published module release, never a directory, and to select a team; on a version, that it deploys through a cloud
+  account's own connection, with the `lace stack create <slug> --source-module <release> --connection` command
+  that creates one from an id `lace account list` lists, or to select a team.
 - Add Module to Canvas (`add-module.ts`) is a pick of the module axis, on screen while `registry list` is read; a list
   that cannot be read closes it and says why with the ways out its reason names (and is written once to the "Lace"
   Output channel), and an empty registry closes it and offers the publishing guide the list carries. The module
@@ -342,7 +354,9 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   tooltip, as `stack list` does in its TEAM column (`stacks/stack-owner.ts`, `ownerWords`): its team by its slug (by
   its id where `team list` names none for it), or "Belongs to the organization", the words the API's document
   declares on a Stack's `teamId` for a stack of no team (`x-null-words`). With a team selected no row says whose it
-  is, since every row is that team's.
+  is, since every row is that team's. The stack pick and Wire's pick of a stack say whose each stack is the same way
+  (`listScope`, `ownerIn`): each reads `team current` beside its list and, with none selected, every page of
+  `team list`.
 - A stack made from a Registry module's version is named in every `RunCtx` the tree builds with who plans it, a Runner
   (`stackRef`, its `plannedBy`), so the package's bindings take its way: Preview and Apply run it with nothing read from
   the root, a runner planning it from its version. Its row lists, before its runs, **Inputs** (`stacks/stack-wires.ts`):
@@ -442,16 +456,16 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
 - `noStack`'s action is **Create Stack** (`lace.stacks.create`, not in the palette): the package's `create` binding
   run through the runner over the view's root, under a progress notification until its run ends, titled, as its
   prompts are, with whose stack it makes (`createsWords`, from the team `team current` reports before the run):
-  "Create stack in team <team>: <root>", or, with no team selected, "Create stack of the organization: <root>", a
-  stack only an org admin creates; while the root has no stack and stacks made from a version fill the view, the view's title bar offers it too.
+  "Create stack in team <team>: <root>"; with no team selected it creates nothing and says why (above). While the
+  root has no stack and stacks made from a version fill the view, the view's title bar offers it too.
   The binding reads `stack validate` over the root first, and only a root the CLI accepts raises the runner's form,
-  which asks for the slug, proposing the root's directory name, and the connection; the package's notice says "Created
-  stack <slug>", and its tick reads the tree again, which lists the stack. A refusal is the CLI's, by its reason,
+  which asks for the slug, proposing the root's directory name, and the connection, one of the selected team's; the
+  package's notice says "Created stack <slug>", naming no team, and its tick reads the tree again, which lists the
+  stack. A refusal is the CLI's, by its reason,
   through the offers (`not_git_repository`, `no_origin_remote` and `no_commit` say the CLI's message), and comes before
-  the form asks anything; a create the API refuses (a member who is no org admin asking for a stack of the
-  organization, a cluster whose setup grants no Cluster administration) says the API's message as the CLI ends on it.
-- The one stack pick (`stacks/stack-pick.ts`) lists `stack list --source <root>` and is on screen while the list is
-  read; a list that cannot be read closes it and is shown with the ways out its reason names, and a root with no stack
+  the form asks anything; a create the API refuses says the API's message as the CLI ends on it.
+- The one stack pick (`stacks/stack-pick.ts`) lists `stack list --source <root>`, each stack saying whose it is with
+  no team selected, and is on screen while the list is read; a list that cannot be read closes it and is shown with the ways out its reason names, and a root with no stack
   closes it and says "No stack is deployed from <root> yet. Create one in the Stacks view." No pick is shown empty.
 - **Import Existing Resources** (`stacks/import-resources.ts`) is a stack command the host draws: the canvas's
   source-refused banner offers it beside Convert on the panel's root, and **Lace: Import Existing Resources**

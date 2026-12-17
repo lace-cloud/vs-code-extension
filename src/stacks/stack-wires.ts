@@ -51,6 +51,7 @@ import { registryReads } from '../registry/registry-reads';
 import { notice, type OfferActions, offersFor } from '../vscode/offers';
 import { pickFrom } from '../vscode/pick';
 import { type RunProgressApi, runUnderProgress } from '../vscode/run-progress';
+import { everyPage, listScope, ownerIn } from './stack-owner';
 import {
   fromModuleVersion,
   type ModuleVersion,
@@ -262,15 +263,8 @@ export type StackWires = {
 // every team the developer reads and, for an org admin, the organization's
 // own; the stacks deployed from a directory and those made from a Registry
 // module's version alike.
-export async function listedStacks(home: Pick<CommandsPort, 'invoke'>): Promise<Stack[]> {
-  const all: Stack[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await commandDocument(home, 'stack list', cursor === undefined ? {} : { cursor });
-    all.push(...page.items);
-    cursor = page.hasMore ? (page.nextCursor ?? undefined) : undefined;
-  } while (cursor !== undefined);
-  return all;
+export function listedStacks(home: Pick<CommandsPort, 'invoke'>): Promise<Stack[]> {
+  return everyPage('stack list', (page) => commandDocument(home, 'stack list', page));
 }
 
 export function stackWires(options: StackWiresOptions): StackWires {
@@ -297,20 +291,23 @@ export function stackWires(options: StackWiresOptions): StackWires {
     notice(api, offers, 'error', failureText(error), offersFor(failureOf(error)));
 
   // The stack whose output `input` of `stack` reads: a pick of the other
-  // stacks `stack list` lists, on screen while they are listed.
+  // stacks `stack list` lists, on screen while they are listed, each saying
+  // whose it is where the list spans the organization, as the list's TEAM
+  // column does with no team selected.
   async function pickUpstream(stack: Stack, input: string): Promise<Stack | undefined> {
     const chosen = await pickFrom(
       api.window,
       commands
         .anywhere()
-        .then(listedStacks)
-        .then((items) => items.filter((each) => each.id !== stack.id))
-        .then((items) => ({
-          items: items.map((each) => ({
-            label: each.name,
-            description: stackDescription(each, false),
-            stack: each,
-          })),
+        .then((home) => Promise.all([listedStacks(home), listScope(home)]))
+        .then(([items, scope]) => ({
+          items: items
+            .filter((each) => each.id !== stack.id)
+            .map((each) => ({
+              label: each.name,
+              description: stackDescription(each, false, [], ownerIn(scope, each)),
+              stack: each,
+            })),
           none: () =>
             void api.window.showInformationMessage('There is no other stack to wire from.'),
         })),

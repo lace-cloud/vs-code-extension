@@ -139,11 +139,14 @@ it runs **Lace: Select Organization** to switch it.
   file you are editing, or comes forward, without taking focus, so you see the edit land.
 - **Create Stack** (☰) on a row, on each of its other versions, and in module detail's header makes a stack from
   that version (`lace stack create --source-module`): it asks for the new stack's slug, then for the cloud connection
-  it deploys through, as the Stacks view's **Create Stack** does, and creates it under a progress notification: in
-  your selected team, or, with no team selected, as a stack of the organization, which only an org admin creates.
-  The notification and both prompts say which before anything is created, and the notice that follows says whose
-  stack was made. A runner plans such a stack with the inputs it stores; the Stacks view lists it under
-  **From the Registry**.
+  it deploys through, one of your selected team's connections, as the Stacks view's **Create Stack** does, and
+  creates it in that team under a progress notification. The notification and both prompts name the team before
+  anything is created, and the notice that follows names the team of the stack Lace made. With no team selected,
+  `lace stack create` asks for a stack of the organization, the one that administers a cloud account: only an org
+  admin creates it, and it deploys through that account's own connection, which `lace account list` lists and the
+  extension cannot offer. So with no team selected Create Stack creates nothing: it says so before it asks anything,
+  with the `lace stack create --source-module … --connection` command that creates one. A runner plans a stack made
+  from a version with the inputs it stores; the Stacks view lists it under **From the Registry**.
 - A version the registry has deprecated is marked **Deprecated**, in your theme's warning colour, wherever it is
   listed: on its row, among a row's versions, and in module detail's header, **Details** and **Versions**; a tooltip,
   the Add Module to Canvas pick, the version line of the **Examples** tab, the progress notification
@@ -226,14 +229,14 @@ module, picks another.
   has the CLI read the module's git repository (`lace stack validate`), and a repository the CLI refuses (not a git
   repository, no `origin` remote, no commit yet) is told in the CLI's words before anything is asked; otherwise it asks
   for the new stack's slug, proposing the module directory's name, then for the cloud connection it deploys through,
-  picked from the connections `lace connection list` lists, each by its name and where it reaches in
-  the cloud's own words, with the reason its last check gave when it gave one, and creates it under a progress
-  notification. The stack is your selected team's, or, with no team selected, the organization's, which only an org
-  admin creates: the notification and both prompts say which ("Create stack in team platform", "Create stack of the
-  organization") before anything is created, and a create Lace refuses (a member who is no org admin, a cluster whose
-  setup does not grant Cluster administration) is told in Lace's words. The stack is bound to the module's place in
-  its git repository, and the view lists it. A list with no cloud connection yet says so, with **Open Portal**, where
-  connections are made. While the module has no
+  picked from your selected team's connections as `lace connection list` lists them, each by its name and where it
+  reaches in the cloud's own words, with the reason its last check gave when it gave one, and creates it under a
+  progress notification. The stack is your selected team's: the notification and both prompts name the team ("Create
+  stack in team platform") before anything is created, and a create Lace refuses is told in Lace's words. With no
+  team selected it creates nothing and says why before it asks anything: `lace stack create` would ask for a stack
+  of the organization, which runs a published module release, never a module directory; select a team first. The
+  stack is bound to the module's place in its git repository, and the view lists it. A team with no cloud connection
+  yet is told so, with **Open Portal**, where connections are made. While the module has no
   stack and stacks made from a Registry module's version fill the view, **Create Stack** is in the view's title bar.
   **Preview**, **Apply** and **Scan for Drift** from the Command Palette on a module with no stack say to create one
   in the Stacks view.
@@ -258,7 +261,8 @@ The organization and team every scoped command runs in are the CLI's own selecti
 `lace team use`, so a terminal and VS Code always agree. **Lace: Select Organization** picks an organization and goes on
 to its team; **Lace: Select Team** picks a team of the current organization, or **No team**, the organization itself,
 which runs `lace team clear`: commands then act in the organization, so the Stacks view lists the stacks of every team
-you read and **Create Stack** makes a stack of the organization. For an organization with no team it offers **Open
+you read, and its picks of a stack say whose each is. **Create Stack** needs a team selected: a stack of the
+organization is created with `lace stack create` in a terminal. For an organization with no team it offers **Open
 Portal** on the page that makes one. The status bar shows the selection, the organization alone while no team is
 selected, when its tooltip says commands act in the organization; clicking it selects a team,
 or an organization while none is selected. When `LACE_ORGANIZATION` or `LACE_TEAM` is set in the engine's environment,

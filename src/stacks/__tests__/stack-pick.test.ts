@@ -9,7 +9,7 @@ import { fakeQuickPicks } from '../../vscode/__tests__/fake-quick-pick';
 import type { OfferActions } from '../../vscode/offers';
 import { stackPick } from '../stack-pick';
 import { stackRef } from '../stack-rows';
-import { memento, stack, stacks } from './stack-fixtures';
+import { memento, stack, stacks, teams } from './stack-fixtures';
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -20,7 +20,11 @@ function setup(
   scripts: Parameters<typeof fakeCommands>[0],
   options: { pick?: string; answer?: string } = {},
 ) {
-  const commands = fakeCommands(scripts);
+  // The team `platform` is selected, unless the test says otherwise.
+  const commands = fakeCommands({
+    'team current': { documents: [{ slug: 'platform', source: 'config' }] },
+    ...scripts,
+  });
   const messages: { level: string; text: string; buttons: string[] }[] = [];
   const message = (level: string) =>
     vi.fn(async (text: string, ...buttons: Button[]) => {
@@ -67,6 +71,7 @@ describe('the stack pick', () => {
     expect(await t.pickStack(prod, 'import into')).toEqual(stackRef(stack('stk_2', 'qa')));
     expect(t.commands.invoked).toEqual([
       { cwd: '/home/dev', path: 'stack list', args: { source: fsPath('/work/repo/infra/prod') } },
+      { cwd: '/home/dev', path: 'team current', args: {} },
     ]);
     const [pick] = t.picks;
     expect(pick.items.map(({ label, description }) => ({ label, description }))).toEqual([
@@ -74,6 +79,32 @@ describe('the stack pick', () => {
       { label: 'Qa', description: 'qa' },
     ]);
     expect(pick.placeholder).toBe('The stack deployed from infra/prod to import into');
+  });
+
+  // With no team selected `stack list --source` lists the stacks of every
+  // team the developer reads that deploy the directory. Catches two teams'
+  // stacks of one name listed alike, with nothing to tell them apart by.
+  test('with no team selected, says whose each stack is, as stack list does in its TEAM column', async () => {
+    const t = setup(
+      {
+        'stack list': {
+          documents: [
+            stacks(
+              { ...stack('stk_1', 'prod'), teamId: 'team_platform' },
+              { ...stack('stk_2', 'prod'), teamId: 'team_data' },
+            ),
+          ],
+        },
+        'team current': { documents: [{ slug: null, source: null }] },
+        'team list': { documents: [teams('platform', 'data')] },
+      },
+      { pick: 'prod' },
+    );
+    await t.pickStack(prod, 'preview');
+    expect(t.picks[0].items.map(({ label, description }) => ({ label, description }))).toEqual([
+      { label: 'Prod', description: 'prod · platform' },
+      { label: 'Prod', description: 'prod · data' },
+    ]);
   });
 
   test('names a stack whose name is its slug once', async () => {

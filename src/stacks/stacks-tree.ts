@@ -42,9 +42,12 @@
 // the view's root, under a progress notification until its run ends
 // (`runUnderProgress`), titled, as its prompts are, with whose stack it
 // makes (`createsWords`): the selected team's, as `lace team current`
-// reports it before the run, or the organization's. The runner's form asks
-// for what `stack create` needs; the package's notice says the stack was
-// created, and its tick reads the tree again, which lists it.
+// reports it before the run. With no team selected `stack create` would ask
+// for a stack of the organization, which the API admits from a published
+// module release alone, never a directory: Create Stack says so before it
+// asks anything, and runs nothing. The runner's form asks for what `stack
+// create` needs; the package's notice says the stack was created, and its
+// tick reads the tree again, which lists it.
 //
 // A stack made from a Registry module's version lists, before its runs, the
 // inputs its version declares and the inputs it wires or has not applied yet
@@ -137,7 +140,14 @@ import { onDidEndLaceCommand } from '../vscode/lace-command-lines';
 import { type OfferActions, runNotice } from '../vscode/offers';
 import { runUnderProgress } from '../vscode/run-progress';
 import type { RunOutput } from './run-output';
-import { createsWords, ownerWords, selectedTeam, type TeamSlugs, teamSlugs } from './stack-owner';
+import {
+  createsWords,
+  NO_ORGANIZATION_STACK_OF_A_DIRECTORY,
+  ownerWords,
+  selectedTeam,
+  type TeamSlugs,
+  teamSlugs,
+} from './stack-owner';
 import type { PickStack } from './stack-pick';
 import {
   admittedLines,
@@ -1007,6 +1017,10 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
         if (!root) return;
         const of = root;
         const team = await selectedTeam(await commands.anywhere());
+        if (team === null) {
+          void api.window.showWarningMessage(NO_ORGANIZATION_STACK_OF_A_DIRECTORY);
+          return;
+        }
         const create = {
           ...BINDINGS.create,
           label: `${BINDINGS.create.label} ${createsWords(team)}`,

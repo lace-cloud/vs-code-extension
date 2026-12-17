@@ -7,19 +7,31 @@
 // until its run ends (`runUnderProgress`). The runner's form asks for what
 // `stack create` needs beyond the version, the slug and the connection, with
 // the prompts Create Stack's form asks with (`formAnswerer`). The stack is the
-// selected team's, or, with no team selected, the organization's, as Create
-// Stack's is: the team `lace team current` reports is read before the run,
-// and the run's title, which its progress and its prompts carry, says whose
-// stack it makes (`createsWords`). It reads no directory, so it runs in the
-// developer's home. Its notice says the stack was created and whose it is,
-// by the stack the CLI answers, and its tick reads the Stacks tree again,
-// which lists the stack under From the Registry.
+// selected team's: the team `lace team current` reports is read before the
+// run, and the run's title, which its progress and its prompts carry, says
+// whose stack it makes (`createsWords`). With no team selected `stack
+// create` would ask for a stack of the organization, which deploys through a
+// cloud account's own connection, one `lace account list` lists and the
+// connection prompt cannot: it says so before it asks anything, naming the
+// command that creates one, and runs nothing. It reads no directory, so it
+// runs in the developer's home. Its notice says the stack was created and
+// whose it is, by the team of the stack the CLI answers (`teamId`), named
+// from the organization's teams read before the run, and its tick reads the
+// Stacks tree again, which lists the stack under From the Registry.
 import { type ActionContribution, defineCommand } from '@lace-cloud/canvas/engine';
+import type * as vscode from 'vscode';
 import type { CommandsMapping } from '../engine/commands-mapping';
 import type { RunnerHost } from '../engine/runner-host';
 import { moduleKey, type PlacedModule } from '../protocol/registry-protocol';
 import { type RunProgressApi, runUnderProgress } from '../vscode/run-progress';
-import { createsWords, selectedTeam } from './stack-owner';
+import {
+  createsWords,
+  noOrganizationStackOf,
+  ownerWords,
+  selectedTeam,
+  type TeamSlugs,
+  teamSlugs,
+} from './stack-owner';
 
 // Makes a stack from a module at one of its versions.
 export type CreateStack = (module: PlacedModule) => Promise<void>;
@@ -30,13 +42,15 @@ export type CreateStack = (module: PlacedModule) => Promise<void>;
 export const moduleRelease = ({ author, name, system, version }: PlacedModule): string =>
   `module/${author}/${name}/${system}@${version}`;
 
-// Create Stack on `module` with `team` selected, or none: `stack create`
-// from its release, the slug and the connection left to the runner's form.
-// The stack the CLI answers says whose it is: the organization's when it has
-// no team, else the selected team's, named by its id where none was read.
+// Create Stack on `module` with `team` selected: `stack create` from its
+// release, the slug and the connection left to the runner's form. Its notice
+// says whose the stack the CLI answers is, by that stack's own `teamId`,
+// whatever team was selected when the run began: its team by the slug
+// `teams` holds for it, else its id, or the words for a stack of no team.
 export function stackFromVersionAction(
   module: PlacedModule,
-  team: string | null,
+  team: string,
+  teams: TeamSlugs,
 ): ActionContribution {
   const release = moduleRelease(module);
   return {
@@ -52,8 +66,9 @@ export function stackFromVersionAction(
       result: {
         kind: 'notify',
         consume: (rt, e) => {
-          const made = e.teamId === null ? null : (team ?? e.teamId);
-          rt.ports.presenter.notify('info', `Created stack ${e.slug} ${createsWords(made)}`);
+          const owner = ownerWords(e, teams);
+          const whose = e.teamId === null ? `: ${owner}` : ` ${createsWords(owner)}`;
+          rt.ports.presenter.notify('info', `Created stack ${e.slug}${whose}`);
         },
       },
     }),
@@ -61,12 +76,18 @@ export function stackFromVersionAction(
 }
 
 export function stackFromVersion(
-  api: RunProgressApi,
+  api: RunProgressApi & { window: Pick<typeof vscode.window, 'showWarningMessage'> },
   commands: Pick<CommandsMapping, 'anywhere'>,
   runner: Pick<RunnerHost, 'run'>,
 ): CreateStack {
   return async (module) => {
-    const team = await selectedTeam(await commands.anywhere());
-    await runUnderProgress(api, runner, stackFromVersionAction(module, team), {});
+    const home = await commands.anywhere();
+    const team = await selectedTeam(home);
+    if (team === null) {
+      void api.window.showWarningMessage(noOrganizationStackOf(moduleRelease(module)));
+      return;
+    }
+    const teams = await teamSlugs(home);
+    await runUnderProgress(api, runner, stackFromVersionAction(module, team, teams), {});
   };
 }
