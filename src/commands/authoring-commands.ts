@@ -341,9 +341,12 @@ export function authoringCommands(options: AuthoringCommandsOptions): ModuleComm
   }
 
   // A report of the root: in Problems through the root's session when this
-  // window holds it, else a notification with Show Report. `undone`, what
-  // the command left to do before the tree is committed or run, is said
-  // after the report at warn, wherever the report lands.
+  // window holds it, else a notification with Show Report, at warn when a
+  // diagnostic is an error or a warning and as information when none is (a
+  // scan's note that tfsec may not evaluate a value passed between modules is
+  // information). `undone`, what the command left to do before the tree is
+  // committed or run, is said after the report at warn, wherever the report
+  // lands.
   async function showReport(
     root: AuthoringRoot,
     summary: string,
@@ -365,9 +368,12 @@ export function authoringCommands(options: AuthoringCommandsOptions): ModuleComm
     }
     const text = undone === undefined ? report : `${report} ${undone.said}`;
     const buttons = [...(undone ? [undone.button] : []), ...(held ? [] : [SHOW_REPORT])];
-    const answer = await (diagnostics.length === 0 && undone === undefined
-      ? api.window.showInformationMessage(text, ...buttons)
-      : api.window.showWarningMessage(text, ...buttons));
+    const warns =
+      undone !== undefined ||
+      diagnostics.some(({ severity }) => severity === 'error' || severity === 'warning');
+    const answer = await (warns
+      ? api.window.showWarningMessage(text, ...buttons)
+      : api.window.showInformationMessage(text, ...buttons));
     if (undone && answer === undone.button) {
       await undone.run();
       return;

@@ -43,9 +43,12 @@ describe('the inputs of a stack made from a module version', () => {
   // the version does not declare hidden, which leaves it with no Unwire.
   test('are the declared inputs in their order, each with its wire, then the undeclared wired ones by name', () => {
     const inputs = stackInputs([declared('zone_id'), declared('ttl')], {
-      zeta: { stack: 'stk_z', output: 'z' },
-      zone_id: { stack: 'stk_z', output: 'zone_id' },
-      alpha: { stack: 'stk_z', output: 'a' },
+      wires: {
+        zeta: { stack: 'stk_z', output: 'z' },
+        zone_id: { stack: 'stk_z', output: 'zone_id' },
+        alpha: { stack: 'stk_z', output: 'a' },
+      },
+      unappliedInputs: [],
     });
     expect(inputs.map(({ name, wire }) => [name, wire?.output])).toEqual([
       ['zone_id', 'zone_id'],
@@ -53,7 +56,23 @@ describe('the inputs of a stack made from a module version', () => {
       ['alpha', 'a'],
       ['zeta', 'z'],
     ]);
-    expect(stackInputs([declared('ttl')], null).map(({ name }) => name)).toEqual(['ttl']);
+    const alone = stackInputs([declared('ttl')], { wires: null, unappliedInputs: [] });
+    expect(alone.map(({ name }) => name)).toEqual(['ttl']);
+  });
+
+  // Catches an input removed from the stack since its last apply left out
+  // because the version does not declare it and nothing wires it, or an
+  // input both wired and not applied yet listed twice.
+  test('list, among the undeclared ones by name, each the stack has not applied yet, wired or not, once', () => {
+    const inputs = stackInputs([declared('zone_id')], {
+      wires: { zeta: { stack: 'stk_z', output: 'z' } },
+      unappliedInputs: ['gone', 'zeta', 'zone_id'],
+    });
+    expect(inputs.map(({ name, wire }) => [name, wire?.output])).toEqual([
+      ['zone_id', undefined],
+      ['gone', undefined],
+      ['zeta', 'z'],
+    ]);
   });
 
   // Catches a row that names a wire by an id where the slug is known, or
@@ -103,6 +122,65 @@ describe('the inputs of a stack made from a module version', () => {
     expect(look).toMatchObject({ description: 'set on the stack', contextValue: 'laceInput' });
   });
 
+  // Catches a row that says an input as applied while the stack holds it
+  // otherwise than its last apply carried, or that draws an input removed
+  // since then as one never set, in words `lace stack describe` does not use.
+  test('an input the stack has not applied yet says so after its wire or its value, as stack describe prints it, and one removed says it was removed', () => {
+    const pending: Stack = {
+      ...dns,
+      wires: { zone_id: { stack: 'stk_z', output: 'zone_id' } },
+      variables: { ttl: 60 },
+      unappliedInputs: ['records', 'ttl', 'zone_id'],
+    };
+    const slugOf = (id: string) => (id === 'stk_z' ? 'zone' : undefined);
+    const wired = inputLook(
+      {
+        name: 'zone_id',
+        declared: declared('zone_id'),
+        wire: { stack: 'stk_z', output: 'zone_id' },
+      },
+      pending,
+      slugOf,
+    );
+    expect(wired).toMatchObject({
+      description: 'wired to zone.zone_id, not applied yet',
+      contextValue: 'laceInput wired',
+    });
+    expect(wired.tooltip.split('\n')).toContain('Wired to zone.zone_id, not applied yet');
+    const set = inputLook({ name: 'ttl', declared: declared('ttl') }, pending, slugOf);
+    expect(set).toMatchObject({
+      description: 'set on the stack, not applied yet',
+      contextValue: 'laceInput',
+    });
+    const removed = inputLook({ name: 'records', declared: declared('records') }, pending, slugOf);
+    expect(removed).toMatchObject({
+      description: 'removed from the stack, not applied yet',
+      icon: 'symbol-variable',
+      contextValue: 'laceInput',
+    });
+    expect(removed.tooltip.split('\n')).toContain('Removed from the stack, not applied yet');
+  });
+
+  // Catches an undeclared input that nothing wires told that a plan refuses
+  // its wire, which it does not have.
+  test('an undeclared input removed from the stack names the version, and no wire a plan refuses', () => {
+    const look = inputLook(
+      { name: 'legacy' },
+      { ...dns, unappliedInputs: ['legacy'] },
+      () => undefined,
+    );
+    expect(look.description).toBe(
+      'removed from the stack, not applied yet · not declared by acme/dns/cloudflare v1.2.0',
+    );
+    expect(look.tooltip).toBe(
+      [
+        'Input: legacy',
+        'Removed from the stack, not applied yet',
+        'Not declared by acme/dns/cloudflare v1.2.0',
+      ].join('\n'),
+    );
+  });
+
   test('an undeclared input and the Inputs row name the version as the Registry writes it, never the terraform form the source carries', () => {
     const legacy = inputLook(
       { name: 'legacy', wire: { stack: 'stk_gone', output: 'old' } },
@@ -113,7 +191,7 @@ describe('the inputs of a stack made from a module version', () => {
       'wired to stk_gone.old · not declared by acme/dns/cloudflare v1.2.0',
     );
     expect(inputsLook(dns).tooltip).toBe(
-      'The inputs acme/dns/cloudflare v1.2.0 declares, and the inputs the stack wires',
+      'The inputs acme/dns/cloudflare v1.2.0 declares, and those the stack wires or has not applied yet',
     );
   });
 });

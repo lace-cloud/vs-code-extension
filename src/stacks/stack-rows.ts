@@ -193,14 +193,21 @@ function planLine({
       ];
 }
 
+// The label of the message a Run records, as `lace run get` labels it: a
+// note where the Run was cancelled, whose message says why it ended or what
+// its cancel may have left behind; an error anywhere else, where it says why
+// the Run failed.
+const messageLabel = ({ status }: Run): string => (status === 'cancelled' ? 'Note' : 'Error');
+
 // A run row: its kind in words and its id, its status in the words of its
 // kind, each as `run list` prints them (`kindWords`: "destroy Run";
 // `statusWords`: "auto-destroying" for a destroy's `auto_apply`), never a
-// code, and its plan's Plan line once it is planned (`planLine`); its icon is
-// read from the status code. Its actions follow its `contextValue`, a list of
-// tokens: `ended` once its document says when it completed (`completedAt`,
-// set when a run of any kind reaches its end), else `running`; `portal` when
-// the CLI gave it its page.
+// code, its plan's Plan line once it is planned (`planLine`), and the message
+// it records under its label (`messageLabel`); its icon is read from the
+// status code. Its actions follow its `contextValue`, a list of tokens:
+// `ended` once its document says when it completed (`completedAt`, set when a
+// run of any kind reaches its end), else `running`; `portal` when the CLI
+// gave it its page.
 export function runLook(run: Run): RowLook {
   return {
     label: `${run.kindWords} · ${run.id.slice(0, 12)}`,
@@ -212,7 +219,7 @@ export function runLook(run: Run): RowLook {
       ...planLine(run).map((line) => `Plan: ${line}`),
       `Started: ${run.startedAt ?? 'not yet'}`,
       ...(run.completedAt ? [`Completed: ${run.completedAt}`] : []),
-      ...(run.errorMessage ? [`Error: ${run.errorMessage}`] : []),
+      ...(run.errorMessage ? [`${messageLabel(run)}: ${run.errorMessage}`] : []),
     ].join('\n'),
     icon: STATUS_ICONS[run.status] ?? 'circle-outline',
     contextValue: [

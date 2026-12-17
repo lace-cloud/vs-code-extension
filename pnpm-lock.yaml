@@ -9,23 +9,23 @@ importers:
   .:
     dependencies:
       '@lace-cloud/canvas':
-        specifier: 0.55.0
-        version: 0.55.0(@types/react-dom@18.3.7(@types/react@18.3.28))(@types/react@18.3.28)(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)
+        specifier: 0.57.0
+        version: 0.57.0(@types/react-dom@18.3.7(@types/react@18.3.28))(@types/react@18.3.28)(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)
       '@lace-cloud/chat-core':
-        specifier: 0.55.0
-        version: 0.55.0(@types/react-dom@18.3.7(@types/react@18.3.28))(@types/react@18.3.28)(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)
+        specifier: 0.57.0
+        version: 0.57.0(@types/react-dom@18.3.7(@types/react@18.3.28))(@types/react@18.3.28)(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)
       '@lace-cloud/design-tokens':
-        specifier: 0.55.0
-        version: 0.55.0
+        specifier: 0.57.0
+        version: 0.57.0
       '@lace-cloud/host':
-        specifier: 0.55.0
-        version: 0.55.0
+        specifier: 0.57.0
+        version: 0.57.0
       '@lace-cloud/proto':
-        specifier: 0.55.0
-        version: 0.55.0
+        specifier: 0.57.0
+        version: 0.57.0
       '@lace-cloud/ui':
-        specifier: 0.55.0
-        version: 0.55.0(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)
+        specifier: 0.57.0
+        version: 0.57.0(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -561,23 +561,23 @@ packages:
     peerDependencies:
       tslib: '2'
 
-  '@lace-cloud/canvas@0.55.0':
-    resolution: {integrity: sha512-RbKq0VjT8edxdCGjxiXQG84rRBdgrZGMxwxSOQIGNp/Izlt0qxJ6ZkFSsRjS3iTI3TJ+KOExHYxRUqkq5i71tQ==}
+  '@lace-cloud/canvas@0.57.0':
+    resolution: {integrity: sha512-IQlSoMcBx/bkdZlPPbtj1MiO9uGx8V0vaAsNKFHGKZIxg0TeK9NyzMmo2tw0RDWYylmFp/8gRTC+Y5jP3pEfUQ==}
 
-  '@lace-cloud/chat-core@0.55.0':
-    resolution: {integrity: sha512-5uxC8DC2BlE1Exu2gMsXCs1pDKXk7M98DiMOfDWFeoh+hjZ1ZeatgGe4rGM8Zz8rC7FYLN523G8P+hr7jKbNeA==}
+  '@lace-cloud/chat-core@0.57.0':
+    resolution: {integrity: sha512-NrGWySp7VeWn8tn2aY0GBx7qHz4t015X+GdoE1IosqLQ/gTcdhMuqIq352TdxpuWM4oKWfVKSUu/KHdQHo9uRw==}
 
-  '@lace-cloud/design-tokens@0.55.0':
-    resolution: {integrity: sha512-FzvKXH6MMpIoq0w/KnikW5B9/qaLpAE68hFC2F5UDqpD2bzNVmuq+uYWDi14/BEb6K3lSp87hf/rHJCmoLxN+Q==}
+  '@lace-cloud/design-tokens@0.57.0':
+    resolution: {integrity: sha512-cgCjRj3bRBJ00HaaxPlvM1z3sR5Ef8KwmX9BAheS5BUMTwmvE5wSIbg1jpp8gClus9LWttNayf4NHkSQfWxQng==}
 
-  '@lace-cloud/host@0.55.0':
-    resolution: {integrity: sha512-dNCVXWKaa0zb7BJCvnvPg3lUD3/xGPdwubH0QhhxTfwjWDilwfigCUgGm8fhtqJ25XDUOBN1ogNVt6e460/ZHQ==}
+  '@lace-cloud/host@0.57.0':
+    resolution: {integrity: sha512-Es42ki2M3VmefVwaJcVG9hdOHWcQRSmpLCB8uf1/NIuGIvltAKKgQX10rxSaFZd5wn7ZnbB1ySvuciPuRTlKMw==}
 
-  '@lace-cloud/proto@0.55.0':
-    resolution: {integrity: sha512-tJ98zffbDe2tbd4zZM/avQT65lsmiG7iKnPGQ+MpU7OcaYWpHQ2Ov8itjNE7U1yJKqruQ9Lh06O8ZV9+adwdSA==}
+  '@lace-cloud/proto@0.57.0':
+    resolution: {integrity: sha512-hswZVIVlOWLlSkc3OdCARmir+hvJ5DRLrh7DkBI46AzOqxOndCS/SvYc8M4EmYQuAwH1DScUXQPT43mKQtotXg==}
 
-  '@lace-cloud/ui@0.55.0':
-    resolution: {integrity: sha512-Zq4llD1lhKMGR4G2wfx4rNhXuadgahB3GYYOh8zHplc3reLfKxz5NNz8s6bGxxXfTdcQZxVzdnaGeigTeM8cXg==}
+  '@lace-cloud/ui@0.57.0':
+    resolution: {integrity: sha512-soRtqSjjXiI6a8TJtlmB0SPijh5oRJPQzv39qQGwTR0IAOwktMsH4IGci3vRBAxoHC0IzXO9Ccrg3ylx0/L3xQ==}
     peerDependencies:
       framer-motion: ^12.38.0
       react-markdown: ^10.1.0
@@ -3814,11 +3814,11 @@ snapshots:
       '@jsonjoy.com/codegen': 17.67.0(tslib@2.9.1)
       tslib: 2.9.1
 
-  '@lace-cloud/canvas@0.55.0(@types/react-dom@18.3.7(@types/react@18.3.28))(@types/react@18.3.28)(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)':
+  '@lace-cloud/canvas@0.57.0(@types/react-dom@18.3.7(@types/react@18.3.28))(@types/react@18.3.28)(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)':
     dependencies:
       '@bufbuild/protobuf': 2.16.0
-      '@lace-cloud/proto': 0.55.0
-      '@lace-cloud/ui': 0.55.0(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)
+      '@lace-cloud/proto': 0.57.0
+      '@lace-cloud/ui': 0.57.0(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)
       '@xyflow/react': 12.12.1(@types/react-dom@18.3.7(@types/react@18.3.28))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
@@ -3833,10 +3833,10 @@ snapshots:
       - rehype-sanitize
       - remark-gfm
 
-  '@lace-cloud/chat-core@0.55.0(@types/react-dom@18.3.7(@types/react@18.3.28))(@types/react@18.3.28)(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)':
+  '@lace-cloud/chat-core@0.57.0(@types/react-dom@18.3.7(@types/react@18.3.28))(@types/react@18.3.28)(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)':
     dependencies:
-      '@lace-cloud/canvas': 0.55.0(@types/react-dom@18.3.7(@types/react@18.3.28))(@types/react@18.3.28)(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)
-      '@lace-cloud/proto': 0.55.0
+      '@lace-cloud/canvas': 0.57.0(@types/react-dom@18.3.7(@types/react@18.3.28))(@types/react@18.3.28)(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)
+      '@lace-cloud/proto': 0.57.0
     transitivePeerDependencies:
       - '@types/react'
       - '@types/react-dom'
@@ -3847,21 +3847,21 @@ snapshots:
       - rehype-sanitize
       - remark-gfm
 
-  '@lace-cloud/design-tokens@0.55.0': {}
+  '@lace-cloud/design-tokens@0.57.0': {}
 
-  '@lace-cloud/host@0.55.0':
+  '@lace-cloud/host@0.57.0':
     dependencies:
       '@bufbuild/protobuf': 2.16.0
       '@grpc/grpc-js': 1.14.7
-      '@lace-cloud/proto': 0.55.0
+      '@lace-cloud/proto': 0.57.0
 
-  '@lace-cloud/proto@0.55.0':
+  '@lace-cloud/proto@0.57.0':
     dependencies:
       '@bufbuild/protobuf': 2.16.0
 
-  '@lace-cloud/ui@0.55.0(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)':
+  '@lace-cloud/ui@0.57.0(react-markdown@10.1.0(@types/react@18.3.28)(react@18.3.1))(remark-gfm@4.0.1)':
     dependencies:
-      '@lace-cloud/design-tokens': 0.55.0
+      '@lace-cloud/design-tokens': 0.57.0
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
     optionalDependencies:

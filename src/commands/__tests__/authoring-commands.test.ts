@@ -623,6 +623,48 @@ describe('Scan', () => {
       ['Scanned infra/prod with tfsec, 0 diagnostics.', 'Show Report'],
     ]);
   });
+
+  // The note `lace module scan` reports at the first argument of a module
+  // call that reads another module's output: tfsec may not evaluate it.
+  const WIRED_VALUES = {
+    severity: 'info',
+    message:
+      'tfsec may not evaluate a value passed from one module to another, so an issue that depends on it can be missed',
+    file: 'main.tf',
+    line: 12,
+  };
+
+  // Catches a clean scan of a module whose calls pass values between them
+  // warned as though tfsec found an issue, or its note kept out of Show Report.
+  test('that reports information alone shows it as information, and Show Report writes it', async () => {
+    const { table, api, log } = setup(
+      { 'module scan': scanned([WIRED_VALUES]) },
+      { answer: 'Show Report' },
+    );
+    await table[SCAN_MODULE]();
+    expect(api.window.showWarningMessage).not.toHaveBeenCalled();
+    expect(shownBy(api.window.showInformationMessage)).toEqual([
+      ['Scanned infra/prod with tfsec 1.28.14, 1 diagnostic.', 'Show Report'],
+    ]);
+    expect(log.appendLine.mock.calls.map(([line]) => line)).toEqual([
+      'Scanned infra/prod with tfsec 1.28.14, 1 diagnostic.',
+      `  ${fsPath(`${PROD}/main.tf`)}:12:1: info: ${WIRED_VALUES.message}`,
+    ]);
+  });
+
+  // Catches information beside an issue taking the issue's warning away.
+  test('warns when a diagnostic beside the information is an error or a warning', async () => {
+    for (const severity of ['error', 'warning']) {
+      const { table, api } = setup({
+        'module scan': scanned([WIRED_VALUES, { ...FINDING, severity }]),
+      });
+      await table[SCAN_MODULE]();
+      expect(api.window.showInformationMessage).not.toHaveBeenCalled();
+      expect(shownBy(api.window.showWarningMessage)).toEqual([
+        ['Scanned infra/prod with tfsec 1.28.14, 2 diagnostics.', 'Show Report'],
+      ]);
+    }
+  });
 });
 
 describe('Lock Providers', () => {

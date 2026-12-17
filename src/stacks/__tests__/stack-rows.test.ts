@@ -281,6 +281,22 @@ describe("a run row's status", () => {
   });
 });
 
+describe("a run row's message", () => {
+  // Catches a cancelled Run's message, which says why it ended or what its
+  // cancel may have left behind, labelled an error where `lace run get`
+  // calls it a note, or a failed Run's message labelled a note.
+  test('is a note on a cancelled Run and an error on any other, as `lace run get` labels it', () => {
+    const lines = (status: string, errorMessage: string) =>
+      runLook({ ...run('run_1', status), errorMessage }).tooltip.split('\n');
+    const cancelled = lines('cancelled', 'Cancelled from the portal');
+    expect(cancelled).toContain('Note: Cancelled from the portal');
+    expect(cancelled.some((line) => line.startsWith('Error:'))).toBe(false);
+    const failed = lines('apply_failed', 'terraform apply exited 1');
+    expect(failed).toContain('Error: terraform apply exited 1');
+    expect(failed.some((line) => line.startsWith('Note:'))).toBe(false);
+  });
+});
+
 describe("a run row's plan", () => {
   // The row of a Run in `status` whose plan totals are, in Terraform's order,
   // what it imports, adds, changes and destroys: each null until it is

@@ -39,11 +39,11 @@
 // reads the tree again, which lists it.
 //
 // A stack made from a Registry module's version lists, before its runs, the
-// inputs its version declares and the inputs it wires (`stack-wires.ts`),
-// under Inputs: Wire on each, Unwire on each wired one, each the CLI's own
-// `stack update` run through the runner; the edit's tick reads the tree
-// again, and a read that finds a stack's wires, values or version changed
-// redraws its inputs.
+// inputs its version declares and the inputs it wires or has not applied yet
+// (`stack-wires.ts`), under Inputs: Wire on each, Unwire on each wired one,
+// each the CLI's own `stack update` run through the runner; the edit's tick
+// reads the tree again, as an apply's does, and a read that finds a stack's
+// wires, values, inputs not applied yet or version changed redraws its inputs.
 //
 // Selecting a stack picks it for the root, and the root's canvas draws its
 // badges; the tree redraws the row picked before and the row picked now.
@@ -249,10 +249,11 @@ export type StacksTreeOptions = {
 };
 
 // Whether a read changed what a stack's inputs draw: its wires, the values
-// set on it, or the version it is made from.
+// set on it, the inputs it has not applied yet (which an apply settles), or
+// the version it is made from.
 const sameInputs = (a: Stack, b: Stack): boolean =>
-  JSON.stringify([a.wires, a.variables, a.source]) ===
-  JSON.stringify([b.wires, b.variables, b.source]);
+  JSON.stringify([a.wires, a.variables, a.unappliedInputs, a.source]) ===
+  JSON.stringify([b.wires, b.variables, b.unappliedInputs, b.source]);
 
 // A stack row's place among the tree's rows: deployed from the root, or made
 // from a Registry module's version, then its stack's id.
@@ -698,13 +699,13 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
   }
 
   // The inputs of the stack of `of`, as its version declares them and as the
-  // stack wires them; when the version cannot be read, why, then the inputs
-  // the stack wires.
+  // stack wires them or has not applied them yet; when the version cannot be
+  // read, why, then the inputs the stack wires or has not applied yet.
   async function inputRows(of: StackRow): Promise<Row[]> {
     const version = versionOf(of.stack);
     if (version === undefined) return [];
     const rows = (declared: Parameters<typeof stackInputs>[0]): Row[] =>
-      stackInputs(declared, of.stack.wires).map((input) => ({ kind: 'input', of, input }));
+      stackInputs(declared, of.stack).map((input) => ({ kind: 'input', of, input }));
     try {
       return rows(await wires.declared(version));
     } catch (error) {
