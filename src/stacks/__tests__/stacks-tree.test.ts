@@ -2959,7 +2959,7 @@ describe("a stack made from a Registry module's version", () => {
 
     expect(drawn(t, rows).map(({ label }) => label)).toEqual(['zone_id', 'ttl']);
     expect(t.item(inputs).tooltip).toBe(
-      'The inputs acme/dns/cloudflare v1.2.0 declares, and the inputs the stack wires',
+      'The inputs acme/dns/cloudflare v1.2.0 declares, and those the stack wires or has not applied yet',
     );
     expect(t.commands.invoked.filter((call) => call.path === 'registry describe')).toEqual([
       {
@@ -2967,6 +2967,45 @@ describe("a stack made from a Registry module's version", () => {
         path: 'registry describe',
         args: { artifact: 'module/acme/dns/cloudflare', version: 'v1.2.0' },
       },
+    ]);
+  });
+
+  // Catches Inputs left saying "not applied yet" after an apply carried them:
+  // the apply's read changes no wire, value or version of the stack, only
+  // the inputs it has not applied.
+  test('an apply that carries the inputs it had not applied redraws its Inputs, which no longer say so', async () => {
+    let current: Stack = { ...dns(ZONE_WIRE, { ttl: 60 }), unappliedInputs: ['ttl', 'zone_id'] };
+    const t = setup({
+      root: prod,
+      scripts: {
+        ...prodListed,
+        ...described,
+        ...noRuns,
+        'stack apply': () => {
+          current = { ...current, unappliedInputs: [] };
+          return { documents: [applyResult()] };
+        },
+      },
+      made: () => ({ documents: [stacks(current, zone)] }),
+    });
+    const { row, inputs, rows } = await inputsOf(t);
+    expect(drawn(t, rows)).toEqual([
+      {
+        label: 'zone_id',
+        description: 'wired to zone.zone_id, not applied yet',
+        contextValue: 'laceInput wired',
+      },
+      { label: 'ttl', description: 'set on the stack, not applied yet', contextValue: 'laceInput' },
+    ]);
+
+    await t.command(STACK_COMMANDS.apply, row);
+    await settled();
+    await settled();
+
+    expect(t.redrawn.flat()).toContain(inputs);
+    expect(drawn(t, await t.children(inputs))).toEqual([
+      { label: 'zone_id', description: 'wired to zone.zone_id', contextValue: 'laceInput wired' },
+      { label: 'ttl', description: 'set on the stack', contextValue: 'laceInput' },
     ]);
   });
 

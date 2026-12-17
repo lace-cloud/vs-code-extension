@@ -10,8 +10,12 @@
 // it settles later and can be refused; a version read once is read from what
 // the window holds after), each with the output it is wired
 // to (the stack's `wires`) or the value set on it (`variables`), then each
-// input the stack wires that the version does not declare, which a plan
-// refuses until the wire is removed.
+// input the version does not declare that the stack wires, which a plan
+// refuses until the wire is removed, or holds otherwise than its last apply
+// carried. An input the stack holds otherwise than its last apply carried
+// (`unappliedInputs`) says so as `lace stack describe` does: `, not applied
+// yet` after its wire or its value, and `removed from the stack, not applied
+// yet` where the stack neither wires nor sets it.
 //
 // Wire (`lace stack update <stack> --wire <input>=<stack>.<output>`) picks
 // the stack whose output the input reads among the team's other stacks, as
@@ -67,21 +71,22 @@ export const versionOf = (stack: Stack): ModuleVersion | undefined =>
   fromModuleVersion(stack) ? stack.source : undefined;
 
 // The inputs of a stack made from a module version: each input `declared`
-// lists, in its order, with the output the stack wires it to, then each
-// input the stack wires that `declared` does not list, by name.
+// lists, in its order, with the output the stack wires it to, then, by name,
+// each input `declared` does not list that the stack wires or has not
+// applied yet (`unappliedInputs`), one removed from the stack among them.
 export function stackInputs(
   declared: readonly DeclaredInput[],
-  wires: Stack['wires'],
+  stack: Pick<Stack, 'wires' | 'unappliedInputs'>,
 ): StackInput[] {
-  const wired = wires ?? {};
+  const wired = stack.wires ?? {};
   const wireOf = (name: string) => (Object.hasOwn(wired, name) ? { wire: wired[name] } : {});
   const names = new Set(declared.map((input) => input.name));
+  const undeclared = new Set(
+    [...Object.keys(wired), ...stack.unappliedInputs].filter((name) => !names.has(name)),
+  );
   return [
     ...declared.map((input) => ({ name: input.name, declared: input, ...wireOf(input.name) })),
-    ...Object.keys(wired)
-      .filter((name) => !names.has(name))
-      .sort()
-      .map((name) => ({ name, ...wireOf(name) })),
+    ...[...undeclared].sort().map((name) => ({ name, ...wireOf(name) })),
   ];
 }
 
@@ -96,8 +101,10 @@ const wireWords = (
 const sentence = (words: string): string => `${words[0].toUpperCase()}${words.slice(1)}`;
 
 // An input row: its name; whether it is wired, and to what, or set on the
-// stack (`stack describe`'s words); and, for a wired input its version does
-// not declare, that the version does not. Its actions follow its
+// stack, then whether the stack has not applied it yet, an input it neither
+// wires nor sets being one removed from it (`stack describe`'s words); and,
+// for an input its version does not declare, that the version does not, and
+// for a wired one, that a plan refuses the wire. Its actions follow its
 // `contextValue`: `laceInput`, then `wired` while it is wired.
 export function inputLook(
   input: StackInput,
@@ -105,8 +112,15 @@ export function inputLook(
   slugOf: (id: string) => string | undefined,
 ): RowLook {
   const set = stack.variables !== null && Object.hasOwn(stack.variables, input.name);
-  const state =
+  const unapplied = stack.unappliedInputs.includes(input.name);
+  const held =
     input.wire !== undefined ? wireWords(input.wire, slugOf) : set ? 'set on the stack' : undefined;
+  const state =
+    held !== undefined
+      ? `${held}${unapplied ? ', not applied yet' : ''}`
+      : unapplied
+        ? 'removed from the stack, not applied yet'
+        : undefined;
   const version = versionOf(stack);
   const undeclared =
     input.declared === undefined && version !== undefined
@@ -127,7 +141,11 @@ export function inputLook(
       ...(state === undefined ? [] : [sentence(state)]),
       ...(undeclared === undefined
         ? []
-        : [`${sentence(undeclared)}: a plan refuses the wire until it is removed`]),
+        : [
+            input.wire === undefined
+              ? sentence(undeclared)
+              : `${sentence(undeclared)}: a plan refuses the wire until it is removed`,
+          ]),
     ].join('\n'),
     icon: input.wire === undefined ? 'symbol-variable' : 'plug',
     contextValue: input.wire === undefined ? 'laceInput' : 'laceInput wired',
@@ -141,7 +159,7 @@ export function inputsLook(stack: Stack): RowLook {
   return {
     label: 'Inputs',
     description: '',
-    tooltip: `The inputs ${declares} declares, and the inputs the stack wires`,
+    tooltip: `The inputs ${declares} declares, and those the stack wires or has not applied yet`,
     icon: 'symbol-parameter',
     contextValue: '',
   };
