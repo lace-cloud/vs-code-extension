@@ -19,8 +19,8 @@ diagnostics in the Problems panel, and adds palette commands for everything that
   the executable whose full path the setting `lace.binaryPath` names. On Windows that executable is `lace.exe`, and
   `where.exe lace` prints its path; the extension runs no `.cmd` or `.bat` shim, so name the `.exe`. In a remote window
   (Remote - SSH, WSL, a dev container, Codespaces) or `code serve-web`, the setting is the machine's: set it under the
-  **Remote** tab of Settings, to the CLI's path on that machine. The extension runs Lace CLI v2.76.4. It speaks engine
-  protocol 29, which Lace CLI v2.76.4 speaks, and reads the engine contract that release serves; a CLI of another
+  **Remote** tab of Settings, to the CLI's path on that machine. The extension runs Lace CLI v2.78.0. It speaks engine
+  protocol 31, which Lace CLI v2.78.0 speaks, and reads the engine contract that release serves; a CLI of another
   protocol or another contract is refused when the engine starts, and the extension says what to update.
 - The module's directory inside a git repository: Generate writes Terraform only there, and git is how you review what it
   wrote.
@@ -182,12 +182,15 @@ module, picks another.
 - A runner plans a stack made from a Registry module's version, from that version and the inputs the stack stores:
   **Preview** and **Apply** ask a runner for its plan, reading nothing on your machine. Before its runs, its row lists
   its **Inputs**: each input its version declares, as `lace registry describe` reads the version, with the output of
-  another stack it is wired to or the value set on it, then any input the stack wires that the version does not declare,
-  which a plan refuses until the wire is removed. **Wire** on an input sets it from an output of another stack of your
-  team (`lace stack update --wire`): you pick the stack, then the output among those `lace output list` lists, or, for a
-  stack that has not applied yet, type the output's name, which a plan checks when it reads the wire. **Unwire** on a
-  wired input removes its wire (`lace stack update --unwire`). Lace refuses a wire that would loop through your team's
-  wires, an input set on the stack, or an output the stack's applied state does not hold, in its own words.
+  another stack it is wired to or the value set on it, then any input the version does not declare that the stack wires
+  (a plan refuses such a wire until it is removed) or has not applied yet. As `lace stack describe` says, an input set,
+  wired or removed since the stack last applied (every input, on a stack that has not applied) is "not applied yet"
+  until an apply carries it, and one removed reads "removed from the stack, not applied yet". **Wire** on an input sets
+  it from an output of another stack of your team (`lace stack update --wire`): you pick the stack, then the output
+  among those `lace output list` lists, or, for a stack that has not applied yet, type the output's name, which a plan
+  checks when it reads the wire. **Unwire** on a wired input removes its wire (`lace stack update --unwire`). Lace
+  refuses a wire that would loop through your team's wires, an input set on the stack, or an output the stack's applied
+  state does not hold, in its own words.
 - Selecting a stack picks it for its module, and the module's canvas draws that stack's badges on its nodes. A stack
   made from a Registry module's version is no stack of the module's: selecting it picks nothing.
 - **Apply** runs under a progress notification you can cancel. Every line it prints, the Preview Advisory included, goes to

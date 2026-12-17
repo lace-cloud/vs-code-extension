@@ -93,7 +93,7 @@ demand by the first caller. The binary is the `lace` on `PATH`, where the CLI's 
 `lace.exe` (Node runs no `.cmd` or `.bat` without a shell). VS Code answers an unset setting with the manifest's
 default, never the code's fallback, so the two are one value (`src/__tests__/manifest.test.ts`). The engine is spawned
 with a stdin pipe the manager holds and exits when it closes, so an extension host that dies takes its engine, sessions
-and locks with it. The extension speaks engine protocol 29 (`@lace-cloud/proto`'s `ENGINE_PROTOCOL_VERSION`), the
+and locks with it. The extension speaks engine protocol 31 (`@lace-cloud/proto`'s `ENGINE_PROTOCOL_VERSION`), the
 protocol of the CLI release `LACE_CLI_VERSION` names, and the handshake's protocol version and engine contract
 (`ENGINE_CONTRACT`) decide compatibility: `@lace-cloud/host` refuses an engine of another protocol or another contract
 with `EngineIdentityMismatchError`, and the message names which side to update, or, for an engine of this protocol built
@@ -333,19 +333,22 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   each input its version declares, as `registry describe` of the version reads it, the version named as the Registry
   writes it (the source's `registryVersion`; the source's `version` is the terraform form, which the Registry does not
   resolve), read once per version while the window runs (a read that failed is read again at the next ask, and says why
-  above the inputs the stack wires), with the output it is wired to (`wires`, the stack by its slug among the team's
-  stacks the tree read, else its id) or `set on the stack` (`variables`), in `stack describe`'s words, then each input
-  the stack wires that the version does not declare. An input row's `contextValue` is `laceInput`, then `wired` while it
-  is wired; **Wire** (`lace.stacks.wireInput`) is on every input and **Unwire** (`lace.stacks.unwireInput`) on a wired
-  one alone (`__tests__/manifest.test.ts` reads both against each input row's state). Wire picks the stack whose output
-  the input reads among every page of `stack list`, nothing filtered, then the output among those `output list --stack`
+  above the inputs the stack wires or has not applied yet), with the output it is wired to (`wires`, the stack by its
+  slug among the team's stacks the tree read, else its id) or `set on the stack` (`variables`), then, by name, each
+  input the version does not declare that the stack wires or has not applied yet. An input the stack holds otherwise
+  than its last apply carried (`unappliedInputs`) says `, not applied yet` after its wire or its value, and
+  `removed from the stack, not applied yet` where the stack neither wires nor sets it, each in `stack describe`'s
+  words. An input row's `contextValue` is `laceInput`, then `wired` while it is wired; **Wire**
+  (`lace.stacks.wireInput`) is on every input and **Unwire** (`lace.stacks.unwireInput`) on a wired one alone
+  (`__tests__/manifest.test.ts` reads both against each input row's state). Wire picks the stack whose output the input
+  reads among every page of `stack list`, nothing filtered, then the output among those `output list --stack`
   lists, or asks for the output's name when it lists none (a stack that has not applied, whose wire a plan checks), and
   runs `stack update <stack> --wire <input>=<stack id>.<output>`; Unwire runs `stack update <stack> --unwire <input>`;
   each through the window's runner under a progress notification ("Wire <input>: <stack>"), over a `RunCtx` naming the
   stack alone, in the home. What the CLI or the API refuses (a loop through the team's wires, an input set on the stack,
-  an output the applied state does not hold) is their notice. Each edit's tick reads the tree again; a read that finds a
-  stack's wires, values or version changed redraws its Inputs row, the one object the tree keeps for it while it holds
-  the stack's row.
+  an output the applied state does not hold) is their notice. Each edit's tick reads the tree again, as an apply's does;
+  a read that finds a stack's wires, values, inputs not applied yet or version changed redraws its Inputs row, the one
+  object the tree keeps for it while it holds the stack's row.
 - A run row is labelled by its kind and id, and described by its status in the words of its kind as `run list` prints
   them (`statusWords`: "auto-applying", "auto-destroying" for a destroy), never the code, then, once it is planned,
   its plan as the Plan line writes it (`@lace-cloud/ui/format`'s `planLineText`: "1 to import +3 ~1 −1", "no
