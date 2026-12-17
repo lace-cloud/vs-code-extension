@@ -9,7 +9,8 @@
 // connection list` never does, and runs a published module release alone.
 // The canvas package binds no document of `lace account list`, so this
 // window cannot offer those accounts: with no team selected Create Stack
-// says so before it asks anything, and creates nothing.
+// says so before it asks anything, offering Select Team, and creates
+// nothing.
 //
 // A stack's document names its team by id alone (`teamId`), so a team's slug
 // is read from `lace team list`, every page of it, once beside the list of
@@ -101,7 +102,7 @@ export const createsWords = (team: string): string => `in team ${team}`;
 // the account's own connection runs a published module release, which a
 // Runner plans.").
 export const NO_ORGANIZATION_STACK_OF_A_DIRECTORY =
-  'No team is selected, so Create Stack would ask for a stack of the organization, which runs a published module release, never a directory. Select a team to create a stack of this module.';
+  'No team is selected, so Create Stack would ask for a stack of the organization, which runs a published module release, never a directory.';
 
 // What Create Stack on `release` says with no team selected: a stack of the
 // organization deploys through a cloud account's own connection ("a stack of
@@ -109,4 +110,4 @@ export const NO_ORGANIZATION_STACK_OF_A_DIRECTORY =
 // of a team's connection), which `lace account list` lists and this window
 // cannot, so it names the command that creates one.
 export const noOrganizationStackOf = (release: string): string =>
-  `No team is selected, so Create Stack would ask for a stack of the organization, which deploys through a cloud account's own connection. Select a team, or run: lace stack create <slug> --source-module ${release} --connection <an id lace account list lists>`;
+  `No team is selected, so Create Stack would ask for a stack of the organization, which deploys through a cloud account's own connection. To create one, run: lace stack create <slug> --source-module ${release} --connection <an id lace account list lists>`;

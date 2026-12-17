@@ -972,6 +972,7 @@ describe('an account command that fails', () => {
     const offers = {
       signIn: vi.fn(),
       selectOrganization: vi.fn(),
+      selectTeam: vi.fn(),
       validate: vi.fn(),
       openPortal: vi.fn(),
       install: vi.fn(),

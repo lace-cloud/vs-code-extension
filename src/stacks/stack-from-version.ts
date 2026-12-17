@@ -13,7 +13,7 @@
 // create` would ask for a stack of the organization, which deploys through a
 // cloud account's own connection, one `lace account list` lists and the
 // connection prompt cannot: it says so before it asks anything, naming the
-// command that creates one, and runs nothing. It reads no directory, so it
+// command that creates one and offering Select Team, and runs nothing. It reads no directory, so it
 // runs in the developer's home. Its notice says the stack was created and
 // whose it is, by the team of the stack the CLI answers (`teamId`), named
 // from the organization's teams read before the run, and its tick reads the
@@ -23,6 +23,7 @@ import type * as vscode from 'vscode';
 import type { CommandsMapping } from '../engine/commands-mapping';
 import type { RunnerHost } from '../engine/runner-host';
 import { moduleKey, type PlacedModule } from '../protocol/registry-protocol';
+import { notice, type OfferActions } from '../vscode/offers';
 import { type RunProgressApi, runUnderProgress } from '../vscode/run-progress';
 import {
   createsWords,
@@ -76,15 +77,24 @@ export function stackFromVersionAction(
 }
 
 export function stackFromVersion(
-  api: RunProgressApi & { window: Pick<typeof vscode.window, 'showWarningMessage'> },
+  api: RunProgressApi & {
+    window: Pick<
+      typeof vscode.window,
+      'showInformationMessage' | 'showWarningMessage' | 'showErrorMessage'
+    >;
+  },
   commands: Pick<CommandsMapping, 'anywhere'>,
   runner: Pick<RunnerHost, 'run'>,
+  // What the notice of a create that needs a team selected offers.
+  offers: OfferActions,
 ): CreateStack {
   return async (module) => {
     const home = await commands.anywhere();
     const team = await selectedTeam(home);
     if (team === null) {
-      void api.window.showWarningMessage(noOrganizationStackOf(moduleRelease(module)));
+      await notice(api, offers, 'warn', noOrganizationStackOf(moduleRelease(module)), [
+        { kind: 'selectTeam' },
+      ]);
       return;
     }
     const teams = await teamSlugs(home);

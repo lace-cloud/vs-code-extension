@@ -349,6 +349,7 @@ function setup(options: Options) {
   const offers: OfferActions = {
     signIn: vi.fn(),
     selectOrganization: vi.fn(),
+    selectTeam: vi.fn(),
     openPortal: vi.fn(),
     install: vi.fn(),
     openRecord: vi.fn(),
@@ -1497,9 +1498,13 @@ describe('Create Stack', () => {
   // organization, which the API admits from a published module release
   // alone: a create from a directory is refused whatever is answered. Catches
   // a Create Stack that asks for a slug and a connection for a create that
-  // cannot succeed.
-  test('with no team selected, says before it asks anything that a stack of the organization runs no directory, and runs nothing', async () => {
+  // cannot succeed, and a warning that says a team is needed with no way on
+  // to select one.
+  test('with no team selected, says before it asks anything that a stack of the organization runs no directory, offers Select Team, and runs nothing', async () => {
+    const said =
+      'No team is selected, so Create Stack would ask for a stack of the organization, which runs a published module release, never a directory.';
     const t = setup({
+      answers: { [said]: 'Select Team' },
       root: prod,
       scripts: {
         'stack list': { documents: [stacks()] },
@@ -1519,10 +1524,12 @@ describe('Create Stack', () => {
     expect(t.messages).toEqual([
       {
         level: 'warn',
-        text: 'No team is selected, so Create Stack would ask for a stack of the organization, which runs a published module release, never a directory. Select a team to create a stack of this module.',
-        buttons: [],
+        text: said,
+        buttons: ['Select Team'],
       },
     ]);
+    // The button opens the team pick; the create is not run after it.
+    expect(t.offers.selectTeam).toHaveBeenCalledTimes(1);
     expect(t.commands.invoked.slice(before).map((call) => call.path)).toEqual(['team current']);
     expect(t.api.window.showInputBox).not.toHaveBeenCalled();
     expect(t.picks).toEqual([]);

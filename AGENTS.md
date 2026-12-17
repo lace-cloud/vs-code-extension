@@ -323,9 +323,11 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   lists them, with each one's `administration`, and the canvas package binds no document of it, so the extension
   cannot read it. So each Create Stack reads `team current` first and, with none selected, says before it asks
   anything why it creates nothing (`stacks/stack-owner.ts`): on a root, that a stack of the organization runs a
-  published module release, never a directory, and to select a team; on a version, that it deploys through a cloud
+  published module release, never a directory; on a version, that it deploys through a cloud
   account's own connection, with the `lace stack create <slug> --source-module <release> --connection` command
-  that creates one from an id `lace account list` lists, or to select a team.
+  that creates one from an id `lace account list` lists. Each is the shared notice of `vscode/offers.ts` with one
+  offer, **Select Team** (the `selectTeam` offer, the account's team pick, which no failure's reason names); the
+  create is not run again after the pick.
 - Add Module to Canvas (`add-module.ts`) is a pick of the module axis, on screen while `registry list` is read; a list
   that cannot be read closes it and says why with the ways out its reason names (and is written once to the "Lace"
   Output channel), and an empty registry closes it and offers the publishing guide the list carries. The module

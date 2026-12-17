@@ -118,6 +118,7 @@ function setup(options: Options = {}) {
   const offers: OfferActions = {
     signIn: vi.fn(),
     selectOrganization: vi.fn(),
+    selectTeam: vi.fn(),
     openPortal: vi.fn(),
     install: vi.fn(),
     openRecord: vi.fn(),

@@ -50,13 +50,17 @@ const CONNECTIONS = {
 // An item of the connection pick.
 type PickItem = { label: string; description?: string; id: string };
 
-function setup(scripts: Scripts, answers: { inputs?: string[]; picks?: string[] } = {}) {
+// `answers.click` is the button each message the window shows is answered with.
+function setup(
+  scripts: Scripts,
+  answers: { inputs?: string[]; picks?: string[]; click?: string } = {},
+) {
   const commands = fakeCommands({ ...PLATFORM, ...scripts });
   const messages: { level: string; text: string; buttons: string[] }[] = [];
   const message = (level: string) =>
     vi.fn(async (text: string, ...buttons: Button[]) => {
       messages.push({ level, text, buttons: buttons.map(titleOf) });
-      return clicked(buttons, undefined);
+      return clicked(buttons, answers.click);
     });
   // Each input box as it was opened, and each pick as it was titled.
   const boxes: vscode.InputBoxOptions[] = [];
@@ -93,6 +97,7 @@ function setup(scripts: Scripts, answers: { inputs?: string[]; picks?: string[] 
   const offers: OfferActions = {
     signIn: vi.fn(),
     selectOrganization: vi.fn(),
+    selectTeam: vi.fn(),
     openPortal: vi.fn(),
     install: vi.fn(),
     openRecord: vi.fn(),
@@ -120,7 +125,7 @@ function setup(scripts: Scripts, answers: { inputs?: string[]; picks?: string[] 
   const ticks: CommandRun[] = [];
   runner.onDidTick((run) => ticks.push(run));
   return {
-    create: stackFromVersion(api as never, commands.commands, runner),
+    create: stackFromVersion(api as never, commands.commands, runner, offers),
     commands,
     messages,
     boxes,
@@ -211,15 +216,16 @@ describe('Create Stack on a version of a Registry module', () => {
   // organization, which deploys through a cloud account's own connection:
   // the API refuses one on any connection `lace connection list` lists.
   // Catches a create that asks for a slug and a team's connection and is
-  // then refused, whatever is answered.
-  test('with no team selected, says before it asks anything what a stack of the organization deploys through, names the command that creates one, and runs nothing', async () => {
+  // then refused, whatever is answered, and a warning that says a team is
+  // needed with no way on to select one.
+  test('with no team selected, says before it asks anything what a stack of the organization deploys through, names the command that creates one, offers Select Team, and runs nothing', async () => {
     const t = setup(
       {
         ...NONE_SELECTED,
         'connection list': { documents: [CONNECTIONS] },
         'stack create': { documents: [] },
       },
-      { inputs: ['shared'], picks: ['conn_1'] },
+      { inputs: ['shared'], picks: ['conn_1'], click: 'Select Team' },
     );
     await t.create(EDGE);
     await settled();
@@ -227,10 +233,12 @@ describe('Create Stack on a version of a Registry module', () => {
     expect(t.messages).toEqual([
       {
         level: 'warn',
-        text: `No team is selected, so Create Stack would ask for a stack of the organization, which deploys through a cloud account's own connection. Select a team, or run: lace stack create <slug> --source-module ${RELEASE} --connection <an id lace account list lists>`,
-        buttons: [],
+        text: `No team is selected, so Create Stack would ask for a stack of the organization, which deploys through a cloud account's own connection. To create one, run: lace stack create <slug> --source-module ${RELEASE} --connection <an id lace account list lists>`,
+        buttons: ['Select Team'],
       },
     ]);
+    // The button opens the team pick; the create is not run after it.
+    expect(t.offers.selectTeam).toHaveBeenCalledTimes(1);
     expect(t.commands.paths()).toEqual(['team current']);
     expect(t.boxes).toEqual([]);
     expect(t.picks).toEqual([]);

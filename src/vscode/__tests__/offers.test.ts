@@ -19,6 +19,7 @@ const CERTIFICATION: CommandFailure = {
 const actions = (): OfferActions => ({
   signIn: vi.fn(),
   selectOrganization: vi.fn(),
+  selectTeam: vi.fn(),
   openPortal: vi.fn(),
   install: vi.fn(),
   openRecord: vi.fn(),

@@ -45,7 +45,7 @@
 // reports it before the run. With no team selected `stack create` would ask
 // for a stack of the organization, which the API admits from a published
 // module release alone, never a directory: Create Stack says so before it
-// asks anything, and runs nothing. The runner's form asks for what `stack
+// asks anything, offering Select Team, and runs nothing. The runner's form asks for what `stack
 // create` needs; the package's notice says the stack was created, and its
 // tick reads the tree again, which lists it.
 //
@@ -137,7 +137,7 @@ import {
 import type { RootState } from '../state/root-state';
 import { registerCommands } from '../vscode/commands';
 import { onDidEndLaceCommand } from '../vscode/lace-command-lines';
-import { type OfferActions, runNotice } from '../vscode/offers';
+import { notice, type OfferActions, runNotice } from '../vscode/offers';
 import { runUnderProgress } from '../vscode/run-progress';
 import type { RunOutput } from './run-output';
 import {
@@ -1018,7 +1018,9 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
         const of = root;
         const team = await selectedTeam(await commands.anywhere());
         if (team === null) {
-          void api.window.showWarningMessage(NO_ORGANIZATION_STACK_OF_A_DIRECTORY);
+          await notice(api, options.offers, 'warn', NO_ORGANIZATION_STACK_OF_A_DIRECTORY, [
+            { kind: 'selectTeam' },
+          ]);
           return;
         }
         const create = {

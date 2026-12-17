@@ -145,7 +145,8 @@ it runs **Lace: Select Organization** to switch it.
   `lace stack create` asks for a stack of the organization, the one that administers a cloud account: only an org
   admin creates it, and it deploys through that account's own connection, which `lace account list` lists and the
   extension cannot offer. So with no team selected Create Stack creates nothing: it says so before it asks anything,
-  with the `lace stack create --source-module … --connection` command that creates one. A runner plans a stack made
+  with the `lace stack create --source-module … --connection` command that creates one and a **Select Team** button,
+  which opens the team pick. A runner plans a stack made
   from a version with the inputs it stores; the Stacks view lists it under **From the Registry**.
 - A version the registry has deprecated is marked **Deprecated**, in your theme's warning colour, wherever it is
   listed: on its row, among a row's versions, and in module detail's header, **Details** and **Versions**; a tooltip,
@@ -234,7 +235,8 @@ module, picks another.
   progress notification. The stack is your selected team's: the notification and both prompts name the team ("Create
   stack in team platform") before anything is created, and a create Lace refuses is told in Lace's words. With no
   team selected it creates nothing and says why before it asks anything: `lace stack create` would ask for a stack
-  of the organization, which runs a published module release, never a module directory; select a team first. The
+  of the organization, which runs a published module release, never a module directory; **Select Team** on that
+  notice opens the team pick. The
   stack is bound to the module's place in its git repository, and the view lists it. A team with no cloud connection
   yet is told so, with **Open Portal**, where connections are made. While the module has no
   stack and stacks made from a Registry module's version fill the view, **Create Stack** is in the view's title bar.

@@ -13,7 +13,8 @@
 // approval: the held Run's page in the portal, and the page of each record a
 // change-management system keeps of its change request, where the record
 // carries one. Beside a list that holds nothing yet (a team's cloud
-// connections): the portal page that adds one, as the list names it.
+// connections): the portal page that adds one, as the list names it. Beside
+// a Create Stack that needs a team selected: Select Team, the team pick.
 //
 // Validate acts on a root: a notice that names the root the failure is
 // about offers Validate on that root, the palette's Validate. A notice of
@@ -29,6 +30,8 @@ import { type RunProgressApi, runUnderProgress } from './run-progress';
 export type Offer =
   | { kind: 'signIn' }
   | { kind: 'selectOrganization' }
+  // The team pick, beside a notice that says what needs a team selected.
+  | { kind: 'selectTeam' }
   | { kind: 'validate' }
   // A page in the portal: where what a list lacks is added, as the list
   // names it, or the held Run's, where its requirements are decided.
@@ -42,7 +45,7 @@ export type Offer =
 
 type OfferKind = Offer['kind'];
 // The offers a failure's reason names.
-type WayOut = Exclude<OfferKind, 'openPortal' | 'openRecord'>;
+type WayOut = Exclude<OfferKind, 'selectTeam' | 'openPortal' | 'openRecord'>;
 
 // Each reason with its ways out. `unauthenticated` is a command that needs
 // credentials and has none; `source_refused` Terraform a command cannot
@@ -65,6 +68,7 @@ const OFFERS: ByReason<readonly WayOut[]> = {
 export const OFFER_LABELS: Readonly<Record<Exclude<OfferKind, 'openRecord'>, string>> = {
   signIn: 'Sign In',
   selectOrganization: 'Select Organization',
+  selectTeam: 'Select Team',
   validate: 'Validate',
   openPortal: 'Open Portal',
   install: 'Install',
