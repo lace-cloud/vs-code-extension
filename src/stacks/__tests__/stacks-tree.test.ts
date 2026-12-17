@@ -695,9 +695,10 @@ describe('the stacks of the current root', () => {
     });
     const [row] = await t.children();
     expect(t.item(row).description).toBe('web · platform');
-    expect(
-      t.commands.invoked.filter((c) => c.path === 'team list').map((c) => c.args),
-    ).toEqual([{}, { cursor: 'c2' }]);
+    expect(t.commands.invoked.filter((c) => c.path === 'team list').map((c) => c.args)).toEqual([
+      {},
+      { cursor: 'c2' },
+    ]);
   });
 
   // Catches a row that goes on saying whose it is after a team is selected,

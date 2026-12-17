@@ -445,7 +445,7 @@
         "displayName": "Change module canvas",
         "toolReferenceName": "laceChangeModuleCanvas",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "Changes a Lace module canvas: places registry modules, wires and unwires instances, sets, binds and clears inputs, and renames, deletes and ungroups instances. State each change as the canvas lists it: its `operation`, and each instance, input, output and registry module it works on by the name the canvas gives it. Pass each literal the developer gave (an input's value, an instance's new name, the variable an input is bound to) in `value`, one change per entry. A connect that names no `output` and no `input` wires the two instances as the canvas does when one is dragged onto the other. A change that names nothing on the canvas, or a name that fits several things, is not applied, and the result lists its candidates: ask the developer which is meant, or send the change again naming one. A place whose module the registry lists nothing for points to lace_search_module_registry. Every result carries the current canvas. Do not save or generate unless the developer asked.",
+        "modelDescription": "Changes a Lace module canvas: places registry modules, wires and unwires instances, sets, binds and clears inputs, renames, deletes and ungroups instances, and makes a managed resource of one instance replace whenever one of an instance beside it is replaced. State each change as the canvas lists it: its `operation`, and each instance, input, output, managed resource and registry module it works on by the name the canvas gives it. Pass each literal the developer gave (an input's value, an instance's new name, the variable an input is bound to) in `value`, one change per entry. A connect that names no `output` and no `input` wires the two instances as the canvas does when one is dragged onto the other. A change that names nothing on the canvas, or a name that fits several things, is not applied, and the result lists its candidates: ask the developer which is meant, or send the change again naming one. A place whose module the registry lists nothing for points to lace_search_module_registry. Every result carries the current canvas. Do not save or generate unless the developer asked.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -471,13 +471,14 @@
                       "clear",
                       "rename",
                       "delete",
-                      "ungroup"
+                      "ungroup",
+                      "join_trigger"
                     ],
-                    "description": "place: add a registry module to the canvas as a new instance; connect: wire an output of one instance into an input of another; disconnect: remove the wire into an instance's input; set: give an input of an instance a literal value; bind: make an input of an instance take its value from a variable of the module (`var.<name>`), so the module's caller sets it; clear: unset an input of an instance, removing the value, variable or expression it holds; rename: give an instance a new name; delete: remove an instance from the canvas; ungroup: dissolve a group, moving the instances inside it up beside it"
+                    "description": "place: add a registry module to the canvas as a new instance; connect: wire an output of one instance into an input of another; disconnect: remove the wire into an instance's input; set: give an input of an instance a literal value; bind: make an input of an instance take its value from a variable of the module (`var.<name>`), so the module's caller sets it; clear: unset an input of an instance, removing the value, variable or expression it holds; rename: give an instance a new name; delete: remove an instance from the canvas; ungroup: dissolve a group, moving the instances inside it up beside it; join_trigger: make a managed resource of one instance be replaced whenever a managed resource of an instance beside it is (replace_triggered_by), which puts both resources in the first instance"
                   },
                   "instance": {
                     "type": "string",
-                    "description": "The instance a set, bind, clear, disconnect, rename or delete works on, or the group an ungroup dissolves: its canvas path (`group.child`) or its own id."
+                    "description": "The instance a set, bind, clear, disconnect, rename or delete works on, the group an ungroup dissolves, or the instance whose managed resource a join_trigger makes replace: its canvas path (`group.child`) or its own id."
                   },
                   "input": {
                     "type": "string",
@@ -493,11 +494,19 @@
                   },
                   "targetInstance": {
                     "type": "string",
-                    "description": "The instance a connect wires into."
+                    "description": "The instance a connect wires into, or the instance beside `instance` whose managed resource a join_trigger replaces with."
                   },
                   "module": {
                     "type": "string",
                     "description": "The registry module a place adds, as `author/name/system` (or `author/name`, or its name alone, where the registry lists one module of that name), and `author/name/system@version` to place a version other than the one the registry lists."
+                  },
+                  "resource": {
+                    "type": "string",
+                    "description": "The managed resource of `instance` a join_trigger makes replace, by its address as the canvas lists it under `resources:`. Needed only where the instance holds several."
+                  },
+                  "withResource": {
+                    "type": "string",
+                    "description": "The managed resource of `targetInstance` a join_trigger replaces with, by its address as the canvas lists it under `resources:`. Needed only where that instance holds several."
                   },
                   "value": {
                     "description": "The literal the developer gave for this change: an input's value, an instance's new name, or the name of the variable an input is bound to (`var.<name>`)."
