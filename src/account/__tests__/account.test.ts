@@ -79,11 +79,12 @@ async function setup(
 ) {
   const commands = fakeCommands(scripts);
   const outside = outsideSignals();
-  // Each pick answers with the item of the next slug in `picks`; none dismisses it.
-  const quickPicks = fakeQuickPicks<{ label: string; description?: string; slug: string }>(
+  // Each pick answers with the item of the next slug in `picks`, or, for the item that names no
+  // team, of its label; none dismisses it.
+  const quickPicks = fakeQuickPicks<{ label: string; description?: string; slug: string | null }>(
     (items) => {
-      const slug = picks.shift();
-      return items.find((item) => item.slug === slug);
+      const named = picks.shift();
+      return items.find((item) => (item.slug ?? item.label) === named);
     },
   );
   const api = {
@@ -138,6 +139,7 @@ describe('selecting the organization', () => {
     expect(picks[1].items.map((item) => [item.label, item.description])).toEqual([
       ['Platform', 'platform'],
       ['Data', 'data'],
+      ['No team', 'current · commands act in the organization'],
     ]);
     expect(picks[0].placeholder).toBe('Select a Lace organization');
     expect(picks[1].placeholder).toBe('Select a Lace team');
@@ -194,6 +196,7 @@ describe('selecting the organization', () => {
     ]);
     expect(picks[1].items.map((item) => [item.label, item.description])).toEqual([
       ['new-delhi-qa', 'current'],
+      ['No team', 'commands act in the organization'],
     ]);
   });
 
@@ -247,7 +250,7 @@ describe('selecting the organization', () => {
 
     commands.held[0].finish([{ organization: 'globex', team: null }]);
     await selecting;
-    expect(picks[1].items.map((item) => item.label)).toEqual(['Platform', 'Data']);
+    expect(picks[1].items.map((item) => item.label)).toEqual(['Platform', 'Data', 'No team']);
     expect(since().map((c) => c.path)).toEqual([
       'org list',
       'org current',
@@ -343,6 +346,62 @@ describe('selecting the team', () => {
       ['team current', {}],
       ['team use', { team: 'data' }],
     ]);
+  });
+
+  // Catches a pick that offers no way back to the organization once a team
+  // is selected, one that marks a team current while none is, and a No team
+  // saved as a team's slug.
+  test('offers the organization itself beside the teams, No team, which clears the saved team with team clear', async () => {
+    const { account, changed, picks, since } = await setup(
+      {
+        'team list': { documents: [teams('platform', 'data')] },
+        'team current': { documents: [current('platform')] },
+        'team clear': { documents: [{ organization: 'acme', team: null }] },
+      },
+      ['No team'],
+    );
+    await account.selectTeam();
+    expect(picks[0].items.map(({ label, description }) => ({ label, description }))).toEqual([
+      { label: 'Platform', description: 'platform · current' },
+      { label: 'Data', description: 'data' },
+      { label: 'No team', description: 'commands act in the organization' },
+    ]);
+    expect(since().map((c) => [c.path, c.args])).toEqual([
+      ['team list', {}],
+      ['team current', {}],
+      ['team clear', {}],
+    ]);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  test('with no team selected, No team is the current one', async () => {
+    const { account, picks } = await setup({
+      'team list': { documents: [teams('platform')] },
+      'team current': { documents: [current(null)] },
+    });
+    await account.selectTeam();
+    expect(picks[0].items.map(({ label, description }) => ({ label, description }))).toEqual([
+      { label: 'Platform', description: 'platform' },
+      { label: 'No team', description: 'current · commands act in the organization' },
+    ]);
+  });
+
+  // Catches a No team chosen after an organization cleared in the current
+  // organization, not the one just picked.
+  test('No team chosen after an organization clears the team in that organization', async () => {
+    const { account, since } = await setup(
+      {
+        'org list': { documents: [ORGS] },
+        'org current': { documents: [current('acme')] },
+        'org use': { documents: [{ organization: 'globex', team: null }] },
+        'team list': { documents: [teams('platform', 'data')] },
+        'team current': { documents: [current(null)] },
+        'team clear': { documents: [{ organization: 'globex', team: null }] },
+      },
+      ['globex', 'No team'],
+    );
+    await account.selectOrganization();
+    expect(since().at(-1)).toMatchObject({ path: 'team clear', args: { org: 'globex' } });
   });
 
   test('the team pick is on screen, busy, while the teams are read', async () => {
@@ -600,6 +659,17 @@ describe('the status bar', () => {
       text: '$(organization) No Lace organization',
       tooltip: 'No organization selected\nNo team selected',
       selects: 'organization',
+    });
+  });
+
+  // Catches a status that, with an organization and no team selected, says
+  // only that a team is missing, where commands act in the organization.
+  test('with an organization and no team selected, names the organization and says commands act in it', () => {
+    expect(selectionStatus({ organization: current('acme'), team: current(null) })).toEqual({
+      text: '$(organization) acme',
+      tooltip:
+        'Organization: acme (saved by lace org use or lace team use)\nNo team selected: commands act in organization "acme"',
+      selects: 'team',
     });
   });
 
@@ -902,7 +972,6 @@ describe('an account command that fails', () => {
     const offers = {
       signIn: vi.fn(),
       selectOrganization: vi.fn(),
-      selectTeam: vi.fn(),
       validate: vi.fn(),
       openPortal: vi.fn(),
       install: vi.fn(),

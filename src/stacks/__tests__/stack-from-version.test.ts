@@ -9,7 +9,7 @@ import { fakeQuickPicks } from '../../vscode/__tests__/fake-quick-pick';
 import { formAnswerer } from '../../vscode/form-answerer';
 import { type OfferActions, offeringPresenter } from '../../vscode/offers';
 import { moduleRelease, stackFromVersion } from '../stack-from-version';
-import { stack } from './stack-fixtures';
+import { organizationStack, stack } from './stack-fixtures';
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -17,8 +17,12 @@ const repo = folder('/work/repo');
 // A module of the registry at one of its versions, as the registry writes it.
 const EDGE = { author: 'acme', name: 'network', system: 'linode', version: 'v1.2.0' };
 const RELEASE = 'module/acme/network/linode@v1.2.0';
-const TITLE = 'Create stack from acme/network/linode v1.2.0';
-// The team's one connection, as `lace connection list` lists it.
+const TITLE = 'Create stack in team platform from acme/network/linode v1.2.0';
+// What `lace team current` reports with the team `platform` selected, and
+// with none.
+const PLATFORM = { 'team current': { documents: [{ slug: 'platform', source: 'config' }] } };
+const NONE_SELECTED = { 'team current': { documents: [{ slug: null, source: null }] } };
+// The one cloud connection `lace connection list` lists.
 const CONNECTIONS = {
   items: [
     {
@@ -42,7 +46,7 @@ const CONNECTIONS = {
 type PickItem = { label: string; description?: string; id: string };
 
 function setup(scripts: Scripts, answers: { inputs?: string[]; picks?: string[] } = {}) {
-  const commands = fakeCommands(scripts);
+  const commands = fakeCommands({ ...PLATFORM, ...scripts });
   const messages: { level: string; text: string; buttons: string[] }[] = [];
   const message = (level: string) =>
     vi.fn(async (text: string, ...buttons: Button[]) => {
@@ -84,7 +88,6 @@ function setup(scripts: Scripts, answers: { inputs?: string[]; picks?: string[] 
   const offers: OfferActions = {
     signIn: vi.fn(),
     selectOrganization: vi.fn(),
-    selectTeam: vi.fn(),
     openPortal: vi.fn(),
     install: vi.fn(),
     openRecord: vi.fn(),
@@ -112,7 +115,7 @@ function setup(scripts: Scripts, answers: { inputs?: string[]; picks?: string[] 
   const ticks: CommandRun[] = [];
   runner.onDidTick((run) => ticks.push(run));
   return {
-    create: stackFromVersion(api as never, runner),
+    create: stackFromVersion(api as never, commands.commands, runner),
     commands,
     messages,
     boxes,
@@ -142,6 +145,8 @@ describe('Create Stack on a version of a Registry module', () => {
     await settled();
 
     expect(t.commands.invoked).toEqual([
+      // The selection, read to say whose stack it makes.
+      { cwd: HOME, path: 'team current', args: {} },
       { cwd: HOME, path: 'connection list', args: {} },
       {
         cwd: HOME,
@@ -165,24 +170,68 @@ describe('Create Stack on a version of a Registry module', () => {
       },
     ]);
     expect(t.progress).toEqual([{ title: TITLE, ended: true }]);
-    expect(t.messages).toContainEqual({ level: 'info', text: 'Created stack edge', buttons: [] });
+    expect(t.messages).toContainEqual({
+      level: 'info',
+      text: 'Created stack edge in team platform',
+      buttons: [],
+    });
     // Its tick is what reads the Stacks tree again.
     expect(t.ticks).toHaveLength(1);
+  });
+
+  // With no team selected `lace stack create` asks for a stack of the
+  // organization, which only an org admin creates. Catches a run that does
+  // not say so before it asks for anything, and a notice that calls the
+  // organization's stack a team's.
+  test('with no team selected, its progress and prompts say it makes a stack of the organization, and its notice that it made one', async () => {
+    const t = setup(
+      {
+        ...NONE_SELECTED,
+        'connection list': { documents: [CONNECTIONS] },
+        'stack create': { documents: [organizationStack('stk_2', 'shared')] },
+      },
+      { inputs: ['shared'], picks: ['conn_1'] },
+    );
+    await t.create(EDGE);
+    await settled();
+
+    const title = 'Create stack of the organization from acme/network/linode v1.2.0';
+    expect(t.boxes).toMatchObject([{ title }]);
+    expect(t.picks).toMatchObject([{ title }]);
+    expect(t.progress).toEqual([{ title, ended: true }]);
+    expect(t.messages).toContainEqual({
+      level: 'info',
+      text: 'Created stack shared of the organization',
+      buttons: [],
+    });
   });
 
   test('a dismissed slug creates nothing, and the progress ends', async () => {
     const t = setup({ 'connection list': { documents: [CONNECTIONS] } });
     await t.create(EDGE);
-    expect(t.commands.paths()).toEqual([]);
+    expect(t.commands.paths()).toEqual(['team current']);
     expect(t.progress).toEqual([{ title: TITLE, ended: true }]);
   });
 
   // A version's stack is made in no directory, so no notice offers Validate.
-  test.each<[LaceReason, string]>([
-    ['unauthenticated', 'Sign In'],
-    ['no_team', 'Select Team'],
-  ])('a refusal for %s says the CLI message and offers the way out its reason names', async (reason, way) => {
-    const message = `the CLI says ${reason}`;
+  // The refusals are the CLI's: a command with no credentials, one with no
+  // organization selected, and the API's refusal of a create naming no team
+  // by a caller who is no org admin, which carries no reason of Lace's.
+  // Catches a refusal reworded, or offered a way out its reason does not
+  // name.
+  test.each<[LaceReason, string, string[]]>([
+    ['unauthenticated', 'no credentials found', ['Sign In']],
+    [
+      'no_organization',
+      "--org is required (or set LACE_ORGANIZATION, or run 'lace org use <org>')",
+      ['Select Organization'],
+    ],
+    [
+      'unspecified',
+      'Not an org admin. A stack of a team is created naming its team: the `x-team-slug` header, or in the CLI the team `lace team use` selected or `--team`.',
+      [],
+    ],
+  ])('a refusal for %s says the CLI message and offers the ways out its reason names', async (reason, message, ways) => {
     const t = setup(
       {
         'connection list': { documents: [CONNECTIONS] },
@@ -192,6 +241,6 @@ describe('Create Stack on a version of a Registry module', () => {
     );
     await t.create(EDGE);
     await settled();
-    expect(t.messages).toEqual([{ level: 'error', text: message, buttons: [way] }]);
+    expect(t.messages).toEqual([{ level: 'error', text: message, buttons: ways }]);
   });
 });

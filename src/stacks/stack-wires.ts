@@ -9,7 +9,12 @@
 // `registryVersion`), reads them (it downloads and certifies the version, so
 // it settles later and can be refused; a version read once is read from what
 // the window holds after), each with the output it is wired
-// to (the stack's `wires`) or the value set on it (`variables`), then each
+// to (the stack's `wires`, said from where the stack's document says it reads
+// it, `wiredFrom`, in `lace stack describe`'s words: the upstream as
+// `team/slug`, its slug alone for a stack of no team, that the output is not
+// shared with this team while the stack's team may not read it, and that the
+// stack no longer exists for an upstream whose record is gone, named by the
+// id the wire holds) or the value set on it (`variables`), then each
 // input the version does not declare that the stack wires, which a plan
 // refuses until the wire is removed, or holds otherwise than its last apply
 // carried. An input the stack holds otherwise than its last apply carried
@@ -18,13 +23,15 @@
 // yet` where the stack neither wires nor sets it.
 //
 // Wire (`lace stack update <stack> --wire <input>=<stack>.<output>`) picks
-// the stack whose output the input reads among the team's other stacks, as
-// every page of `lace stack list` lists them, then the output among those
+// the stack whose output the input reads among the other stacks every page
+// of `lace stack list` lists (the selected team's, or, with no team
+// selected, those of every team the developer reads and the organization's
+// own), then the output among those
 // `lace output list --stack` lists for it; a stack that lists none (it has
 // not applied yet) is asked for the output's name, which a plan checks when
 // it reads the wire. What the CLI or the API refuses (a loop through the
-// team's wires, an input set on the stack, an output the stack's applied
-// state does not hold) is refused in their words. Unwire
+// wires, an input set on the stack, an output the stack's applied state does
+// not hold or its team does not share) is refused in their words. Unwire
 // (`lace stack update <stack> --unwire <input>`) is on a wired input alone,
 // as the CLI refuses it on any other. Each edit names the stack by its id
 // and runs in the developer's home, since it reads no directory; its tick
@@ -90,12 +97,24 @@ export function stackInputs(
   ];
 }
 
-// A wire as `lace stack describe` prints it, `wired to <stack>.<output>`,
-// the stack by its slug where `slugOf` knows it, else by its id.
-const wireWords = (
+// A wire as `lace stack describe` prints it under Inputs, from where the
+// stack's document says the input reads (`from`, its `wiredFrom` entry): the
+// upstream as `--wire` takes it, `team/slug`, its slug alone for a stack of
+// no team, then the output, and "(not shared with this team)" while the
+// stack's team may not read that output, whose plan is refused until a share
+// names it again or the input is unwired. An upstream whose record no longer
+// exists has no slug: it is named by the id the wire holds, and said to be
+// gone.
+function wireWords(
   { stack, output }: NonNullable<StackInput['wire']>,
-  slugOf: (id: string) => string | undefined,
-): string => `wired to ${slugOf(stack) ?? stack}.${output}`;
+  from: Stack['wiredFrom'][string] | undefined,
+): string {
+  if (from === undefined || from.stackSlug === null) {
+    return `wired to ${stack}.${output} (the stack no longer exists)`;
+  }
+  const upstream = from.team === null ? from.stackSlug : `${from.team.slug}/${from.stackSlug}`;
+  return `wired to ${upstream}.${output}${from.readable ? '' : ' (not shared with this team)'}`;
+}
 
 // `words` as a line of a tooltip starts, its first letter a capital.
 const sentence = (words: string): string => `${words[0].toUpperCase()}${words.slice(1)}`;
@@ -106,15 +125,12 @@ const sentence = (words: string): string => `${words[0].toUpperCase()}${words.sl
 // for an input its version does not declare, that the version does not, and
 // for a wired one, that a plan refuses the wire. Its actions follow its
 // `contextValue`: `laceInput`, then `wired` while it is wired.
-export function inputLook(
-  input: StackInput,
-  stack: Stack,
-  slugOf: (id: string) => string | undefined,
-): RowLook {
+export function inputLook(input: StackInput, stack: Stack): RowLook {
   const set = stack.variables !== null && Object.hasOwn(stack.variables, input.name);
   const unapplied = stack.unappliedInputs.includes(input.name);
+  const from = Object.hasOwn(stack.wiredFrom, input.name) ? stack.wiredFrom[input.name] : undefined;
   const held =
-    input.wire !== undefined ? wireWords(input.wire, slugOf) : set ? 'set on the stack' : undefined;
+    input.wire !== undefined ? wireWords(input.wire, from) : set ? 'set on the stack' : undefined;
   const state =
     held !== undefined
       ? `${held}${unapplied ? ', not applied yet' : ''}`
@@ -241,10 +257,12 @@ export type StackWires = {
   unwire: (stack: Stack, input: string) => Promise<void>;
 };
 
-// Every stack of the team, every page of `lace stack list` read in the
-// developer's home: the stacks deployed from a directory and those made from
-// a Registry module's version alike.
-export async function teamStacks(home: Pick<CommandsPort, 'invoke'>): Promise<Stack[]> {
+// Every stack `lace stack list` lists, every page of it read in the
+// developer's home: the selected team's, or, with no team selected, those of
+// every team the developer reads and, for an org admin, the organization's
+// own; the stacks deployed from a directory and those made from a Registry
+// module's version alike.
+export async function listedStacks(home: Pick<CommandsPort, 'invoke'>): Promise<Stack[]> {
   const all: Stack[] = [];
   let cursor: string | undefined;
   do {
@@ -278,14 +296,14 @@ export function stackWires(options: StackWiresOptions): StackWires {
   const failed = (error: unknown) =>
     notice(api, offers, 'error', failureText(error), offersFor(failureOf(error)));
 
-  // The stack whose output `input` of `stack` reads: a pick of the team's
-  // stacks, on screen while they are listed.
+  // The stack whose output `input` of `stack` reads: a pick of the other
+  // stacks `stack list` lists, on screen while they are listed.
   async function pickUpstream(stack: Stack, input: string): Promise<Stack | undefined> {
     const chosen = await pickFrom(
       api.window,
       commands
         .anywhere()
-        .then(teamStacks)
+        .then(listedStacks)
         .then((items) => items.filter((each) => each.id !== stack.id))
         .then((items) => ({
           items: items.map((each) => ({
@@ -294,7 +312,7 @@ export function stackWires(options: StackWiresOptions): StackWires {
             stack: each,
           })),
           none: () =>
-            void api.window.showInformationMessage('This team has no other stack to wire from.'),
+            void api.window.showInformationMessage('There is no other stack to wire from.'),
         })),
       {
         title: `Wire ${input}: ${stack.slug}`,

@@ -84,7 +84,6 @@ export function windowHost(base: WindowBase): Host {
   const offers: OfferActions = {
     signIn: () => account.signIn(),
     selectOrganization: () => account.selectOrganization(),
-    selectTeam: () => account.selectTeam(),
     openPortal: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
     install: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
     openRecord: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
@@ -200,7 +199,7 @@ function registry(host: Host): vscode.Disposable {
     log: host.log,
     placed: (module) => marks.placed(moduleKey(module)),
   });
-  const createStack = stackFromVersion(api, host.runner);
+  const createStack = stackFromVersion(api, host.commands, host.runner);
   const details = createModuleDetailPanels({
     api,
     extensionUri: context.extensionUri,

@@ -52,7 +52,6 @@ export function window(repository: string) {
     offers: {
       signIn: vi.fn(),
       selectOrganization: vi.fn(),
-      selectTeam: vi.fn(),
       openPortal: vi.fn(),
       install: vi.fn(),
       openRecord: vi.fn(),

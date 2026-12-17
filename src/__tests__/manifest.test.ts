@@ -183,7 +183,6 @@ const INPUT_ROWS = [false, true].map((wired) => ({
   viewItem: inputLook(
     { name: 'zone_id', ...(wired ? { wire: { stack: 'stk_1', output: 'zone_id' } } : {}) },
     MADE,
-    () => undefined,
   ).contextValue,
 }));
 

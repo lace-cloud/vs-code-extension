@@ -118,7 +118,6 @@ function setup(options: Options = {}) {
   const offers: OfferActions = {
     signIn: vi.fn(),
     selectOrganization: vi.fn(),
-    selectTeam: vi.fn(),
     openPortal: vi.fn(),
     install: vi.fn(),
     openRecord: vi.fn(),
@@ -372,7 +371,7 @@ describe('the answerer', () => {
   });
 
   test('an empty connection list cancels the form and says a connection is added in the portal, with Open Portal on the page the list names', async () => {
-    const said = 'The team has no cloud connection yet. Add one in the portal.';
+    const said = 'No connections found. Connections are made in the portal.';
     const t = setup({
       scripts: { 'connection list': { documents: [connections()] } },
       inputs: ['prod'],

@@ -41,7 +41,6 @@ function setup(
   const offers: OfferActions = {
     signIn: vi.fn(),
     selectOrganization: vi.fn(),
-    selectTeam: vi.fn(),
     openPortal: vi.fn(),
     install: vi.fn(),
     openRecord: vi.fn(),
@@ -136,22 +135,19 @@ describe('the stack pick', () => {
   });
 
   test('a list that cannot be read closes the pick and says why, with the ways out its reason names', async () => {
-    const reason: LaceReason = 'no_team';
+    // The failure a scoped command ends on with no organization selected,
+    // as the CLI writes it.
+    const reason: LaceReason = 'no_organization';
+    const message = "--org is required (or set LACE_ORGANIZATION, or run 'lace org use <org>')";
     const t = setup(
-      {
-        'stack list': refused({
-          reason,
-          message: 'No team is selected',
-          url: 'https://portal/teams/new',
-        }),
-      },
-      { answer: 'Select Team' },
+      { 'stack list': refused({ reason, message }) },
+      { answer: 'Select Organization' },
     );
     expect(await t.pickStack(prod, 'apply')).toBeUndefined();
     expect(t.messages).toEqual([
-      { level: 'error', text: 'No team is selected', buttons: ['Select Team', 'Open Portal'] },
+      { level: 'error', text: message, buttons: ['Select Organization'] },
     ]);
-    expect(t.offers.selectTeam).toHaveBeenCalled();
+    expect(t.offers.selectOrganization).toHaveBeenCalled();
     expect(t.picks[0]).toMatchObject({ visible: false, items: [] });
   });
 

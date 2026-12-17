@@ -222,15 +222,19 @@ describe('the host protocol', () => {
     expect(noticeOf({ op: 'focus', value: false })).toEqual({ op: 'focus', value: false });
     expect(noticeOf({ op: 'focus', value: 'no' })).toBeNull();
     expect(noticeOf({ op: 'notify', level: 'loud', text: 'x' })).toBeNull();
-    const failure = { reason: 'no_team', message: 'no team', url: 'https://portal/teams/new' };
-    expect(noticeOf({ op: 'notify', level: 'error', text: 'no team', failure })).toEqual({
+    const failure = {
+      reason: 'tool_missing',
+      message: 'terraform-docs is not installed',
+      url: 'https://github.com/terraform-docs/terraform-docs',
+    };
+    expect(noticeOf({ op: 'notify', level: 'error', text: failure.message, failure })).toEqual({
       op: 'notify',
       level: 'error',
-      text: 'no team',
+      text: failure.message,
       failure,
     });
     expect(
-      noticeOf({ op: 'notify', level: 'error', text: 'x', failure: { reason: 'no_team' } }),
+      noticeOf({ op: 'notify', level: 'error', text: 'x', failure: { reason: 'tool_missing' } }),
     ).toBeNull();
     const tree = { changed: ['main.tf'], removed: ['old.tf'], unchanged: 1, treeChanged: true };
     expect(noticeOf({ op: 'generated', tree })).toEqual({ op: 'generated', tree });

@@ -139,8 +139,10 @@ it runs **Lace: Select Organization** to switch it.
   file you are editing, or comes forward, without taking focus, so you see the edit land.
 - **Create Stack** (☰) on a row, on each of its other versions, and in module detail's header makes a stack from
   that version (`lace stack create --source-module`): it asks for the new stack's slug, then for the cloud connection
-  it deploys through, as the Stacks view's **Create Stack** does, and creates it in your selected team under a progress
-  notification. A runner plans such a stack with the inputs it stores; the Stacks view lists it under
+  it deploys through, as the Stacks view's **Create Stack** does, and creates it under a progress notification: in
+  your selected team, or, with no team selected, as a stack of the organization, which only an org admin creates.
+  The notification and both prompts say which before anything is created, and the notice that follows says whose
+  stack was made. A runner plans such a stack with the inputs it stores; the Stacks view lists it under
   **From the Registry**.
 - A version the registry has deprecated is marked **Deprecated**, in your theme's warning colour, wherever it is
   listed: on its row, among a row's versions, and in module detail's header, **Details** and **Versions**; a tooltip,
@@ -167,30 +169,38 @@ it runs **Lace: Select Organization** to switch it.
 ## The Stacks view
 
 The **Stacks** view lists the stacks deployed from the current module directory (`lace stack list --source`), each with
-its ten most recent runs, and after them, under **From the Registry**, your team's stacks made from a published version
+its ten most recent runs, and after them, under **From the Registry**, the stacks made from a published version
 of a Registry module, which no directory deploys: the ones **Create Stack** on a version in the Registry view makes, and
-any made with `lace stack create --source-module`. The view's description names the module; it follows the canvas or
+any made with `lace stack create --source-module`. The stacks are your selected team's. With no team selected they are
+the organization's, as `lace stack list` lists them then: the stacks of every team you read and, for an org admin,
+the organization's own, and each row says whose it is, its team or "Belongs to the organization". The view's
+description names the module, then the team, or the organization with no team selected; it follows the canvas or
 `.tf` file you turn to, and **Lace: Show Stacks of a Module**, in its title bar while the workspace holds more than one
 module, picks another.
 
 - Each stack says where its cloud connection reaches, in the cloud's own words: the account it is in, by what its cloud
   calls one, and, for a cluster another account hosts, that account ("AWS account 123456789012", "Kubernetes cluster
   prod-1 · hosted in Google Cloud project acme-prod"); a stack made from a Registry module's version says that version
-  first. Its tooltip names the connection.
+  first. Its tooltip names the connection, and each team the stack shares outputs with, with the outputs that team
+  may read and since when.
 - On a stack: **Preview**, **Apply** and **Scan for Drift**. On a run: **Follow Logs**, **Cancel Run** while the run
   has not ended, and **Open in Portal** when the run has a page there.
 - A runner plans a stack made from a Registry module's version, from that version and the inputs the stack stores:
   **Preview** and **Apply** ask a runner for its plan, reading nothing on your machine. Before its runs, its row lists
   its **Inputs**: each input its version declares, as `lace registry describe` reads the version, with the output of
   another stack it is wired to or the value set on it, then any input the version does not declare that the stack wires
-  (a plan refuses such a wire until it is removed) or has not applied yet. As `lace stack describe` says, an input set,
+  (a plan refuses such a wire until it is removed) or has not applied yet. A wire reads as `lace stack describe` prints
+  it: "wired to platform/network.vpc_id", the stack by its team and slug, by its slug alone for a stack of the
+  organization; "(not shared with this team)" after it while the stack's team may not read that output, whose plan is
+  refused until the output is shared again or the input is unwired; and "(the stack no longer exists)" for a stack that
+  is gone. As `lace stack describe` says, an input set,
   wired or removed since the stack last applied (every input, on a stack that has not applied) is "not applied yet"
   until an apply carries it, and one removed reads "removed from the stack, not applied yet". **Wire** on an input sets
-  it from an output of another stack of your team (`lace stack update --wire`): you pick the stack, then the output
-  among those `lace output list` lists, or, for a stack that has not applied yet, type the output's name, which a plan
-  checks when it reads the wire. **Unwire** on a wired input removes its wire (`lace stack update --unwire`). Lace
-  refuses a wire that would loop through your team's wires, an input set on the stack, or an output the stack's applied
-  state does not hold, in its own words.
+  it from an output of another stack `lace stack list` lists (`lace stack update --wire`): you pick the stack, then the
+  output among those `lace output list` lists, or, for a stack that has not applied yet, type the output's name, which a
+  plan checks when it reads the wire. **Unwire** on a wired input removes its wire (`lace stack update --unwire`). Lace
+  refuses a wire that would loop through the wires, an input set on the stack, or an output the stack's applied state
+  does not hold or its team does not share, in its own words.
 - Selecting a stack picks it for its module, and the module's canvas draws that stack's badges on its nodes. A stack
   made from a Registry module's version is no stack of the module's: selecting it picks nothing.
 - **Apply** runs under a progress notification you can cancel. Every line it prints, the Preview Advisory included, goes to
@@ -211,16 +221,19 @@ module, picks another.
 - With no module to list the stacks of, the view says why: no folder is open, with **Open Folder**; no directory holds a
   module yet, with **Open Canvas** to start one; or several do, with **Choose Module** to pick one.
 - When the stacks cannot be listed, the view says why with the one action that gets past it: **Sign In**,
-  **Select Organization**, **Select Team**, **Open Portal** (an organization with no team; teams are created in the
-  portal), **Create Stack** (no stack deployed from the module yet), or **Retry**.
+  **Select Organization**, **Create Stack** (no stack deployed from the module yet), or **Retry**.
 - **Create Stack** (`lace.stacks.create`) creates a stack of the module the view lists (`lace stack create`): it first
   has the CLI read the module's git repository (`lace stack validate`), and a repository the CLI refuses (not a git
   repository, no `origin` remote, no commit yet) is told in the CLI's words before anything is asked; otherwise it asks
   for the new stack's slug, proposing the module directory's name, then for the cloud connection it deploys through,
-  picked from your team's connections as `lace connection list` lists them, each by its name and where it reaches in
+  picked from the connections `lace connection list` lists, each by its name and where it reaches in
   the cloud's own words, with the reason its last check gave when it gave one, and creates it under a progress
-  notification. The stack is bound to the module's place in its git repository, and the view lists it. A team
-  with no cloud connection yet is told so, with **Open Portal**, where connections are added. While the module has no
+  notification. The stack is your selected team's, or, with no team selected, the organization's, which only an org
+  admin creates: the notification and both prompts say which ("Create stack in team platform", "Create stack of the
+  organization") before anything is created, and a create Lace refuses (a member who is no org admin, a cluster whose
+  setup does not grant Cluster administration) is told in Lace's words. The stack is bound to the module's place in
+  its git repository, and the view lists it. A list with no cloud connection yet says so, with **Open Portal**, where
+  connections are made. While the module has no
   stack and stacks made from a Registry module's version fill the view, **Create Stack** is in the view's title bar.
   **Preview**, **Apply** and **Scan for Drift** from the Command Palette on a module with no stack say to create one
   in the Stacks view.
@@ -243,12 +256,15 @@ extension keeps no credentials; the CLI reads them for every command.
 
 The organization and team every scoped command runs in are the CLI's own selection, saved by `lace org use` and
 `lace team use`, so a terminal and VS Code always agree. **Lace: Select Organization** picks an organization and goes on
-to its team; **Lace: Select Team** picks a team of the current organization, and for an organization with no team
-offers **Open Portal** on the page that makes one. The status bar shows the selection, and clicking it selects a team,
+to its team; **Lace: Select Team** picks a team of the current organization, or **No team**, the organization itself,
+which runs `lace team clear`: commands then act in the organization, so the Stacks view lists the stacks of every team
+you read and **Create Stack** makes a stack of the organization. For an organization with no team it offers **Open
+Portal** on the page that makes one. The status bar shows the selection, the organization alone while no team is
+selected, when its tooltip says commands act in the organization; clicking it selects a team,
 or an organization while none is selected. When `LACE_ORGANIZATION` or `LACE_TEAM` is set in the engine's environment,
 that variable decides, and the pick says so.
 
-A `lace login`, `lace logout`, `lace org use` or `lace team use` run in VS Code's integrated terminal reaches the status
+A `lace login`, `lace logout`, `lace org use`, `lace team use` or `lace team clear` run in VS Code's integrated terminal reaches the status
 bar, the Registry view and the Stacks view when the command ends (the terminal's shell integration, on by default,
 tells VS Code it ended); one run in a terminal outside VS Code, when the window regains focus. **Lace: Refresh
 Registry** and **Lace: Refresh Stacks** read the account first, so a change they find reaches the status bar, the
@@ -291,7 +307,7 @@ engine on your machine.
 
 | Tool                             | Reference                      | What it does                                                                                                                                                             |
 | -------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `lace_change_module_canvas`      | `#laceChangeModuleCanvas`      | Changes the canvas, one change per entry: place a registry module, connect, disconnect, set or clear an input, bind it to a variable, rename, delete, ungroup. |
+| `lace_change_module_canvas`      | `#laceChangeModuleCanvas`      | Changes the canvas, one change per entry: place a registry module, connect, disconnect, set or clear an input, bind it to a variable, rename, delete, ungroup, or have a resource of one instance replaced whenever a resource of the instance beside it is (`join_trigger`). |
 | `lace_describe_module_canvas`    | `#laceDescribeModuleCanvas`    | Describes the canvas: instances with their inputs and outputs, wires, groups, diagnostics, and whether it holds unsaved or ungenerated edits.                             |
 | `lace_save_module_canvas`        | `#laceSaveModuleCanvas`        | Saves the canvas, when you ask.                                                                                                                                          |
 | `lace_generate_module_terraform` | `#laceGenerateModuleTerraform` | Generates the saved canvas to Terraform, when you ask, and reports the files it changed and removed or why Lace did not generate.                                     |
@@ -359,7 +375,7 @@ full path of its executable.
 | Lace: Sign In                        | `lace.signIn`                  | Signs in to Lace.                                                                                                |
 | Lace: Sign Out                       | `lace.signOut`                 | Signs out of Lace.                                                                                               |
 | Lace: Select Organization            | `lace.selectOrganization`      | Selects the organization, then its team.                                                                         |
-| Lace: Select Team                    | `lace.selectTeam`              | Selects a team of the current organization.                                                                      |
+| Lace: Select Team                    | `lace.selectTeam`              | Selects a team of the current organization, or no team: the organization itself.                                 |
 | Lace: Refresh Stacks                 | `lace.refreshStacks`           | Reads the account, then lists the stacks again (the status bar, the Registry's organization and the Stacks view's description move together), and the module's canvas reads its stack badges again. |
 | Lace: Show Stacks of a Module        | `lace.stacks.chooseModule`     | Picks the module whose stacks the Stacks view lists.                                                             |
 | Lace: Preview Stack                  | `lace.previewStack`            | Previews a stack of the module: its row's, or one you pick.                                                      |
@@ -368,7 +384,6 @@ full path of its executable.
 | Lace: Follow Logs                    | `lace.followRunLogs`           | Follows a run's logs in the stack's Output channel. On a run row.                                                |
 | Lace: Cancel Run                     | `lace.cancelRun`               | Cancels a run. On a run row.                                                                                     |
 | Lace: Open in Portal                 | `lace.openRunInPortal`         | Opens a run's page in the Lace portal. On a run row.                                                             |
-| Lace: Open Portal                    | `lace.stacks.openPortal`       | Opens the portal page the Stacks view's failure names. In the view.                                              |
 | Lace: Create Stack                   | `lace.stacks.create`           | Creates a stack of the module, asking for its slug and its cloud connection. In the view, while no stack is deployed from the module. |
 | Lace: Wire Input                     | `lace.stacks.wireInput`        | Sets an input of a stack made from a Registry module's version from another stack's output. On an input row.      |
 | Lace: Unwire Input                   | `lace.stacks.unwireInput`      | Removes the wire of an input of a stack made from a Registry module's version. On a wired input row.             |

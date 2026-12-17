@@ -97,16 +97,6 @@
       },
       {
         "view": "laceStacks",
-        "when": "lace.stacks.state == noTeam",
-        "contents": "Select the team whose stacks to show.\n[Select Team](command:lace.selectTeam)"
-      },
-      {
-        "view": "laceStacks",
-        "when": "lace.stacks.state == teamlessOrganization",
-        "contents": "This organization has no team yet. Teams are created in the portal.\n[Open Portal](command:lace.stacks.openPortal)"
-      },
-      {
-        "view": "laceStacks",
         "when": "lace.stacks.state == noStack",
         "contents": "No stack is deployed from this module yet.\n[Create Stack](command:lace.stacks.create)"
       },
@@ -192,10 +182,6 @@
         "icon": "$(link-external)"
       },
       {
-        "command": "lace.stacks.openPortal",
-        "title": "Lace: Open Portal"
-      },
-      {
         "command": "lace.stacks.create",
         "title": "Lace: Create Stack",
         "icon": "$(add)"
@@ -279,10 +265,6 @@
         },
         {
           "command": "lace.openRunInPortal",
-          "when": "false"
-        },
-        {
-          "command": "lace.stacks.openPortal",
           "when": "false"
         },
         {

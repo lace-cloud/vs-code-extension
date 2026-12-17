@@ -11,9 +11,10 @@
 //               or type over, and refuses an empty value. Which names are
 //               slugs is the API's rule, kept nowhere here: a name that is
 //               none is refused by the CLI with the API's own message
-//   connection  a pick of the team's cloud connections (`lace connection
-//               list`, in the home), each by its name, described by where
-//               it reaches in the clouds' own words (`connectionWords`: the
+//   connection  a pick of the cloud connections `lace connection list`
+//               lists, in the home (the selected team's, or, with no team
+//               selected, the organization's), each by its name, described
+//               by where it reaches in the clouds' own words (`connectionWords`: the
 //               account it is in, by its cloud's noun for one and its id,
 //               and the account hosting a cluster), never the cloud's code
 //               or the connection's status code, and detailed by the reason
@@ -21,9 +22,9 @@
 //               one; on screen while the list is read (`pick.ts`). A list
 //               that cannot be read closes the pick, cancels the form and
 //               says why, with the ways out its reason names; an empty one
-//               closes it, cancels the form and says a connection is added
-//               in the portal, with Open Portal on the page the list names
-//               (`createUrl`)
+//               closes it, cancels the form and says so as the CLI's
+//               empty list does, that connections are made in the portal,
+//               with Open Portal on the page the list names (`createUrl`)
 //   state       an open dialog for one statefile of any name, opened at the
 //               root the run names
 //
@@ -73,7 +74,8 @@ type Asking = { title: string; root: AuthoringRoot | undefined };
 // The value a prompt was given, or undefined when the form is cancelled.
 type Prompt = (asking: Asking) => Promise<string | undefined>;
 
-const NO_CONNECTION = 'The team has no cloud connection yet. Add one in the portal.';
+// What `lace connection list` says of a list that holds none.
+const NO_CONNECTION = 'No connections found. Connections are made in the portal.';
 
 // The slug a form proposes for a run over `root`: its directory's name as
 // the workspace calls it (the folder's name for a workspace folder itself),

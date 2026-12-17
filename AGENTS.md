@@ -79,7 +79,8 @@ each other: every contributed command, view and tool is one a feature registers,
 | What a settled apply says and offers | `stacks/stack-rows.ts` (`outcomeNotice`) | the Stacks tree's apply |
 | Where a cloud connection reaches, in the clouds' own words: the account it is in, by what its cloud calls one (`@lace-cloud/ui/format`'s `accountNoun`) and its id, and the account hosting a cluster, as the CLI's `account` and `host` name them | `vscode/connection-words.ts` (`connectionWords`) | the connection prompt, the Stacks tree's stack rows, the stack pick |
 | Which stacks are made from a Registry module's version (`fromModuleVersion`, by the stack's source), and how such a release is named: the module's address and the version as the Registry writes it, the source's `registryVersion` (`releaseWords`); the stack a run names, with who plans it (`stackRef`) | `stacks/stack-rows.ts` | the Stacks tree, the stack pick, Wire and Unwire |
-| The inputs of a stack made from a Registry module's version, what an input row says, and Wire and Unwire on them: their `stack update` bindings and runs | `stacks/stack-wires.ts` (`stackWires`, `stackInputs`, `inputLook`) | the Stacks tree |
+| The inputs of a stack made from a Registry module's version, what an input row says, and Wire and Unwire on them: their `stack update` bindings and runs; every stack `stack list` lists, every page of it (`listedStacks`) | `stacks/stack-wires.ts` (`stackWires`, `stackInputs`, `inputLook`) | the Stacks tree |
+| Whose a stack is, in the CLI's words: its team by the slug `team list` names it by, or the API's words for a stack of no team, the organization's own (`ownerWords`, `teamSlugs`); the team a command sends now (`selectedTeam`) and whose stack `stack create` makes with it (`createsWords`) | `stacks/stack-owner.ts` | the Stacks tree, Create Stack, Create Stack on a version |
 | Create Stack on a Registry module's version: its `stack create` binding and run | `stacks/stack-from-version.ts` (`stackFromVersion`) | the registry sidebar, module detail |
 | Which stack of a root a stack command no row names acts on | `stacks/stack-pick.ts` (`pickStack`) | the palette's Preview, Apply and Scan; Import Existing Resources |
 | Import Existing Resources on a root | `stacks/import-resources.ts` (`resourceImporter`) | the canvas's source-refused banner, the palette |
@@ -307,8 +308,12 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
 - **Create Stack** on a row, on each of its other versions and in module detail's header (`createStack`, a version)
   makes a stack from that version (`stacks/stack-from-version.ts`): `lace stack create <slug> --source-module
   module/<author>/<name>/<system>@<version>` through the window's runner, under a progress notification titled by the
-  version, the form asking for the slug and the connection as Create Stack's does; the stack is the selected team's.
-  Its notice says the stack was created, and its tick reads the Stacks tree again.
+  version, the form asking for the slug and the connection as Create Stack's does. The stack is the selected team's,
+  or, with no team selected, the organization's, which only an org admin creates: the team `team current` reports is
+  read before the run, and the run's title, which its progress and both prompts carry, says whose stack it makes
+  (`createsWords`: "Create stack in team platform from …", "Create stack of the organization from …"). Its notice
+  says the stack was created and whose it is, by the stack the CLI answers (a `teamId` of null is the
+  organization's), and its tick reads the Stacks tree again. A create the CLI or the API refuses is their notice.
 - Add Module to Canvas (`add-module.ts`) is a pick of the module axis, on screen while `registry list` is read; a list
   that cannot be read closes it and says why with the ways out its reason names (and is written once to the "Lace"
   Output channel), and an empty registry closes it and offers the publishing guide the list carries. The module
@@ -317,37 +322,51 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
 ## Stacks tree
 
 - `laceStacks` lists the current root's stacks (`stack list --source <root>`), each with its ten latest runs
-  (`run list --stack`), and after them, under one **From the Registry** row, expanded, the team's stacks made from a
+  (`run list --stack`), and after them, under one **From the Registry** row, expanded, the stacks made from a
   Registry module's version, which no directory deploys and `--source` never lists: every page of `stack list` read
   with the root's, kept by their source (`fromModuleVersion`). Their rows act as any stack row; selecting one picks
   nothing for the root, whose canvas badges are its own module's. A stack row says its slug where it differs, whether
   it is picked, the module release it is made from, where its connection reaches (`connectionWords`), its drift and an
-  apply under way; its tooltip names its connection. The root follows the active canvas (one whose folder is open) and the active `.tf` editor;
+  apply under way; its tooltip names its connection, and who the stack shares outputs with (`sharedWith`: each team
+  by its slug, the outputs it may read and since when, as `stack describe` lists them under Shared with) where it
+  shares any. The root follows the active canvas (one whose folder is open) and the active `.tf` editor;
   **Show Stacks of a Module** picks it, and is in the view's title bar while more than one root is a candidate (the
-  context key `lace.stacks.choice`, set on each read of the tree). The view's description names it (`rootLabel`). A
-  change of the workspace's folders reads the tree again, and a root whose folder left the workspace is dropped and
-  found again.
+  context key `lace.stacks.choice`, set on each read of the tree). The view's description names it (`rootLabel`),
+  then whose stacks the lists are of. A change of the workspace's folders reads the tree again, and a root whose
+  folder left the workspace is dropped and found again.
+- The lists are the selected team's, and the description names that team (`team current`, read beside the lists).
+  With no team selected `stack list` refuses nothing and lists the organization's: the stacks of every team the
+  developer reads and, for an org admin, the organization's own, of no team. The view then reads `org current` and
+  every page of `team list` once beside the lists (`teamSlugs`), never once a row; the description says
+  `organization <slug>`, and each stack row says whose it is first, in its description and on a **Team** line of its
+  tooltip, as `stack list` does in its TEAM column (`stacks/stack-owner.ts`, `ownerWords`): its team by its slug (by
+  its id where `team list` names none for it), or "Belongs to the organization", the words the API's document
+  declares on a Stack's `teamId` for a stack of no team (`x-null-words`). With a team selected no row says whose it
+  is, since every row is that team's.
 - A stack made from a Registry module's version is named in every `RunCtx` the tree builds with who plans it, a Runner
   (`stackRef`, its `plannedBy`), so the package's bindings take its way: Preview and Apply run it with nothing read from
   the root, a runner planning it from its version. Its row lists, before its runs, **Inputs** (`stacks/stack-wires.ts`):
   each input its version declares, as `registry describe` of the version reads it, the version named as the Registry
   writes it (the source's `registryVersion`; the source's `version` is the terraform form, which the Registry does not
   resolve), read once per version while the window runs (a read that failed is read again at the next ask, and says why
-  above the inputs the stack wires or has not applied yet), with the output it is wired to (`wires`, the stack by its
-  slug among the team's stacks the tree read, else its id) or `set on the stack` (`variables`), then, by name, each
+  above the inputs the stack wires or has not applied yet), with the output it is wired to (`wires`), said from where
+  the stack's document says the input reads it (`wiredFrom`) in `stack describe`'s words (its `wiredInputWords`):
+  `wired to <team>/<slug>.<output>`, the upstream's slug alone for a stack of no team, ` (not shared with this team)`
+  after it while the stack's team may not read that output, and `wired to <stack id>.<output> (the stack no longer
+  exists)` for an upstream whose record is gone; or `set on the stack` (`variables`), then, by name, each
   input the version does not declare that the stack wires or has not applied yet. An input the stack holds otherwise
   than its last apply carried (`unappliedInputs`) says `, not applied yet` after its wire or its value, and
   `removed from the stack, not applied yet` where the stack neither wires nor sets it, each in `stack describe`'s
   words. An input row's `contextValue` is `laceInput`, then `wired` while it is wired; **Wire**
   (`lace.stacks.wireInput`) is on every input and **Unwire** (`lace.stacks.unwireInput`) on a wired one alone
   (`__tests__/manifest.test.ts` reads both against each input row's state). Wire picks the stack whose output the input
-  reads among every page of `stack list`, nothing filtered, then the output among those `output list --stack`
+  reads among every page of `stack list` (`listedStacks`), nothing filtered but the stack itself, then the output among those `output list --stack`
   lists, or asks for the output's name when it lists none (a stack that has not applied, whose wire a plan checks), and
   runs `stack update <stack> --wire <input>=<stack id>.<output>`; Unwire runs `stack update <stack> --unwire <input>`;
   each through the window's runner under a progress notification ("Wire <input>: <stack>"), over a `RunCtx` naming the
-  stack alone, in the home. What the CLI or the API refuses (a loop through the team's wires, an input set on the stack,
-  an output the applied state does not hold) is their notice. Each edit's tick reads the tree again, as an apply's does;
-  a read that finds a stack's wires, values, inputs not applied yet or version changed redraws its Inputs row, the one
+  stack alone, in the home. What the CLI or the API refuses (a loop through the wires, an input set on the stack,
+  an output the applied state does not hold or its team does not share) is their notice. Each edit's tick reads the tree again, as an apply's does;
+  a read that finds a stack's wires, where they read from, values, inputs not applied yet or version changed redraws its Inputs row, the one
   object the tree keeps for it while it holds the stack's row.
 - A run row is labelled by its kind and id, and described by its status in the words of its kind as `run list` prints
   them (`statusWords`: "auto-applying", "auto-destroying" for a destroy), never the code, then, once it is planned,
@@ -416,19 +435,21 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   gives (`rootlessState`): `noFolder` (Open Folder, VS Code's own `workbench.action.files.openFolder`), `noModule` (Open
   Canvas starts one), `severalModules` (Choose Module). When the stacks cannot be listed, or a read of the tree fails at
   any step before that (the workspace's search for Terraform, finding the root), it holds no stack for the root the read
-  was for and selects the welcome view by the failure's reason: `signedOut`, `noOrganization`, `noTeam`,
-  `teamlessOrganization` (Open Portal opens the URL the failure carries; the host builds no portal URL), `noStack`,
+  was for and selects the welcome view by the failure's reason: `signedOut`, `noOrganization`, `noStack`,
   `failed` (the error's text, with Retry). Every welcome but the one shown before the first read offers exactly one
   action, a contributed command or one of VS Code's own; welcome text holds no inline code, which VS Code draws with its
   backticks. The tree does not offer `lace stack destroy`; it is a terminal command.
 - `noStack`'s action is **Create Stack** (`lace.stacks.create`, not in the palette): the package's `create` binding
-  run through the runner over the view's root, under a progress notification ("Create stack: <root>") until its run
-  ends; while the root has no stack and stacks made from a version fill the view, the view's title bar offers it too.
+  run through the runner over the view's root, under a progress notification until its run ends, titled, as its
+  prompts are, with whose stack it makes (`createsWords`, from the team `team current` reports before the run):
+  "Create stack in team <team>: <root>", or, with no team selected, "Create stack of the organization: <root>", a
+  stack only an org admin creates; while the root has no stack and stacks made from a version fill the view, the view's title bar offers it too.
   The binding reads `stack validate` over the root first, and only a root the CLI accepts raises the runner's form,
   which asks for the slug, proposing the root's directory name, and the connection; the package's notice says "Created
   stack <slug>", and its tick reads the tree again, which lists the stack. A refusal is the CLI's, by its reason,
   through the offers (`not_git_repository`, `no_origin_remote` and `no_commit` say the CLI's message), and comes before
-  the form asks anything.
+  the form asks anything; a create the API refuses (a member who is no org admin asking for a stack of the
+  organization, a cluster whose setup grants no Cluster administration) says the API's message as the CLI ends on it.
 - The one stack pick (`stacks/stack-pick.ts`) lists `stack list --source <root>` and is on screen while the list is
   read; a list that cannot be read closes it and is shown with the ways out its reason names, and a root with no stack
   closes it and says "No stack is deployed from <root> yet. Create one in the Stacks view." No pick is shown empty.
@@ -529,13 +550,18 @@ says, after a frame of its own (who signed in and that the credentials held befo
 are removed), what became of their API key, one reading of the result's key revocation for both (`keyFate`: its
 `revocation`, and `detail`, why it was not revoked); while the key may still be live (the result names the portal page,
 `portalUrl`, where it is revoked) the notice is a warning whose Open Portal opens that page.
-Organization and team are the CLI's: `org list`, `org use`, `team list`, `team use`, `org current`, `team current`, all
-in the home. Each pick is on screen at once and fills when its read settles (`vscode/pick.ts`). Selecting an
+Organization and team are the CLI's: `org list`, `org use`, `team list`, `team use`, `team clear`, `org current`,
+`team current`, all in the home. Each pick is on screen at once and fills when its read settles (`vscode/pick.ts`). Selecting an
 organization goes on to its team: the team pick opens as the organization is saved, its read `org use` then the teams,
 listed and saved with `--org` naming the organization just picked, so the saved team is that organization's even while
-`LACE_ORGANIZATION` sets another; an organization with no team closes the pick and says teams are created in the portal,
+`LACE_ORGANIZATION` sets another. Beside the teams the pick offers the organization itself, **No team** (described
+"commands act in the organization", `team clear`'s words, and marked current while no team is selected), which runs
+`team clear`, with the same `--org`: commands then act in the organization. An organization with no team closes the
+pick and says teams are created in the portal,
 with Open Portal on the page `team list` names (`createUrl`). A team pick dismissed while the organization is saved
-still announces the saved organization. The status bar item shows the selection and runs Select Team, or Select
+still announces the saved organization. The status bar item shows the selection, the organization alone while no
+team is selected, when its tooltip's team line says `No team selected: commands act in organization "<slug>"`, and
+runs Select Team, or Select
 Organization while no organization is selected. The account's one change event (`onDidChange`) fires after each sign-in,
 sign-out or saved selection this window makes, and when a read of the account differs from the last one, the first read
 after a failed one included. A read is who is signed in (`whoami`'s user, or the reason its failure gives) and the
@@ -592,7 +618,7 @@ opened again finishes on the ports it began on; the next call is on the new sess
 is absent no tool is registered.
 
 **How a change resolves** (chat-core): the change tool takes `{changes: [{operation, instance?, input?,
-sourceInstance?, output?, targetInstance?, module?, value?}]}`, one entry per change, each naming what it works on as
+sourceInstance?, output?, targetInstance?, resource?, withResource?, module?, value?}]}`, one entry per change, each naming what it works on as
 the canvas lists it and the literal the developer gave in `value`. A name resolves exactly, then ignoring case; a name
 that matches nothing or several things, or a slot the operation needs and the change does not state, leaves that
 change unapplied, and the result lists the candidates. A place resolves `module` among what `registry list --query`
