@@ -47,6 +47,7 @@ export const stack = (id: string, slug: string): Stack => ({
   updatedAt: '2026-09-01T00:00:00Z',
   archivedAt: null,
   connection: null,
+  unappliedInputs: [],
   lastApply: null,
   wires: null,
   wiredTo: [],
