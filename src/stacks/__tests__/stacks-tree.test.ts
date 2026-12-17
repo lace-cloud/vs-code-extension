@@ -1258,7 +1258,8 @@ describe('a stack command from the palette with no root named', () => {
       },
     ]);
     expect(t.picks).toMatchObject([{ visible: false, items: [] }]);
-    expect(t.commands.paths()).toEqual(['stack list']);
+    // The pick reads whose stacks it lists beside the list itself.
+    expect(t.commands.paths()).toEqual(['stack list', 'team current']);
   });
 
   test.each([
