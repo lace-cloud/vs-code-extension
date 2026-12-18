@@ -112,9 +112,17 @@ function setup(
       for (const listener of [...changes]) listener();
     },
   };
+  // The view only reads this account: it makes no sign-in or pick of it, the
+  // steps whose notices offer.
+  const noOffers = (): never => {
+    throw new Error('the registry view makes no notice of the account');
+  };
   const windowAccount = outside
-    ? createAccount(commands, { window: outside.window } as never, (_what, error) =>
-        reports.push(error),
+    ? createAccount(
+        commands,
+        { window: outside.window } as never,
+        (_what, error) => reports.push(error),
+        noOffers,
       )
     : undefined;
   const registry = createRegistryView({

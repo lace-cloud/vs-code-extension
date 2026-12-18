@@ -5,10 +5,19 @@ import {
   type LaceReason,
 } from '@lace-cloud/canvas/engine';
 import { describe, expect, test, vi } from 'vitest';
+import { failedWith } from '../../engine/command-outcome';
 import type { Noticed } from '../../engine/runner-host';
 import { PLANNED_HERE } from '../../stacks/__tests__/stack-fixtures';
-import { notice, type OfferActions, offeringPresenter, offersFor } from '../offers';
-import { type Button, clicked, shownBy } from './fake-messages';
+import {
+  notice,
+  type Offer,
+  type OfferActions,
+  offeringPresenter,
+  offersFor,
+  runNotice,
+  sayingFailure,
+} from '../offers';
+import { type Button, clicked, shownBy, titleOf } from './fake-messages';
 
 const STACK = { id: 'stk_1', slug: 'prod', plannedBy: PLANNED_HERE };
 const CERTIFICATION: CommandFailure = {
@@ -30,6 +39,32 @@ const window = (answer?: string) => {
   const box = () => vi.fn(async (_text: string, ...buttons: Button[]) => clicked(buttons, answer));
   return { showErrorMessage: box(), showWarningMessage: box(), showInformationMessage: box() };
 };
+
+// A window whose boxes click, one box after another as each is shown, the
+// buttons titled `answers`, and none once they are used up; `said` is each
+// box in the order shown, its text and its buttons' titles.
+const clicking = (...answers: string[]) => {
+  const said: string[][] = [];
+  const box = () =>
+    vi.fn(async (text: string, ...buttons: Button[]) => {
+      said.push([text, ...buttons.map(titleOf)]);
+      return clicked(buttons, answers.shift());
+    });
+  return {
+    said,
+    window: { showErrorMessage: box(), showWarningMessage: box(), showInformationMessage: box() },
+  };
+};
+
+const rejecting = (error: Error) =>
+  vi.fn(async () => {
+    throw error;
+  });
+const NO_ORGANIZATION = failedWith({
+  reason: 'no_organization',
+  message: 'no organization selected',
+});
+const SIGNED_OUT = failedWith({ reason: 'unauthenticated', message: 'no credentials found' });
 
 describe('the ways out of a failure', () => {
   test('are read from its reason, and the page to open from the URL it carries', () => {
@@ -144,6 +179,156 @@ describe('the ways out of a failure', () => {
   });
 });
 
+describe("a notice's button that fails", () => {
+  // Every offer the window makes. Catches an offer whose failure reaches the
+  // notice's caller, which can only write it to a log: a Validate, an Open
+  // Portal, an Install or an Open record clicked with the engine down showing
+  // nothing.
+  test.each<[string, Offer]>([
+    ['Sign In', { kind: 'signIn' }],
+    ['Select Organization', { kind: 'selectOrganization' }],
+    ['Select Team', { kind: 'selectTeam' }],
+    ['Validate', { kind: 'validate' }],
+    ['Open Portal', { kind: 'openPortal', url: 'https://portal/teams/new' }],
+    ['Install', { kind: 'install', url: 'https://terraform-docs.io' }],
+    ['Open GLPI 118', { kind: 'openRecord', record: 'GLPI 118', url: 'https://glpi/118' }],
+  ])('%s that fails says why in a notice of its own, and its notice does not reject', async (title, offer) => {
+    const shown = clicking(title);
+    const failing = rejecting(new Error('the engine stopped'));
+    const act: OfferActions = { ...actions(), validate: vi.fn() };
+    Object.assign(act, { [offer.kind]: failing });
+    await expect(
+      notice({ window: shown.window } as never, act, 'warn', 'what happened', [offer]),
+    ).resolves.toBeUndefined();
+    expect(failing).toHaveBeenCalledWith(offer);
+    expect(shown.said).toEqual([['what happened', title], ['the engine stopped']]);
+    expect(shownBy(shown.window.showErrorMessage)).toEqual([['the engine stopped']]);
+  });
+
+  // Catches a failed offer said with no way on: a team pick with no
+  // organization selected, then an organization pick with no credentials.
+  test('says the ways out its failure names, each of which says its own failure the same way', async () => {
+    const shown = clicking('Select Team', 'Select Organization', 'Sign In');
+    const act = {
+      ...actions(),
+      selectTeam: rejecting(NO_ORGANIZATION),
+      selectOrganization: rejecting(SIGNED_OUT),
+    };
+    await notice({ window: shown.window } as never, act, 'warn', 'needs a team', [
+      { kind: 'selectTeam' },
+    ]);
+    expect(shown.said).toEqual([
+      ['needs a team', 'Select Team'],
+      ['no organization selected', 'Select Organization'],
+      ['no credentials found', 'Sign In'],
+    ]);
+    expect(act.signIn).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches a notice whose offer fails for the reason that offers it, raised
+  // again with that offer at each click.
+  test('an offer whose own failure names it again is not offered again', async () => {
+    const shown = clicking('Select Organization', 'Select Organization');
+    const act = { ...actions(), selectOrganization: rejecting(NO_ORGANIZATION) };
+    await notice(
+      { window: shown.window } as never,
+      act,
+      'error',
+      'no organization selected',
+      offersFor(NO_ORGANIZATION.failure),
+    );
+    expect(shown.said).toEqual([
+      ['no organization selected', 'Select Organization'],
+      ['no organization selected'],
+    ]);
+    expect(act.selectOrganization).toHaveBeenCalledTimes(1);
+  });
+
+  // Two offers that each fail for the reason that offers the other.
+  test('nor is an offer that failed earlier in the chain of notices', async () => {
+    const shown = clicking('Select Organization', 'Sign In', 'Select Organization');
+    const act = {
+      ...actions(),
+      selectOrganization: rejecting(SIGNED_OUT),
+      signIn: rejecting(NO_ORGANIZATION),
+    };
+    await notice(
+      { window: shown.window } as never,
+      act,
+      'error',
+      'no organization selected',
+      offersFor(NO_ORGANIZATION.failure),
+    );
+    expect(shown.said).toEqual([
+      ['no organization selected', 'Select Organization'],
+      ['no credentials found', 'Sign In'],
+      ['no organization selected'],
+    ]);
+    expect(act.selectOrganization).toHaveBeenCalledTimes(1);
+    expect(act.signIn).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches a button a surface adds beside the offers (the publishing guide
+  // of an empty registry) whose page cannot be opened, with nothing shown.
+  test("a button of the notice's own that carries its run is run by the notice, which says its failure and resolves with the button", async () => {
+    const shown = clicking('How to publish a module');
+    const guide = { title: 'How to publish a module', run: rejecting(new Error('no browser')) };
+    const answer = await notice(
+      { window: shown.window } as never,
+      actions(),
+      'info',
+      'No modules are published yet.',
+      [],
+      [guide],
+    );
+    expect(guide.run).toHaveBeenCalledTimes(1);
+    expect(answer).toBe(guide);
+    expect(shown.said).toEqual([
+      ['No modules are published yet.', 'How to publish a module'],
+      ['no browser'],
+    ]);
+  });
+
+  // Catches a package answer (Import the rest, Lock providers) whose run
+  // rejects, as with the engine down, with nothing shown.
+  test('a package answer whose run rejects is said, and its notice does not reject', async () => {
+    const shown = clicking('Import the rest');
+    const run = rejecting(new Error('the engine stopped'));
+    const answer = {
+      action: { label: 'Import the rest' } as ActionContribution,
+      ctx: { stack: STACK },
+      target: {},
+    };
+    const api = {
+      window: {
+        ...shown.window,
+        withProgress: vi.fn(async (_opened: unknown, task: () => Promise<unknown>) => task()),
+      },
+      workspace: { workspaceFolders: [] },
+      ProgressLocation: { Notification: 15 },
+    };
+    await expect(
+      runNotice(
+        api as never,
+        { run },
+        actions(),
+        { level: 'error', text: 'the import stopped', offers: [] },
+        [answer],
+      ),
+    ).resolves.toBeUndefined();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(shown.said).toEqual([['the import stopped', 'Import the rest'], ['the engine stopped']]);
+  });
+
+  test('a command that fails is said the same way, with the ways out its reason names', async () => {
+    const shown = clicking('Sign In');
+    const act = actions();
+    await sayingFailure({ window: shown.window } as never, act, rejecting(SIGNED_OUT))();
+    expect(shown.said).toEqual([['no credentials found', 'Sign In']]);
+    expect(act.signIn).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("a change request's records", () => {
   test('are offered by the record each opens, and the one chosen opens its page', async () => {
     const shown = window('Open Jira Service Management CHG-7');
@@ -191,6 +376,7 @@ describe("the presenter of the window's runner", () => {
       await task();
       entry.ended = true;
     });
+    const report = vi.fn();
     const made = offeringPresenter({
       api: {
         window: { ...shown, withProgress },
@@ -201,9 +387,9 @@ describe("the presenter of the window's runner", () => {
       confirm: vi.fn(),
       validate,
       sources: { folders: () => [repo as never] },
-      report: vi.fn(),
+      report,
     })({ run, noticed });
-    return { made, validate, run, progress };
+    return { made, validate, run, progress, report };
   }
 
   test("offers, after the failure's ways out, the package actions that answer it, and runs the one chosen", async () => {
@@ -238,6 +424,22 @@ describe("the presenter of the window's runner", () => {
     await settled();
     expect(shownBy(shown.showErrorMessage)).toEqual([['no certification', 'Validate']]);
     expect(validate).toHaveBeenCalledWith({ folder: repo, relative: 'infra/prod' });
+  });
+
+  // Catches a Validate clicked on a run's failure while the engine is down,
+  // with a line in the log and nothing shown.
+  test('a Validate that rejects is said in a notice, and nothing is only reported', async () => {
+    const shown = clicking('Validate');
+    const { made, validate, report } = presenter(shown.window, () => ({
+      ctx: { root: '/work/repo/infra/prod', stack: STACK },
+      answers: () => [],
+    }));
+    validate.mockRejectedValueOnce(new Error('the engine stopped'));
+
+    made.notify('error', 'no certification', CERTIFICATION);
+    await settled();
+    expect(shown.said).toEqual([['no certification', 'Validate'], ['the engine stopped']]);
+    expect(report).not.toHaveBeenCalled();
   });
 
   test.each([

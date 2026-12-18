@@ -3,7 +3,8 @@
 // the same placement the sidebar's "+" runs. A registry that cannot be read
 // closes the pick and says why, with the ways out its reason names; one
 // with no module closes it and offers the publishing guide the list
-// carries.
+// carries, on a notice that runs its button and says a guide that cannot be
+// opened.
 import type * as vscode from 'vscode';
 import { failureOf, failureText } from '../engine/command-outcome';
 import {
@@ -35,7 +36,8 @@ export function addModuleToCanvas(options: {
   api: AddModuleApi;
   reads: Pick<RegistryReads, 'list'>;
   place: Place;
-  // What a notice about a registry that cannot be read offers.
+  // What a notice of this command offers: the ways out of a registry that
+  // cannot be read.
   offers: OfferActions;
   report: (what: string, error: unknown) => void;
 }): () => Promise<void> {
@@ -53,14 +55,13 @@ export function addModuleToCanvas(options: {
             detail: row.description,
             row,
           })),
-          none: () =>
-            void api.window
-              .showInformationMessage('No modules are published yet.', PUBLISHING_GUIDE)
-              .then((answer) =>
-                answer === PUBLISHING_GUIDE
-                  ? api.env.openExternal(api.Uri.parse(publishingGuideUrl))
-                  : undefined,
-              ),
+          none: () => {
+            const guide = {
+              title: PUBLISHING_GUIDE,
+              run: () => api.env.openExternal(api.Uri.parse(publishingGuideUrl)),
+            };
+            void notice(api, offers, 'info', 'No modules are published yet.', [], [guide]);
+          },
         })),
         { placeholder: 'Which module?', matchOnDescription: true, matchOnDetail: true },
       );

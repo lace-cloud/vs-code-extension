@@ -14,18 +14,17 @@
 // lists the stacks of every team the developer reads, and `lace stack
 // create` asks for a stack of the organization. An organization with no
 // team has nothing to pick from; teams are created in the portal, on the
-// page `lace team list` names (`createUrl`), which Open Portal opens.
+// page `lace team list` names (`createUrl`), which Open Portal opens: the
+// window's offer, on a notice that says its failure as every notice does.
 import type { CommandsPort, JsonOf } from '@lace-cloud/canvas/engine';
 import type * as vscode from 'vscode';
 import { commandDocument } from '../engine/command-outcome';
-import { OFFER_LABELS } from '../vscode/offers';
+import { type NoticeApi, notice, type OfferActions } from '../vscode/offers';
 import { pickFrom } from '../vscode/pick';
 import { rowDescription, type SluggedRow } from '../vscode/slug-beside';
 
-export type ScopeApi = {
-  window: Pick<typeof vscode.window, 'createQuickPick' | 'showInformationMessage'>;
-  env: { openExternal: (uri: vscode.Uri) => Thenable<boolean> };
-  Uri: Pick<typeof vscode.Uri, 'parse'>;
+export type ScopeApi = NoticeApi & {
+  window: Pick<typeof vscode.window, 'createQuickPick'>;
 };
 
 type Current = JsonOf<'org current'>;
@@ -56,8 +55,13 @@ const teamsIn = (commands: CommandsPort, scope: { org?: string }) =>
   ]);
 
 // Picks an organization from `lace org list`, saves it with `lace org use`
-// and goes on to its team. Resolves true when a choice was saved.
-export async function selectOrganization(commands: CommandsPort, api: ScopeApi): Promise<boolean> {
+// and goes on to its team. Resolves true when a choice was saved. `offers`
+// is what the notice of an organization with no team offers.
+export async function selectOrganization(
+  commands: CommandsPort,
+  api: ScopeApi,
+  offers: OfferActions,
+): Promise<boolean> {
   const listed = Promise.all([
     commandDocument(commands, 'org list', {}),
     commandDocument(commands, 'org current', {}),
@@ -84,6 +88,7 @@ export async function selectOrganization(commands: CommandsPort, api: ScopeApi):
   await pickTeam(
     commands,
     api,
+    offers,
     scope,
     saved.then(() => teamsIn(commands, scope)),
   );
@@ -93,8 +98,11 @@ export async function selectOrganization(commands: CommandsPort, api: ScopeApi):
 
 // Picks a team of the current organization, or no team, and saves the
 // choice. Resolves true when a choice was saved.
-export const selectTeam = (commands: CommandsPort, api: ScopeApi): Promise<boolean> =>
-  pickTeam(commands, api, {}, teamsIn(commands, {}));
+export const selectTeam = (
+  commands: CommandsPort,
+  api: ScopeApi,
+  offers: OfferActions,
+): Promise<boolean> => pickTeam(commands, api, offers, {}, teamsIn(commands, {}));
 
 // The pick's row for the organization itself, no team: marked while none is
 // selected, and described by what `lace team clear` says follows.
@@ -106,10 +114,12 @@ const withoutTeam = (current: Current) => ({
 
 // Picks a team from `listed`, or no team, and saves the choice in the
 // organization `scope` names, else the current one: a team with `lace team
-// use`, no team with `lace team clear`.
+// use`, no team with `lace team clear`. An organization with no team says
+// so in a notice the pick does not wait on, Open Portal on it.
 async function pickTeam(
   commands: CommandsPort,
   api: ScopeApi,
+  offers: OfferActions,
   scope: { org?: string },
   listed: ReturnType<typeof teamsIn>,
 ): Promise<boolean> {
@@ -131,16 +141,13 @@ async function pickTeam(
             ],
       placeholder: placeholder('team', current),
       none: () =>
-        void api.window
-          .showInformationMessage(
-            'This organization has no team yet. Teams are created in the portal.',
-            OFFER_LABELS.openPortal,
-          )
-          .then((answer) =>
-            answer === OFFER_LABELS.openPortal
-              ? api.env.openExternal(api.Uri.parse(teams.createUrl))
-              : undefined,
-          ),
+        void notice(
+          api,
+          offers,
+          'info',
+          'This organization has no team yet. Teams are created in the portal.',
+          [{ kind: 'openPortal', url: teams.createUrl }],
+        ),
     })),
     { placeholder: asking('team') },
   );

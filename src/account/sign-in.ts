@@ -15,7 +15,9 @@
 // why), after a frame of its own: who signed in and that the credentials
 // held before are replaced, or that the credentials are removed. When the
 // key may still be live (the result names the portal page where it is
-// revoked), the notice is a warning and Open Portal opens that page.
+// revoked), the notice is a warning and Open Portal opens that page. A page
+// that cannot be opened is said: the sign-in's own page as a failed button
+// is (`sayingFailure`), the key's page by its notice.
 import {
   CommandExitError,
   type CommandsPort,
@@ -24,7 +26,7 @@ import {
 } from '@lace-cloud/canvas/engine';
 import type * as vscode from 'vscode';
 import { commandDocument } from '../engine/command-outcome';
-import { OFFER_LABELS } from '../vscode/offers';
+import { type NoticeApi, notice, type OfferActions, sayingFailure } from '../vscode/offers';
 
 export type SignInApi = {
   window: Pick<
@@ -47,10 +49,12 @@ type LoginEvent = JsonOf<'login'>;
 type SignedIn = Extract<LoginEvent, { type: 'result' }>['user'];
 
 // Runs `lace login`; resolves with who signed in, or undefined when the
-// sign-in was cancelled or failed (which it says).
+// sign-in was cancelled or failed (which it says). `offers` is what its
+// notices offer.
 export async function signIn(
   commands: CommandsPort,
   api: SignInApi,
+  offers: OfferActions,
 ): Promise<SignedIn | undefined> {
   const shown = new Set<string>();
   const once = (value: string, show: () => void) => {
@@ -58,7 +62,9 @@ export async function signIn(
     shown.add(value);
     show();
   };
-  const open = (url: string) => once(url, () => void api.env.openExternal(api.Uri.parse(url)));
+  const opening = (url: string) =>
+    sayingFailure(api, offers, () => api.env.openExternal(api.Uri.parse(url)));
+  const open = (url: string) => once(url, () => void opening(url)());
   const showCode = (code: string) =>
     once(code, () => {
       void api.window
@@ -98,6 +104,7 @@ export async function signIn(
           const { revocation } = user.replacedKey;
           sayFate(
             api,
+            offers,
             revocation === 'none'
               ? signedIn
               : `${signedIn} The credentials this machine held before are replaced. ${keyFate(revocation, user.replacedKey)}`,
@@ -150,9 +157,8 @@ function keyFate(revocation: Ended, { detail, portalUrl }: KeyRevocation): strin
 // Portal opens the page the key is revoked on while it may still be live,
 // else a notice. It does not wait on the developer's answer.
 function sayFate(
-  api: Pick<SignInApi, 'env' | 'Uri'> & {
-    window: Pick<typeof vscode.window, 'showInformationMessage' | 'showWarningMessage'>;
-  },
+  api: NoticeApi,
+  offers: OfferActions,
   said: string,
   { portalUrl }: KeyRevocation,
 ): void {
@@ -160,9 +166,7 @@ function sayFate(
     void api.window.showInformationMessage(said);
     return;
   }
-  void api.window.showWarningMessage(said, OFFER_LABELS.openPortal).then((answer) => {
-    if (answer === OFFER_LABELS.openPortal) void api.env.openExternal(api.Uri.parse(portalUrl));
-  });
+  void notice(api, offers, 'warn', said, [{ kind: 'openPortal', url: portalUrl }]);
 }
 
 // Runs `lace logout` and says what became of the machine's credentials and
@@ -170,14 +174,14 @@ function sayFate(
 // developer's answer, so the sign-out is announced at once.
 export async function signOut(
   commands: CommandsPort,
-  api: Pick<SignInApi, 'env' | 'Uri'> & {
-    window: Pick<typeof vscode.window, 'showInformationMessage' | 'showWarningMessage'>;
-  },
+  api: NoticeApi,
+  offers: OfferActions,
 ): Promise<void> {
   const result = await commandDocument(commands, 'logout', {});
   const { revocation } = result;
   sayFate(
     api,
+    offers,
     revocation === 'none'
       ? 'You were not signed in to Lace: no credentials were saved on this machine.'
       : `Signed out of Lace: the credentials are removed from this machine. ${keyFate(revocation, result)}`,

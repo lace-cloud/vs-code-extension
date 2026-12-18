@@ -12,6 +12,7 @@ import {
 import { windowOffers } from '../../features';
 import { type Button, clicked, shownBy } from '../../vscode/__tests__/fake-messages';
 import { fakeQuickPicks } from '../../vscode/__tests__/fake-quick-pick';
+import { notice, offersFor } from '../../vscode/offers';
 import {
   type Account,
   accountControls,
@@ -95,12 +96,14 @@ async function setup(
         task({ report: vi.fn() }, { onCancellationRequested: () => ({ dispose: () => {} }) }),
       ),
       showInformationMessage: vi.fn(
-        async (_text: string, ..._actions: string[]): Promise<string | undefined> => undefined,
+        async (_text: string, ..._buttons: Button[]): Promise<Button | undefined> => undefined,
       ),
       showWarningMessage: vi.fn(
-        async (_text: string, ..._actions: string[]): Promise<string | undefined> => undefined,
+        async (_text: string, ..._buttons: Button[]): Promise<Button | undefined> => undefined,
       ),
-      showErrorMessage: vi.fn(async () => undefined),
+      showErrorMessage: vi.fn(
+        async (_text: string, ..._buttons: Button[]): Promise<Button | undefined> => undefined,
+      ),
       createQuickPick: quickPicks.createQuickPick,
     },
     env: { openExternal: vi.fn(async () => true), clipboard: { writeText: vi.fn(async () => {}) } },
@@ -108,13 +111,43 @@ async function setup(
     ProgressLocation: { Notification: 15 },
   };
   const report = vi.fn();
-  const account = createAccount(commands.commands, api as never, report);
+  // The account and the window's offers over it, as the window builds them:
+  // the account's notices offer what the window offers.
+  const account: Account = createAccount(commands.commands, api as never, report, () => offers);
+  const offers = windowOffers(api as never, account);
   const changed = vi.fn();
   account.onDidChange(changed);
   await settled();
   const from = commands.invoked.length;
   const since = () => ranBy(commands.invoked.slice(from));
-  return { commands, api, account, changed, picks: quickPicks.picks, outside, report, since };
+  return {
+    commands,
+    api,
+    account,
+    offers,
+    changed,
+    picks: quickPicks.picks,
+    outside,
+    report,
+    since,
+  };
+}
+
+// A box that clicks the button titled `title`.
+function clicking(title: string) {
+  return async (_text: string, ...buttons: Button[]): Promise<Button | undefined> =>
+    clicked(buttons, title);
+}
+
+// A box that stays open until the test clicks one of its buttons, by title.
+function heldBox() {
+  let click: (title: string) => void = () => {};
+  function box(_text: string, ...buttons: Button[]): Promise<Button | undefined> {
+    return new Promise((resolve) => {
+      click = (title) => resolve(clicked(buttons, title));
+    });
+  }
+  return { box, click: (title: string) => click(title) };
 }
 
 describe('selecting the organization', () => {
@@ -430,10 +463,9 @@ describe('selecting the team', () => {
     });
     await account.selectTeam();
     expect(picks[0]).toMatchObject({ visible: false, items: [] });
-    expect(api.window.showInformationMessage).toHaveBeenCalledWith(
-      'This organization has no team yet. Teams are created in the portal.',
-      'Open Portal',
-    );
+    expect(shownBy(api.window.showInformationMessage)).toEqual([
+      ['This organization has no team yet. Teams are created in the portal.', 'Open Portal'],
+    ]);
     await settled();
     expect(api.env.openExternal).not.toHaveBeenCalled();
     expect(commands.paths()).not.toContain('team use');
@@ -445,10 +477,24 @@ describe('selecting the team', () => {
       'team list': { documents: [teams()] },
       'team current': { documents: [current(null)] },
     });
-    api.window.showInformationMessage.mockResolvedValueOnce('Open Portal');
+    api.window.showInformationMessage.mockImplementationOnce(clicking('Open Portal'));
     await account.selectTeam();
     await settled();
     expect(api.env.openExternal).toHaveBeenCalledWith({ url: TEAM_CREATE_URL });
+  });
+
+  // Catches a page that cannot be opened with nothing shown: the click's
+  // failure dropped where no one waits on the notice.
+  test('a portal page that cannot be opened is said', async () => {
+    const { api, account } = await setup({
+      'team list': { documents: [teams()] },
+      'team current': { documents: [current(null)] },
+    });
+    api.window.showInformationMessage.mockImplementationOnce(clicking('Open Portal'));
+    api.env.openExternal.mockRejectedValueOnce(new Error('no browser is set'));
+    await account.selectTeam();
+    await settled();
+    expect(shownBy(api.window.showErrorMessage)).toEqual([['no browser is set']]);
   });
 });
 
@@ -525,10 +571,8 @@ describe('signing in', () => {
         portalUrl: PAGE,
       }),
     );
-    let answer: (title: string) => void = () => {};
-    api.window.showWarningMessage.mockImplementationOnce(
-      () => new Promise<string | undefined>((resolve) => (answer = resolve)),
-    );
+    const warning = heldBox();
+    api.window.showWarningMessage.mockImplementationOnce(warning.box);
     await account.signIn();
     expect(shownBy(api.window.showWarningMessage)).toEqual([
       [
@@ -537,9 +581,30 @@ describe('signing in', () => {
       ],
     ]);
     expect(changed).toHaveBeenCalledTimes(1);
-    answer('Open Portal');
+    warning.click('Open Portal');
     await settled();
     expect(api.env.openExternal).toHaveBeenCalledWith({ url: PAGE });
+  });
+
+  // Catches a sign-in whose page cannot be opened waiting on the browser
+  // with nothing shown.
+  test('a sign-in page that cannot be opened is said', async () => {
+    const { api, account } = await setup({
+      login: {
+        documents: [
+          { type: 'url', url: 'https://lace.example.com/auth/cli?pollKey=pk_1' },
+          {
+            type: 'result',
+            user: { id: 'usr_1', email: 'dev@example.com', name: 'Dev' },
+            replacedKey: { revocation: 'none' },
+          },
+        ],
+      },
+    });
+    api.env.openExternal.mockRejectedValueOnce(new Error('no browser is set'));
+    await account.signIn();
+    await settled();
+    expect(shownBy(api.window.showErrorMessage)).toEqual([['no browser is set']]);
   });
 
   test('the device flow opens the page its code carries', async () => {
@@ -621,17 +686,15 @@ describe('signing in', () => {
     const { api, account, changed } = await setup({
       logout: { documents: [{ loggedOut: true, revocation, detail, portalUrl: PORTAL }] },
     });
-    let answer: (title: string) => void = () => {};
-    api.window.showWarningMessage.mockImplementationOnce(
-      () => new Promise<string | undefined>((resolve) => (answer = resolve)),
-    );
+    const warning = heldBox();
+    api.window.showWarningMessage.mockImplementationOnce(warning.box);
     await account.signOut();
     expect(shownBy(api.window.showWarningMessage)).toEqual([[`${said} ${LIVE}`, 'Open Portal']]);
     expect(api.window.showInformationMessage).not.toHaveBeenCalled();
     expect(changed).toHaveBeenCalledTimes(1);
     expect(api.env.openExternal).not.toHaveBeenCalled();
 
-    answer('Open Portal');
+    warning.click('Open Portal');
     await settled();
     expect(api.env.openExternal).toHaveBeenCalledWith({ url: PORTAL });
   });
@@ -998,32 +1061,61 @@ describe('an account command that fails', () => {
   }
 
   // The offers the window builds for its notices (`windowOffers`), over the
-  // account: a notice's caller only logs a rejection. Catches a Select Team
-  // or a Select Organization chosen on a notice whose failed read shows
-  // nothing, where the palette's command says it with Sign In.
+  // account, each clicked on a notice as a person clicks it. Catches a
+  // Select Team or a Select Organization chosen on a notice whose failed
+  // read shows nothing, and a failure said with no Sign In, or whose Sign In
+  // signs no one in.
   test.each([
     ['Select Team', 'team list', { kind: 'selectTeam' }],
     ['Select Organization', 'org list', { kind: 'selectOrganization' }],
-  ] as const)("the window's %s offer says a refused %s with Sign In, and does not reject", async (_offer, list, offer) => {
-    const { account, api } = await setup({
+  ] as const)("the window's %s offer says a refused %s with Sign In, which signs in", async (title, list, offer) => {
+    const { api, offers, commands } = await setup({
       'org current': { documents: [current('acme')] },
       'team current': { documents: [current('platform')] },
       [list]: refused({ reason: 'unauthenticated', message: 'no credentials' }),
     } as never);
-    const offers = windowOffers(api as never, account);
-    const run = offers[offer.kind] as (chosen: typeof offer) => unknown;
-    await expect(run(offer)).resolves.toBeUndefined();
+    api.window.showWarningMessage.mockImplementationOnce(clicking(title));
+    api.window.showErrorMessage.mockImplementationOnce(clicking('Sign In'));
+    await expect(
+      notice(api as never, offers, 'warn', 'needs a selection', [offer]),
+    ).resolves.toBeUndefined();
+    expect(shownBy(api.window.showWarningMessage)).toEqual([['needs a selection', title]]);
     expect(shownBy(api.window.showErrorMessage)).toEqual([['no credentials', 'Sign In']]);
+    expect(timesRun(commands.invoked, 'login')).toBe(1);
   });
 
   // Catches a Sign In chosen on a notice while the engine cannot start,
   // whose failure shows nothing.
-  test("the window's Sign In offer says an engine that cannot start, and does not reject", async () => {
-    const { account, api, commands } = await setup(signedIn() as never);
+  test("the window's Sign In offer, clicked on a failure's notice, says an engine that cannot start", async () => {
+    const { api, offers, commands } = await setup(signedIn() as never);
     vi.spyOn(commands.commands, 'anywhere').mockRejectedValue(new Error('lace is not on PATH'));
-    const offers = windowOffers(api as never, account);
-    await expect(offers.signIn({ kind: 'signIn' })).resolves.toBeUndefined();
-    expect(shownBy(api.window.showErrorMessage)).toEqual([['lace is not on PATH']]);
+    api.window.showErrorMessage.mockImplementationOnce(clicking('Sign In'));
+    const failure = { reason: 'unauthenticated', message: 'no credentials' } as const;
+    await expect(
+      notice(api as never, offers, 'error', failure.message, offersFor(failure)),
+    ).resolves.toBeUndefined();
+    expect(shownBy(api.window.showErrorMessage)).toEqual([
+      ['no credentials', 'Sign In'],
+      ['lace is not on PATH'],
+    ]);
+  });
+
+  // Catches an offer that opens a page (Open Portal, Install, Open record)
+  // failing with nothing shown.
+  test.each([
+    ['Open Portal', { kind: 'openPortal', url: 'https://portal/runs/run_1' }],
+    ['Install', { kind: 'install', url: 'https://terraform-docs.io' }],
+    ['Open GLPI 118', { kind: 'openRecord', record: 'GLPI 118', url: 'https://glpi/118' }],
+  ] as const)("the window's %s offer opens its page, and says a page that cannot be opened", async (title, offer) => {
+    const { api, offers } = await setup(signedIn() as never);
+    api.window.showInformationMessage.mockImplementation(clicking(title));
+    await notice(api as never, offers, 'info', 'a page', [offer]);
+    expect(api.env.openExternal).toHaveBeenCalledWith({ url: offer.url });
+    expect(api.window.showErrorMessage).not.toHaveBeenCalled();
+
+    api.env.openExternal.mockRejectedValueOnce(new Error('no browser is set'));
+    await expect(notice(api as never, offers, 'info', 'a page', [offer])).resolves.toBeUndefined();
+    expect(shownBy(api.window.showErrorMessage)).toEqual([['no browser is set']]);
   });
 
   test('says why with the ways out its reason names', async () => {

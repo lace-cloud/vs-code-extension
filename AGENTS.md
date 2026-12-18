@@ -74,7 +74,8 @@ each other: every contributed command, view and tool is one a feature registers,
 | Whether the developer is signed in, organization, team | the CLI (`whoami`, `org current`, `team current`) | the account, the views |
 | When the account changed: a change this window makes, or a read that differs from the last one, whoever asked for the read (a focus, an ended `lace` command line, a view's refresh) | `account/account.ts` (`createAccount`, `onDidChange`, `refreshWith`) | the status bar, the registry view, the Stacks tree |
 | Which CLI command a `lace` command line that ended in an integrated terminal ran | `vscode/lace-command-lines.ts` (`onDidEndLaceCommand`) | the account, the Stacks tree |
-| What the window does for each offer a notice makes; sign-in and the picks an offer opens saying their own failure, as the palette's commands do, since a notice's caller only logs a rejection | `features.ts` (`windowOffers`), over `account/account.ts` (`sayingFailure`) | every notice that offers |
+| What the window does for each offer a notice makes | `features.ts` (`windowOffers`) | every notice that offers |
+| What a notice's button does when clicked, and what is said when it fails: an offer, a package action that answers a failure and a button of the notice's own that carries its run are each run by the notice, and a failure of the run is an error notice of its own with the ways out its reason names, but for the offers that failed before it in that chain of notices, so an offer whose own failure names it again is not offered again. No caller of a notice is handed a button's failure: a caller that does not wait on its notice reports to the "Lace" Output channel only a notice VS Code could not show. The account's palette commands and the page a sign-in opens say a failure the same way (`sayingFailure`) | `vscode/offers.ts` (`notice`) | every notice; the account's commands, sign-in |
 | The way out a failure names | `vscode/offers.ts`, by the failure's `reason`; the package actions that answer it, by their `answers` (`engine/runner-host.ts`) | every notice of a failed command |
 | A slug-bearing row's slug beside its name: the slug only where it differs from the name, in its one-line description (then its markers, joined with ' · ') and in a tooltip's name (`Name (slug)`) | `vscode/slug-beside.ts` (`rowDescription`, `nameWithSlug`) | the organization, team and stack picks, the Stacks tree's stack rows |
 | What a settled apply says and offers | `stacks/stack-rows.ts` (`outcomeNotice`) | the Stacks tree's apply |
@@ -331,13 +332,13 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   account's own connection, with the `lace stack create <slug> --source-module <release> --connection` command
   that creates one from an id `lace account list` lists, and that only an org admin creates one. Each is the shared
   notice of `vscode/offers.ts` with one offer, **Select Team** (the `selectTeam` offer, the account's team pick,
-  which no failure's reason names); the create is not run again after the pick. Sign In and a pick an offer opens
-  (Select Team, Select Organization) say their own failure with the ways out its reason names, as the palette's
-  commands do (`features.ts`, `windowOffers`).
+  which no failure's reason names); the create is not run again after the pick. An offer that fails (a pick whose
+  read is refused, a sign-in while the engine cannot start, a page that cannot be opened) says its own failure with
+  the ways out its reason names, as every button of a notice does (`vscode/offers.ts`, `notice`).
 - Add Module to Canvas (`add-module.ts`) is a pick of the module axis, on screen while `registry list` is read; a list
   that cannot be read closes it and says why with the ways out its reason names (and is written once to the "Lace"
-  Output channel), and an empty registry closes it and offers the publishing guide the list carries. The module
-  picked is placed as the sidebar's "+" places it.
+  Output channel), and an empty registry closes it and offers the publishing guide the list carries, on the shared
+  notice, which says a guide that cannot be opened. The module picked is placed as the sidebar's "+" places it.
 
 ## Stacks tree
 
@@ -580,7 +581,7 @@ listed and saved with `--org` naming the organization just picked, so the saved 
 "commands act in the organization", `team clear`'s words, and marked current while no team is selected), which runs
 `team clear`, with the same `--org`: commands then act in the organization. An organization with no team closes the
 pick and says teams are created in the portal,
-with Open Portal on the page `team list` names (`createUrl`). A team pick dismissed while the organization is saved
+with Open Portal on the page `team list` names (`createUrl`), on the shared notice of `vscode/offers.ts`, as a key's warning is. A team pick dismissed while the organization is saved
 still announces the saved organization. The status bar item shows the selection, the organization alone while no
 team is selected, when its tooltip's team line says `No team selected: commands act in organization "<slug>"`, and
 runs Select Team, or Select

@@ -170,4 +170,25 @@ describe('Lace: Add Module to Canvas', () => {
     ]);
     expect(api.env.openExternal).toHaveBeenCalledWith({ parsed: GUIDE });
   });
+
+  // Catches a guide that cannot be opened with nothing shown: the click's
+  // failure dropped where no one waits on the notice.
+  test('a publishing guide that cannot be opened is said', async () => {
+    const { run, api, messages } = setup(
+      { documents: [list([])] },
+      undefined,
+      'How to publish a module',
+    );
+    api.env.openExternal.mockRejectedValueOnce(new Error('no browser is set'));
+    await run();
+    await settled();
+    expect(messages).toEqual([
+      {
+        level: 'info',
+        text: 'No modules are published yet.',
+        buttons: ['How to publish a module'],
+      },
+      { level: 'error', text: 'no browser is set', buttons: [] },
+    ]);
+  });
 });

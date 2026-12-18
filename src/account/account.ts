@@ -15,11 +15,11 @@
 // and the team.
 import type { CommandsPort } from '@lace-cloud/canvas/engine';
 import type * as vscode from 'vscode';
-import { commandOutcome, failureOf, failureText } from '../engine/command-outcome';
+import { commandOutcome } from '../engine/command-outcome';
 import type { CommandsMapping } from '../engine/commands-mapping';
 import { registerCommands } from '../vscode/commands';
 import { onDidEndLaceCommand } from '../vscode/lace-command-lines';
-import { notice, type OfferActions, offersFor } from '../vscode/offers';
+import { type NoticeApi, type OfferActions, sayingFailure } from '../vscode/offers';
 import {
   currentSelection,
   type ScopeApi,
@@ -63,10 +63,15 @@ async function accountRead(commands: CommandsPort): Promise<string> {
   return JSON.stringify({ signedIn, ...selection });
 }
 
+// `offers` is read at each sign-in, sign-out and pick, for what its notices
+// offer (the portal page an organization's teams are made on, the page a key
+// that may still be live is revoked on): the window's offers act on the
+// account, so they are built over it.
 export function createAccount(
   commands: CommandsMapping,
   api: AccountApi,
   report: (what: string, error: unknown) => void,
+  offers: () => OfferActions,
 ): Account {
   const listeners = new Set<() => void>();
   const failed = (error: unknown) => report('reading the Lace account', error);
@@ -123,17 +128,17 @@ export function createAccount(
 
   return {
     async signIn() {
-      if (await signIn(await commands.anywhere(), api)) madeHere();
+      if (await signIn(await commands.anywhere(), api, offers())) madeHere();
     },
     async signOut() {
-      await signOut(await commands.anywhere(), api);
+      await signOut(await commands.anywhere(), api, offers());
       madeHere();
     },
     async selectOrganization() {
-      if (await selectOrganization(await commands.anywhere(), api)) madeHere();
+      if (await selectOrganization(await commands.anywhere(), api, offers())) madeHere();
     },
     async selectTeam() {
-      if (await selectTeam(await commands.anywhere(), api)) madeHere();
+      if (await selectTeam(await commands.anywhere(), api, offers())) madeHere();
     },
     onDidChange(listener) {
       listeners.add(listener);
@@ -149,37 +154,18 @@ export function createAccount(
   };
 }
 
-// `act` as a command or an offer runs it: a failure of it, a read or a write
-// of the flow (`CommandFailedError`), is said with the ways out its reason
-// names, among those `offers` answers when the failure is said, and never
-// rejects to a caller that would only log it.
-export function sayingFailure(
-  api: Parameters<typeof notice>[0],
-  offers: () => OfferActions,
-  act: () => Promise<void>,
-): () => Promise<void> {
-  return async () => {
-    try {
-      await act();
-    } catch (error) {
-      await notice(api, offers(), 'error', failureText(error), offersFor(failureOf(error)));
-    }
+type ControlsApi = Parameters<typeof registerCommands>[0] &
+  NoticeApi & {
+    window: Pick<typeof vscode.window, 'createStatusBarItem'>;
   };
-}
-
-type ControlsApi = Parameters<typeof registerCommands>[0] & {
-  window: Pick<
-    typeof vscode.window,
-    'createStatusBarItem' | 'showErrorMessage' | 'showWarningMessage' | 'showInformationMessage'
-  >;
-};
 
 // The account's palette commands, and the status bar item showing the
 // selection: read when the feature starts and at each change of the
 // account, made in this window or found outside it. Its click is Select Team,
 // or Select Organization while no organization is selected. A command that fails
-// says why with the ways out its failure names: Sign In for a command that
-// needs credentials, Select Organization for a team pick with none selected.
+// says why with the ways out its failure names, as a notice's button does
+// (`sayingFailure`): Sign In for a command that needs credentials, Select
+// Organization for a team pick with none selected.
 export function accountControls(
   api: ControlsApi,
   account: Account,
@@ -203,7 +189,7 @@ export function accountControls(
   };
   void refresh();
   const offChange = account.onDidChange(() => void refresh());
-  const offering = (act: () => Promise<void>) => sayingFailure(api, () => offers, act);
+  const offering = (act: () => Promise<void>) => sayingFailure(api, offers, act);
   const registered = registerCommands(api, {
     [SIGN_IN]: () => account.signIn(),
     [SIGN_OUT]: offering(() => account.signOut()),

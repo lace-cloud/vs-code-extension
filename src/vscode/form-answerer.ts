@@ -94,8 +94,10 @@ const SLUG_PROMPT = "The stack's slug: its id in lace commands and in the portal
 export function formAnswerer(options: FormAnswererOptions): Answerer {
   const { api, commands, offers, sources, report } = options;
 
+  // A notice a prompt does not wait on. It says what its buttons fail with
+  // itself, so what is left to report is a notice VS Code could not show.
   const shown = (said: Promise<unknown>) =>
-    said.catch((error) => report('acting on a Lace notice', error));
+    said.catch((error) => report('showing a Lace notice', error));
 
   const PROMPTS: Readonly<Record<string, Prompt>> = {
     slug: async ({ title, root }) => {

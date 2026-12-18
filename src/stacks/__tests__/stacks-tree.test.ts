@@ -393,7 +393,7 @@ function setup(options: Options) {
     refreshWith: refreshWithNoChange(),
   };
   const windowAccount = options.windowAccount
-    ? createAccount(mapping, { window: outside.window } as never, report)
+    ? createAccount(mapping, { window: outside.window } as never, report, () => offers)
     : undefined;
   const runner = createRunnerHost({
     commands: () => mapping.anywhere(),
@@ -675,6 +675,34 @@ describe('the stacks of the current root', () => {
       ['team current', {}],
       ['org current', {}],
       ['team list', { limit: 500 }],
+    ]);
+  });
+
+  // The root's list is held open, and the other reads are made meanwhile.
+  // Catches the selection, the organization and its teams read only once
+  // the lists have answered: one read after another, where the view shows
+  // its progress for the sum of them.
+  test('with no team selected, reads the selection, the organization and its teams beside the lists, not after them', async () => {
+    const t = setup({
+      root: prod,
+      scripts: { 'stack list': { held: true }, ...NONE_SELECTED },
+    });
+    const reading = t.children();
+    await settled();
+
+    expect(t.commands.held.map((held) => held.path)).toEqual(['stack list']);
+    expect(t.commands.invoked.map((c) => [c.path, c.args])).toEqual([
+      ['stack list', { source: fsPath('/work/repo/infra/prod') }],
+      ['stack list', { limit: 500 }],
+      ['team current', {}],
+      ['org current', {}],
+      ['team list', { limit: 500 }],
+    ]);
+
+    t.commands.held[0].finish([stacks(ofPlatform)]);
+    const rows = await reading;
+    expect(rows.map((row) => t.item(row))).toMatchObject([
+      { label: 'Web', description: 'web · platform' },
     ]);
   });
 
@@ -1557,6 +1585,35 @@ describe('Create Stack', () => {
     await settled();
 
     expect(t.messages).toEqual([{ level: 'error', text: UNREADABLE, buttons: [] }]);
+    expect(t.api.window.showInputBox).not.toHaveBeenCalled();
+    expect(t.progress.flatMap((p) => p.title ?? [])).toEqual([]);
+  });
+
+  // The read of the selection refused for a reason that names a way out, as
+  // with no organization selected. Catches that failure said as any failed
+  // command is, its message alone, with no way on.
+  test('a selection read that is refused offers the ways out its reason names, and the one chosen runs', async () => {
+    const REFUSED = "--org is required (or set LACE_ORGANIZATION, or run 'lace org use <org>')";
+    let reads = 0;
+    const t = setup({
+      answers: { [REFUSED]: 'Select Organization' },
+      root: prod,
+      scripts: {
+        'stack list': { documents: [stacks()] },
+        'team current': () =>
+          reads++ === 0
+            ? { documents: [{ slug: 'platform', source: 'config' }] }
+            : refusal('no_organization', { message: REFUSED }),
+      },
+    });
+    await t.children();
+    await t.command(STACK_COMMANDS.create);
+    await settled();
+
+    expect(t.messages).toEqual([
+      { level: 'error', text: REFUSED, buttons: ['Select Organization'] },
+    ]);
+    expect(t.offers.selectOrganization).toHaveBeenCalledTimes(1);
     expect(t.api.window.showInputBox).not.toHaveBeenCalled();
     expect(t.progress.flatMap((p) => p.title ?? [])).toEqual([]);
   });

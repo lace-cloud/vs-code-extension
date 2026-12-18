@@ -252,6 +252,24 @@ describe('Create Stack on a version of a Registry module', () => {
     expect(t.progress).toEqual([]);
   });
 
+  // The create's own read refused for a reason that names a way out, as with
+  // no organization selected. Catches that failure said with no way on.
+  test('a selection read that is refused offers the ways out its reason names, and the one chosen runs', async () => {
+    const message = "--org is required (or set LACE_ORGANIZATION, or run 'lace org use <org>')";
+    const t = setup(
+      { 'team current': refused({ reason: 'no_organization', message }) },
+      { click: 'Select Organization' },
+    );
+    await t.create(EDGE);
+    await settled();
+    expect(t.messages).toEqual([
+      { level: 'error', text: message, buttons: ['Select Organization'] },
+    ]);
+    expect(t.offers.selectOrganization).toHaveBeenCalledTimes(1);
+    expect(t.boxes).toEqual([]);
+    expect(t.progress).toEqual([]);
+  });
+
   // Catches a create whose engine cannot be reached, or whose run rejects,
   // with only a line in a log: each caller of a create logs a rejection and
   // shows nothing.

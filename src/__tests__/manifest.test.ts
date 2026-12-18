@@ -10,14 +10,15 @@
 // one a preview opens in.
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { CANVAS_SCHEME } from '../canvas/canvas-panels';
 import { engineSettings } from '../engine/engine';
-import { FEATURES, type WindowBase, windowHost } from '../features';
+import { FEATURES, windowHost } from '../features';
 import { PLANNED_BY_RUNNER, run, stack } from '../stacks/__tests__/stack-fixtures';
 import { runLook } from '../stacks/stack-rows';
 import { inputLook } from '../stacks/stack-wires';
 import { PREVIEW_LANGUAGE } from '../stacks/stacks-tree';
+import { recordingWindow } from './window-base';
 
 const ROOT = resolve(__dirname, '..', '..');
 const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
@@ -29,76 +30,7 @@ type MenuEntry = { command: string; when?: string };
 // What the features register, each kind by its id, once every feature has
 // run over a window whose API records it.
 function registered() {
-  const commands: string[] = [];
-  const webviewViews: string[] = [];
-  const treeViews: string[] = [];
-  const tools: string[] = [];
-  const customEditors: string[] = [];
-  const disposable = { dispose: () => {} };
-  const base = {
-    api: {
-      commands: {
-        registerCommand: (id: string) => {
-          commands.push(id);
-          return disposable;
-        },
-        executeCommand: vi.fn(),
-      },
-      window: {
-        createStatusBarItem: () => ({ show: vi.fn(), hide: vi.fn(), dispose: vi.fn() }),
-        createTreeView: (id: string) => {
-          treeViews.push(id);
-          return {
-            ...disposable,
-            onDidChangeSelection: () => disposable,
-            onDidChangeVisibility: () => disposable,
-          };
-        },
-        registerWebviewViewProvider: (id: string) => {
-          webviewViews.push(id);
-          return disposable;
-        },
-        registerCustomEditorProvider: (viewType: string) => {
-          customEditors.push(viewType);
-          return disposable;
-        },
-        onDidChangeWindowState: () => disposable,
-        onDidEndTerminalShellExecution: () => disposable,
-        onDidChangeActiveTextEditor: () => disposable,
-        showErrorMessage: vi.fn(),
-      },
-      workspace: {
-        registerTextDocumentContentProvider: () => disposable,
-        onDidChangeWorkspaceFolders: () => disposable,
-        save: vi.fn(),
-      },
-      lm: {
-        registerTool: (name: string) => {
-          tools.push(name);
-          return disposable;
-        },
-      },
-      EventEmitter: class {
-        event = () => disposable;
-        fire() {}
-        dispose() {}
-      },
-    },
-    context: {
-      extensionUri: { path: '/ext', with: () => ({}) },
-      workspaceState: { get: () => ({}), update: vi.fn() },
-      globalState: { get: () => [], update: vi.fn() },
-    },
-    engine: {
-      state: () => 'stopped',
-      onState: () => () => {},
-      caller: () => Promise.reject(new Error('no engine in this test')),
-    },
-    rootSessions: { observe: () => ({ of: () => undefined, dispose: () => {} }), held: () => [] },
-    autosave: { pageFocus: vi.fn(), claimSaving: vi.fn() },
-    log: { show: vi.fn() },
-    report: vi.fn(),
-  } as unknown as WindowBase;
+  const { base, commands, webviewViews, treeViews, tools, customEditors } = recordingWindow();
   const host = windowHost(base);
   for (const feature of FEATURES) feature(host).dispose();
   return {

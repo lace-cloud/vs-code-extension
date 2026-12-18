@@ -3,7 +3,7 @@
 // (`__tests__/manifest.test.ts`). A feature registers its commands, views
 // and listeners and returns what undoes that.
 import type * as vscode from 'vscode';
-import { type Account, accountControls, createAccount, sayingFailure } from './account/account';
+import { type Account, accountControls, createAccount } from './account/account';
 import type { AutosaveKeeper } from './autosave/autosave-policy';
 import { type CanvasPanels, createCanvasPanels } from './canvas/canvas-panels';
 import { OPEN_CANVAS, openCanvas } from './canvas/open-canvas';
@@ -75,42 +75,31 @@ export type Host = WindowBase & {
   importResources: ImportResources;
 };
 
-// What the window does for each offer a notice makes. Sign-in and the picks
-// an offer opens say their own failure, as the palette's commands do
-// (`sayingFailure`): a notice's caller only logs a rejection, so a pick whose
-// read fails, or an engine that cannot start, would show nothing.
+// What the window does for each offer a notice makes. An action that fails
+// rejects: the notice that ran it says the failure, with the ways out its
+// reason names (`notice`).
 export function windowOffers(
-  api: Pick<typeof vscode, 'window' | 'env' | 'Uri'>,
+  api: Pick<typeof vscode, 'env' | 'Uri'>,
   account: Pick<Account, 'signIn' | 'selectOrganization' | 'selectTeam'>,
 ): OfferActions {
-  const offers: OfferActions = {
-    signIn: sayingFailure(
-      api,
-      () => offers,
-      () => account.signIn(),
-    ),
-    selectOrganization: sayingFailure(
-      api,
-      () => offers,
-      () => account.selectOrganization(),
-    ),
-    selectTeam: sayingFailure(
-      api,
-      () => offers,
-      () => account.selectTeam(),
-    ),
-    openPortal: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
-    install: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
-    openRecord: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
+  const open = ({ url }: { url: string }) => api.env.openExternal(api.Uri.parse(url));
+  return {
+    signIn: () => account.signIn(),
+    selectOrganization: () => account.selectOrganization(),
+    selectTeam: () => account.selectTeam(),
+    openPortal: open,
+    install: open,
+    openRecord: open,
   };
-  return offers;
 }
 
 export function windowHost(base: WindowBase): Host {
   const { api, context, engine, rootSessions, autosave, log, report } = base;
   const rootState = createRootState(context.workspaceState);
   const commands = createCommandsMapping(engine);
-  const account = createAccount(commands, api, report);
+  // The account's own notices offer what the window offers, and the offers
+  // act on the account: a notice of the account comes long after both exist.
+  const account: Account = createAccount(commands, api, report, () => offers);
   const runOutput = createRunOutput(api.window);
   const offers = windowOffers(api, account);
   const panels = createCanvasPanels({
