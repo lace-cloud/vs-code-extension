@@ -75,22 +75,32 @@ export type Host = WindowBase & {
   importResources: ImportResources;
 };
 
+// What the window does for each offer a notice makes. Sign-in and the picks
+// an offer opens say their own failure, as the palette's commands do
+// (`sayingFailure`): a notice's caller only logs a rejection, so a pick whose
+// read fails, or an engine that cannot start, would show nothing.
+export function windowOffers(
+  api: Pick<typeof vscode, 'window' | 'env' | 'Uri'>,
+  account: Pick<Account, 'signIn' | 'selectOrganization' | 'selectTeam'>,
+): OfferActions {
+  const offers: OfferActions = {
+    signIn: sayingFailure(api, () => offers, () => account.signIn()),
+    selectOrganization: sayingFailure(api, () => offers, () => account.selectOrganization()),
+    selectTeam: sayingFailure(api, () => offers, () => account.selectTeam()),
+    openPortal: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
+    install: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
+    openRecord: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
+  };
+  return offers;
+}
+
 export function windowHost(base: WindowBase): Host {
   const { api, context, engine, rootSessions, autosave, log, report } = base;
   const rootState = createRootState(context.workspaceState);
   const commands = createCommandsMapping(engine);
   const account = createAccount(commands, api, report);
   const runOutput = createRunOutput(api.window);
-  // A pick an offer opens says its own failure, as the palette's does: a
-  // notice's catch only logs one.
-  const offers: OfferActions = {
-    signIn: () => account.signIn(),
-    selectOrganization: () => sayingFailure(api, offers, () => account.selectOrganization())(),
-    selectTeam: () => sayingFailure(api, offers, () => account.selectTeam())(),
-    openPortal: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
-    install: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
-    openRecord: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
-  };
+  const offers = windowOffers(api, account);
   const panels = createCanvasPanels({
     api,
     extensionUri: context.extensionUri,

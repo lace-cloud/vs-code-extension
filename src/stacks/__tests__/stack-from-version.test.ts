@@ -126,6 +126,8 @@ function setup(
   runner.onDidTick((run) => ticks.push(run));
   return {
     create: stackFromVersion(api as never, commands.commands, runner, offers),
+    api,
+    runner,
     commands,
     messages,
     boxes,
@@ -213,10 +215,10 @@ describe('Create Stack on a version of a Registry module', () => {
     });
   });
 
-  // Signed out with a team still saved, `team current` answers and `team
-  // list` is refused. Catches a create that asks nothing and shows nothing
-  // because the teams cannot be read, and a stack created with no notice of
-  // it because its team cannot be named.
+  // The stack is answered, and the read of the teams that follows it is
+  // refused, as when the sign-in ends between the two. Catches a create that
+  // asks nothing and shows nothing because the teams cannot be read, and a
+  // stack created with no notice of it because its team cannot be named.
   test('teams that cannot be read stop no create: the notice says the stack was created, its team by its id', async () => {
     const t = setup(
       {
@@ -234,20 +236,40 @@ describe('Create Stack on a version of a Registry module', () => {
     ]);
   });
 
-  // Catches a create whose own read fails with only a line in a log, where
-  // the window's notices say a failure with the ways out its reason names.
-  test('a selection that cannot be read is said with the ways out its reason names, and nothing is asked', async () => {
+  // `lace team current` reads only the saved selection, so what it fails on
+  // is that file. Catches a create whose own read fails with only a line in
+  // a log, or that goes on to ask.
+  test('a selection that cannot be read is said, and nothing is asked', async () => {
+    const message = 'load current team: read the saved selection: permission denied';
     const t = setup({
-      'team current': refused({ reason: 'unauthenticated', message: 'no credentials found' }),
+      'team current': refused({ reason: 'unspecified', message }),
       'connection list': { documents: [CONNECTIONS] },
     });
     await t.create(EDGE);
     await settled();
-    expect(t.messages).toEqual([
-      { level: 'error', text: 'no credentials found', buttons: ['Sign In'] },
-    ]);
+    expect(t.messages).toEqual([{ level: 'error', text: message, buttons: [] }]);
     expect(t.boxes).toEqual([]);
     expect(t.progress).toEqual([]);
+  });
+
+  // Catches a create whose engine cannot be reached, or whose run rejects,
+  // with only a line in a log: each caller of a create logs a rejection and
+  // shows nothing.
+  test('an engine that cannot be reached is said, and nothing is asked', async () => {
+    const t = setup({ 'connection list': { documents: [CONNECTIONS] } });
+    const unreachable = { anywhere: () => Promise.reject(new Error('the engine stopped')) };
+    await stackFromVersion(t.api as never, unreachable, t.runner, t.offers)(EDGE);
+    expect(t.messages).toEqual([{ level: 'error', text: 'the engine stopped', buttons: [] }]);
+    expect(t.boxes).toEqual([]);
+    expect(t.progress).toEqual([]);
+  });
+
+  test('a run that rejects is said once, and its progress ends', async () => {
+    const t = setup({ 'connection list': { documents: [CONNECTIONS] } });
+    const rejecting = { run: () => Promise.reject(new Error('the engine stopped')) };
+    await stackFromVersion(t.api as never, t.commands.commands, rejecting, t.offers)(EDGE);
+    expect(t.messages).toEqual([{ level: 'error', text: 'the engine stopped', buttons: [] }]);
+    expect(t.progress).toEqual([{ title: TITLE, ended: true }]);
   });
 
   // With no team selected `lace stack create` asks for a stack of the

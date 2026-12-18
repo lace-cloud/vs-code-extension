@@ -142,11 +142,11 @@ import { runUnderProgress } from '../vscode/run-progress';
 import type { RunOutput } from './run-output';
 import {
   createsWords,
-  listScope,
   NO_ORGANIZATION_STACK_OF_A_DIRECTORY,
   ownerWords,
   selectedTeam,
   type TeamSlugs,
+  teamSlugs,
 } from './stack-owner';
 import type { PickStack } from './stack-pick';
 import {
@@ -279,16 +279,19 @@ const sameInputs = (a: Stack, b: Stack): boolean =>
 // team the developer reads (`teams`), which names each row's team.
 type Whose = { words?: string; teams?: TeamSlugs };
 
-// Whose stacks the lists read now are of (`listScope`), and with no team
-// selected the organization `lace org current` reports, each read in the
-// developer's home.
+// The team selected now (`selectedTeam`), and with none selected the
+// organization `lace org current` reports beside one read of its teams
+// (`teamSlugs`), each read in the developer's home.
 async function whoseLists(home: Pick<CommandsPort, 'invoke'>): Promise<Whose> {
-  const scope = await listScope(home);
-  if (scope.team !== null) return { words: scope.team };
-  const organization = await commandDocument(home, 'org current', {});
+  const team = await selectedTeam(home);
+  if (team !== null) return { words: team };
+  const [organization, teams] = await Promise.all([
+    commandDocument(home, 'org current', {}),
+    teamSlugs(home),
+  ]);
   return {
     ...(organization.slug === null ? {} : { words: `organization ${organization.slug}` }),
-    teams: scope.teams,
+    teams,
   };
 }
 

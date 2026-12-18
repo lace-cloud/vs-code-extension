@@ -10,6 +10,7 @@ import {
   timesRun,
 } from '../../engine/__tests__/fake-commands';
 import { type Button, clicked, shownBy } from '../../vscode/__tests__/fake-messages';
+import { windowOffers } from '../../features';
 import { fakeQuickPicks } from '../../vscode/__tests__/fake-quick-pick';
 import {
   type Account,
@@ -17,7 +18,6 @@ import {
   createAccount,
   SELECT_ORGANIZATION,
   SELECT_TEAM,
-  sayingFailure,
 } from '../account';
 import { selectionStatus } from '../scope';
 import { outsideSignals, signedInAs } from './fake-outside';
@@ -997,19 +997,33 @@ describe('an account command that fails', () => {
     return { window, offers, run: async (id: string) => handlers.get(id)?.() };
   }
 
-  // What an offer of a notice runs: a notice's own catch only logs. Catches
-  // a Select Team chosen on a notice whose failed read of the teams shows
-  // nothing, where the palette's Select Team says it with Sign In.
-  test('a pick an offer opens says its own failure with the ways out its reason names', async () => {
-    const { account, commands } = await setup({
-      'team list': refused({ reason: 'unauthenticated', message: 'no credentials' }),
+  // The offers the window builds for its notices (`windowOffers`), over the
+  // account: a notice's caller only logs a rejection. Catches a Select Team
+  // or a Select Organization chosen on a notice whose failed read shows
+  // nothing, where the palette's command says it with Sign In.
+  test.each([
+    ['Select Team', 'team list', { kind: 'selectTeam' }],
+    ['Select Organization', 'org list', { kind: 'selectOrganization' }],
+  ] as const)("the window's %s offer says a refused %s with Sign In, and does not reject", async (_offer, list, offer) => {
+    const { account, api } = await setup({
+      'org current': { documents: [current('acme')] },
       'team current': { documents: [current('platform')] },
-    });
-    const { window, offers } = controls(account, commands);
-    const selectTeam = sayingFailure({ window } as never, offers, () => account.selectTeam());
-    await expect(selectTeam()).resolves.toBeUndefined();
-    expect(shownBy(window.showErrorMessage)).toEqual([['no credentials', 'Sign In']]);
-    expect(offers.signIn).toHaveBeenCalledTimes(1);
+      [list]: refused({ reason: 'unauthenticated', message: 'no credentials' }),
+    } as never);
+    const offers = windowOffers(api as never, account);
+    const run = offers[offer.kind] as (chosen: typeof offer) => unknown;
+    await expect(run(offer)).resolves.toBeUndefined();
+    expect(shownBy(api.window.showErrorMessage)).toEqual([['no credentials', 'Sign In']]);
+  });
+
+  // Catches a Sign In chosen on a notice while the engine cannot start,
+  // whose failure shows nothing.
+  test("the window's Sign In offer says an engine that cannot start, and does not reject", async () => {
+    const { account, api, commands } = await setup(signedIn() as never);
+    vi.spyOn(commands.commands, 'anywhere').mockRejectedValue(new Error('lace is not on PATH'));
+    const offers = windowOffers(api as never, account);
+    await expect(offers.signIn({ kind: 'signIn' })).resolves.toBeUndefined();
+    expect(shownBy(api.window.showErrorMessage)).toEqual([['lace is not on PATH']]);
   });
 
   test('says why with the ways out its reason names', async () => {

@@ -151,17 +151,18 @@ export function createAccount(
 
 // `act` as a command or an offer runs it: a failure of it, a read or a write
 // of the flow (`CommandFailedError`), is said with the ways out its reason
-// names, and never rejects to a caller that would only log it.
+// names, among those `offers` answers when the failure is said, and never
+// rejects to a caller that would only log it.
 export function sayingFailure(
   api: Parameters<typeof notice>[0],
-  offers: OfferActions,
+  offers: () => OfferActions,
   act: () => Promise<void>,
 ): () => Promise<void> {
   return async () => {
     try {
       await act();
     } catch (error) {
-      await notice(api, offers, 'error', failureText(error), offersFor(failureOf(error)));
+      await notice(api, offers(), 'error', failureText(error), offersFor(failureOf(error)));
     }
   };
 }
@@ -202,7 +203,7 @@ export function accountControls(
   };
   void refresh();
   const offChange = account.onDidChange(() => void refresh());
-  const offering = (act: () => Promise<void>) => sayingFailure(api, offers, act);
+  const offering = (act: () => Promise<void>) => sayingFailure(api, () => offers, act);
   const registered = registerCommands(api, {
     [SIGN_IN]: () => account.signIn(),
     [SIGN_OUT]: offering(() => account.signOut()),

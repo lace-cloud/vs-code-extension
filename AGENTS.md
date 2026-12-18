@@ -74,6 +74,7 @@ each other: every contributed command, view and tool is one a feature registers,
 | Whether the developer is signed in, organization, team | the CLI (`whoami`, `org current`, `team current`) | the account, the views |
 | When the account changed: a change this window makes, or a read that differs from the last one, whoever asked for the read (a focus, an ended `lace` command line, a view's refresh) | `account/account.ts` (`createAccount`, `onDidChange`, `refreshWith`) | the status bar, the registry view, the Stacks tree |
 | Which CLI command a `lace` command line that ended in an integrated terminal ran | `vscode/lace-command-lines.ts` (`onDidEndLaceCommand`) | the account, the Stacks tree |
+| What the window does for each offer a notice makes; sign-in and the picks an offer opens saying their own failure, as the palette's commands do, since a notice's caller only logs a rejection | `features.ts` (`windowOffers`), over `account/account.ts` (`sayingFailure`) | every notice that offers |
 | The way out a failure names | `vscode/offers.ts`, by the failure's `reason`; the package actions that answer it, by their `answers` (`engine/runner-host.ts`) | every notice of a failed command |
 | A slug-bearing row's slug beside its name: the slug only where it differs from the name, in its one-line description (then its markers, joined with ' · ') and in a tooltip's name (`Name (slug)`) | `vscode/slug-beside.ts` (`rowDescription`, `nameWithSlug`) | the organization, team and stack picks, the Stacks tree's stack rows |
 | What a settled apply says and offers | `stacks/stack-rows.ts` (`outcomeNotice`) | the Stacks tree's apply |
@@ -330,9 +331,9 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   account's own connection, with the `lace stack create <slug> --source-module <release> --connection` command
   that creates one from an id `lace account list` lists, and that only an org admin creates one. Each is the shared
   notice of `vscode/offers.ts` with one offer, **Select Team** (the `selectTeam` offer, the account's team pick,
-  which no failure's reason names); the create is not run again after the pick. A pick an offer opens (Select Team,
-  Select Organization) says its own failure with the ways out its reason names, as the palette's command does
-  (`account/account.ts`, `sayingFailure`).
+  which no failure's reason names); the create is not run again after the pick. Sign In and a pick an offer opens
+  (Select Team, Select Organization) say their own failure with the ways out its reason names, as the palette's
+  commands do (`features.ts`, `windowOffers`).
 - Add Module to Canvas (`add-module.ts`) is a pick of the module axis, on screen while `registry list` is read; a list
   that cannot be read closes it and says why with the ways out its reason names (and is written once to the "Lace"
   Output channel), and an empty registry closes it and offers the publishing guide the list carries. The module

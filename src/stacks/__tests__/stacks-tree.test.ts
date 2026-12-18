@@ -673,8 +673,8 @@ describe('the stacks of the current root', () => {
       ['stack list', { source: fsPath('/work/repo/infra/prod') }],
       ['stack list', { limit: 500 }],
       ['team current', {}],
-      ['team list', { limit: 500 }],
       ['org current', {}],
+      ['team list', { limit: 500 }],
     ]);
   });
 
@@ -1536,9 +1536,11 @@ describe('Create Stack', () => {
     expect(t.progress.flatMap((p) => p.title ?? [])).toEqual([]);
   });
 
-  // Catches a Create Stack whose own read fails with only a line in a log,
-  // or with no way out of a failure whose reason names one.
-  test('a selection that cannot be read is said with the ways out its reason names, and nothing is asked', async () => {
+  // `lace team current` reads only the saved selection, so what it fails on
+  // is that file. Catches a Create Stack whose own read fails with only a
+  // line in a log, or that goes on to ask.
+  test('a selection that cannot be read is said, and nothing is asked', async () => {
+    const UNREADABLE = 'load current team: read the saved selection: permission denied';
     let reads = 0;
     const t = setup({
       root: prod,
@@ -1547,16 +1549,14 @@ describe('Create Stack', () => {
         'team current': () =>
           reads++ === 0
             ? { documents: [{ slug: 'platform', source: 'config' }] }
-            : refusal('unauthenticated', { message: 'no credentials found' }),
+            : refusal('unspecified', { message: UNREADABLE }),
       },
     });
     await t.children();
     await t.command(STACK_COMMANDS.create);
     await settled();
 
-    expect(t.messages).toEqual([
-      { level: 'error', text: 'no credentials found', buttons: ['Sign In'] },
-    ]);
+    expect(t.messages).toEqual([{ level: 'error', text: UNREADABLE, buttons: [] }]);
     expect(t.api.window.showInputBox).not.toHaveBeenCalled();
     expect(t.progress.flatMap((p) => p.title ?? [])).toEqual([]);
   });
