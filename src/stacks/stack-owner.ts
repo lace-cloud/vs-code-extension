@@ -98,8 +98,9 @@ export const createsWords = (team: string): string => `in team ${team}`;
 
 // What Create Stack on a module directory says with no team selected, where
 // `lace stack create` asks for a stack of the organization: the API admits
-// one from a published module release alone ("A stack of the organization on
-// the account's own connection runs a published module release, which a
+// one from a published module release alone, and refuses any other source in
+// its cloud's word for an account ("A stack of the organization on the
+// <account noun>'s own connection runs a published module release, which a
 // Runner plans.").
 export const NO_ORGANIZATION_STACK_OF_A_DIRECTORY =
   'No team is selected, so Create Stack would ask for a stack of the organization, which runs a published module release, never a directory.';
@@ -108,6 +109,17 @@ export const NO_ORGANIZATION_STACK_OF_A_DIRECTORY =
 // organization deploys through a cloud account's own connection ("a stack of
 // the organization deploys through an account's anchor", the API's refusal
 // of a team's connection), which `lace account list` lists and this window
-// cannot, so it names the command that creates one.
+// cannot, so it names the command that creates one, and who it creates one
+// for: only an org admin, as `lace stack create` says in its help.
 export const noOrganizationStackOf = (release: string): string =>
-  `No team is selected, so Create Stack would ask for a stack of the organization, which deploys through a cloud account's own connection. To create one, run: lace stack create <slug> --source-module ${release} --connection <an id lace account list lists>`;
+  `No team is selected, so Create Stack would ask for a stack of the organization, which only an org admin creates and which deploys through a cloud account's own connection. An org admin runs: lace stack create <slug> --source-module ${release} --connection <an id lace account list lists>`;
+
+// The team of a stack `stack create` answered, as its notice names it: by
+// the slug `lace team list` names it by, read once the stack is answered, or
+// by its id where the teams cannot be read or hold no slug for it. A stack
+// was created either way, so the read's failure is never the answer.
+export const teamNamed = (home: Pick<CommandsPort, 'invoke'>, teamId: string): Promise<string> =>
+  teamSlugs(home).then(
+    (teams) => teams.get(teamId) ?? teamId,
+    () => teamId,
+  );

@@ -155,15 +155,16 @@ describe('Create Stack on a version of a Registry module', () => {
     await settled();
 
     expect(t.commands.invoked).toEqual([
-      // The selection, read to say whose stack it makes, and the teams, which name whose it made.
+      // The selection, read to say whose stack it makes.
       { cwd: HOME, path: 'team current', args: {} },
-      { cwd: HOME, path: 'team list', args: { limit: 500 } },
       { cwd: HOME, path: 'connection list', args: {} },
       {
         cwd: HOME,
         path: 'stack create',
         args: { sourceModule: RELEASE, slug: 'edge', connection: 'conn_1' },
       },
+      // The teams, read once the stack is answered, which name whose it is.
+      { cwd: HOME, path: 'team list', args: { limit: 500 } },
     ]);
     // The slug box asks as Create Stack's does; it proposes nothing, since
     // no directory names the stack.
@@ -212,6 +213,43 @@ describe('Create Stack on a version of a Registry module', () => {
     });
   });
 
+  // Signed out with a team still saved, `team current` answers and `team
+  // list` is refused. Catches a create that asks nothing and shows nothing
+  // because the teams cannot be read, and a stack created with no notice of
+  // it because its team cannot be named.
+  test('teams that cannot be read stop no create: the notice says the stack was created, its team by its id', async () => {
+    const t = setup(
+      {
+        'team list': refused({ reason: 'unauthenticated', message: 'no credentials found' }),
+        'connection list': { documents: [CONNECTIONS] },
+        'stack create': { documents: [created('platform')] },
+      },
+      { inputs: ['edge'], picks: ['conn_1'] },
+    );
+    await t.create(EDGE);
+    await settled();
+    expect(t.boxes).toMatchObject([{ title: TITLE }]);
+    expect(t.messages).toEqual([
+      { level: 'info', text: 'Created stack edge in team team_platform', buttons: [] },
+    ]);
+  });
+
+  // Catches a create whose own read fails with only a line in a log, where
+  // the window's notices say a failure with the ways out its reason names.
+  test('a selection that cannot be read is said with the ways out its reason names, and nothing is asked', async () => {
+    const t = setup({
+      'team current': refused({ reason: 'unauthenticated', message: 'no credentials found' }),
+      'connection list': { documents: [CONNECTIONS] },
+    });
+    await t.create(EDGE);
+    await settled();
+    expect(t.messages).toEqual([
+      { level: 'error', text: 'no credentials found', buttons: ['Sign In'] },
+    ]);
+    expect(t.boxes).toEqual([]);
+    expect(t.progress).toEqual([]);
+  });
+
   // With no team selected `lace stack create` asks for a stack of the
   // organization, which deploys through a cloud account's own connection:
   // the API refuses one on any connection `lace connection list` lists.
@@ -233,7 +271,7 @@ describe('Create Stack on a version of a Registry module', () => {
     expect(t.messages).toEqual([
       {
         level: 'warn',
-        text: `No team is selected, so Create Stack would ask for a stack of the organization, which deploys through a cloud account's own connection. To create one, run: lace stack create <slug> --source-module ${RELEASE} --connection <an id lace account list lists>`,
+        text: `No team is selected, so Create Stack would ask for a stack of the organization, which only an org admin creates and which deploys through a cloud account's own connection. An org admin runs: lace stack create <slug> --source-module ${RELEASE} --connection <an id lace account list lists>`,
         buttons: ['Select Team'],
       },
     ]);
@@ -248,7 +286,7 @@ describe('Create Stack on a version of a Registry module', () => {
   test('a dismissed slug creates nothing, and the progress ends', async () => {
     const t = setup({ 'connection list': { documents: [CONNECTIONS] } });
     await t.create(EDGE);
-    expect(t.commands.paths()).toEqual(['team current', 'team list']);
+    expect(t.commands.paths()).toEqual(['team current']);
     expect(t.progress).toEqual([{ title: TITLE, ended: true }]);
   });
 

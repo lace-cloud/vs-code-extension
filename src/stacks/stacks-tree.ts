@@ -137,16 +137,16 @@ import {
 import type { RootState } from '../state/root-state';
 import { registerCommands } from '../vscode/commands';
 import { onDidEndLaceCommand } from '../vscode/lace-command-lines';
-import { notice, type OfferActions, runNotice } from '../vscode/offers';
+import { notice, type OfferActions, offersFor, runNotice } from '../vscode/offers';
 import { runUnderProgress } from '../vscode/run-progress';
 import type { RunOutput } from './run-output';
 import {
   createsWords,
+  listScope,
   NO_ORGANIZATION_STACK_OF_A_DIRECTORY,
   ownerWords,
   selectedTeam,
   type TeamSlugs,
-  teamSlugs,
 } from './stack-owner';
 import type { PickStack } from './stack-pick';
 import {
@@ -273,25 +273,22 @@ const sameInputs = (a: Stack, b: Stack): boolean =>
   JSON.stringify([a.wires, a.wiredFrom, a.variables, a.unappliedInputs, a.source]) ===
   JSON.stringify([b.wires, b.wiredFrom, b.variables, b.unappliedInputs, b.source]);
 
-// Whose stacks one read of the lists is of: `words`, what the view's
-// description says after the root, the selected team's slug, or the
+// Whose stacks one read of the lists is of, as the view says it: `words`,
+// what its description says after the root, the selected team's slug, or the
 // organization with none selected; and, with none selected, the slug of each
 // team the developer reads (`teams`), which names each row's team.
-type ListScope = { words?: string; teams?: TeamSlugs };
+type Whose = { words?: string; teams?: TeamSlugs };
 
-// The selection as `lace team current` reports it, and with no team
-// selected the organization `lace org current` reports and one read of its
-// teams, each read in the developer's home.
-async function listScope(home: Pick<CommandsPort, 'invoke'>): Promise<ListScope> {
-  const team = await commandDocument(home, 'team current', {});
-  if (team.slug !== null) return { words: team.slug };
-  const [organization, teams] = await Promise.all([
-    commandDocument(home, 'org current', {}),
-    teamSlugs(home),
-  ]);
+// Whose stacks the lists read now are of (`listScope`), and with no team
+// selected the organization `lace org current` reports, each read in the
+// developer's home.
+async function whoseLists(home: Pick<CommandsPort, 'invoke'>): Promise<Whose> {
+  const scope = await listScope(home);
+  if (scope.team !== null) return { words: scope.team };
+  const organization = await commandDocument(home, 'org current', {});
   return {
     ...(organization.slug === null ? {} : { words: `organization ${organization.slug}` }),
-    teams,
+    teams: scope.teams,
   };
 }
 
@@ -499,7 +496,7 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
   type TreeRead = {
     choice: boolean;
     root: AuthoringRoot | undefined;
-    scope: ListScope;
+    scope: Whose;
     state: StacksState;
     message?: string;
     stacks: readonly StackRow[];
@@ -540,7 +537,7 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       const [listed, all, scope] = await Promise.all([
         commandDocument(anywhere, 'stack list', { source: rootPath(at) }),
         listedStacks(anywhere),
-        listScope(anywhere),
+        whoseLists(anywhere),
       ]);
       const made = all.filter(fromModuleVersion);
       const stacks = [...listed.items, ...made].map(
@@ -1016,7 +1013,15 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       [STACK_COMMANDS.create]: async () => {
         if (!root) return;
         const of = root;
-        const team = await selectedTeam(await commands.anywhere());
+        let team: string | null;
+        try {
+          team = await selectedTeam(await commands.anywhere());
+        } catch (error) {
+          // The selection cannot be read: said with the ways out its reason names.
+          const ways = offersFor(failureOf(error));
+          await notice(api, options.offers, 'error', failureText(error), ways);
+          return;
+        }
         if (team === null) {
           await notice(api, options.offers, 'warn', NO_ORGANIZATION_STACK_OF_A_DIRECTORY, [
             { kind: 'selectTeam' },

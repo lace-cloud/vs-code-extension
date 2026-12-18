@@ -106,6 +106,8 @@ describe('the stack pick', () => {
       { label: 'Prod', description: 'prod · platform' },
       { label: 'Prod', description: 'prod · data' },
     ]);
+    // The teams are read once beside the list, never once a stack.
+    expect(t.commands.paths()).toEqual(['stack list', 'team current', 'team list']);
   });
 
   test('names a stack whose name is its slug once', async () => {

@@ -673,8 +673,8 @@ describe('the stacks of the current root', () => {
       ['stack list', { source: fsPath('/work/repo/infra/prod') }],
       ['stack list', { limit: 500 }],
       ['team current', {}],
-      ['org current', {}],
       ['team list', { limit: 500 }],
+      ['org current', {}],
     ]);
   });
 
@@ -1533,6 +1533,31 @@ describe('Create Stack', () => {
     expect(t.commands.invoked.slice(before).map((call) => call.path)).toEqual(['team current']);
     expect(t.api.window.showInputBox).not.toHaveBeenCalled();
     expect(t.picks).toEqual([]);
+    expect(t.progress.flatMap((p) => p.title ?? [])).toEqual([]);
+  });
+
+  // Catches a Create Stack whose own read fails with only a line in a log,
+  // or with no way out of a failure whose reason names one.
+  test('a selection that cannot be read is said with the ways out its reason names, and nothing is asked', async () => {
+    let reads = 0;
+    const t = setup({
+      root: prod,
+      scripts: {
+        'stack list': { documents: [stacks()] },
+        'team current': () =>
+          reads++ === 0
+            ? { documents: [{ slug: 'platform', source: 'config' }] }
+            : refusal('unauthenticated', { message: 'no credentials found' }),
+      },
+    });
+    await t.children();
+    await t.command(STACK_COMMANDS.create);
+    await settled();
+
+    expect(t.messages).toEqual([
+      { level: 'error', text: 'no credentials found', buttons: ['Sign In'] },
+    ]);
+    expect(t.api.window.showInputBox).not.toHaveBeenCalled();
     expect(t.progress.flatMap((p) => p.title ?? [])).toEqual([]);
   });
 
@@ -3320,12 +3345,19 @@ describe("a stack made from a Registry module's version", () => {
       ],
     });
     const { rows } = await inputsOf(t);
+    const before = t.commands.invoked.length;
 
     await t.command(STACK_COMMANDS.wireInput, rows[0]);
 
     expect(t.picks[0].items).toMatchObject([
       { label: 'Zone', description: 'zone · platform' },
       { label: 'Zone', description: 'zone · data' },
+    ]);
+    // The teams are read once beside the list, never once a stack.
+    expect(t.commands.invoked.slice(before).map((call) => call.path)).toEqual([
+      'stack list',
+      'team current',
+      'team list',
     ]);
   });
 

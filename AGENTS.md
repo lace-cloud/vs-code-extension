@@ -80,7 +80,7 @@ each other: every contributed command, view and tool is one a feature registers,
 | Where a cloud connection reaches, in the clouds' own words: the account it is in, by what its cloud calls one (`@lace-cloud/ui/format`'s `accountNoun`) and its id, and the account hosting a cluster, as the CLI's `account` and `host` name them | `vscode/connection-words.ts` (`connectionWords`) | the connection prompt, the Stacks tree's stack rows, the stack pick |
 | Which stacks are made from a Registry module's version (`fromModuleVersion`, by the stack's source), and how such a release is named: the module's address and the version as the Registry writes it, the source's `registryVersion` (`releaseWords`); the stack a run names, with who plans it (`stackRef`) | `stacks/stack-rows.ts` | the Stacks tree, the stack pick, Wire and Unwire |
 | The inputs of a stack made from a Registry module's version, what an input row says, and Wire and Unwire on them: their `stack update` bindings and runs; every stack `stack list` lists, every page of it (`listedStacks`) | `stacks/stack-wires.ts` (`stackWires`, `stackInputs`, `inputLook`) | the Stacks tree |
-| Whose a stack is, in the CLI's words: its team by the slug `team list` names it by, or the API's words for a stack of no team, the organization's own (`ownerWords`, `teamSlugs`); whose stacks a list read now lists and whose a row of it is (`listScope`, `ownerIn`); the team a command sends now (`selectedTeam`), whose stack `stack create` makes with it (`createsWords`) and what Create Stack says with none selected; every page of a list, 500 a page as the CLI's own read of the teams asks, failing where a page says more follow and names no cursor (`everyPage`) | `stacks/stack-owner.ts` | the Stacks tree, the stack pick, Wire, Create Stack, Create Stack on a version |
+| Whose a stack is, in the CLI's words: its team by the slug `team list` names it by, or the API's words for a stack of no team, the organization's own (`ownerWords`, `teamSlugs`); whose stacks a list read now lists and whose a row of it is (`listScope`, `ownerIn`); the team a command sends now (`selectedTeam`), whose stack `stack create` makes with it (`createsWords`) and what Create Stack says with none selected; the team of a stack a create answered (`teamNamed`); every page of a list, 500 a page as the CLI's own read of the teams asks, failing where a page says more follow and names no cursor (`everyPage`) | `stacks/stack-owner.ts` | the Stacks tree, the stack pick, Wire, Create Stack, Create Stack on a version |
 | Create Stack on a Registry module's version: its `stack create` binding and run | `stacks/stack-from-version.ts` (`stackFromVersion`) | the registry sidebar, module detail |
 | Which stack of a root a stack command no row names acts on | `stacks/stack-pick.ts` (`pickStack`) | the palette's Preview, Apply and Scan; Import Existing Resources |
 | Import Existing Resources on a root | `stacks/import-resources.ts` (`resourceImporter`) | the canvas's source-refused banner, the palette |
@@ -312,8 +312,11 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   the team `team current` reports is read before the run, and the run's title, which its progress and both prompts
   carry, says whose stack it makes (`createsWords`: "Create stack in team platform from …"). Its notice says the
   stack was created and whose it is by the stack the CLI answers, never by the team read before the prompts: its
-  `teamId`, named from the organization's teams (`teamSlugs`, read before the run), by its id where they hold no
-  slug for it. Its tick reads the Stacks tree again. A create the CLI or the API refuses is their notice.
+  `teamId`, named from the organization's teams read once the stack is answered (`teamNamed`), by its id where they
+  cannot be read or hold no slug for it, so a stack created is always said. Its tick reads the Stacks tree again. A
+  create the CLI or the API refuses is their notice, and a read of the create's own that fails, or a run that
+  rejects, is the shared notice of `vscode/offers.ts` with the ways out its reason names, never a line in a log
+  alone; the Stacks view's Create Stack says a failed read of the selection the same way.
 - **With no team selected Create Stack creates nothing**, on a version or on a root. `stack create` then asks for a
   stack of the organization (kind `administration` in the API: the one stack that administers a cloud account),
   which only an org admin creates, on a cloud account's own connection whose setup grants administration, from a
@@ -325,9 +328,11 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   anything why it creates nothing (`stacks/stack-owner.ts`): on a root, that a stack of the organization runs a
   published module release, never a directory; on a version, that it deploys through a cloud
   account's own connection, with the `lace stack create <slug> --source-module <release> --connection` command
-  that creates one from an id `lace account list` lists. Each is the shared notice of `vscode/offers.ts` with one
-  offer, **Select Team** (the `selectTeam` offer, the account's team pick, which no failure's reason names); the
-  create is not run again after the pick.
+  that creates one from an id `lace account list` lists, and that only an org admin creates one. Each is the shared
+  notice of `vscode/offers.ts` with one offer, **Select Team** (the `selectTeam` offer, the account's team pick,
+  which no failure's reason names); the create is not run again after the pick. A pick an offer opens (Select Team,
+  Select Organization) says its own failure with the ways out its reason names, as the palette's command does
+  (`account/account.ts`, `sayingFailure`).
 - Add Module to Canvas (`add-module.ts`) is a pick of the module axis, on screen while `registry list` is read; a list
   that cannot be read closes it and says why with the ways out its reason names (and is written once to the "Lace"
   Output channel), and an empty registry closes it and offers the publishing guide the list carries. The module

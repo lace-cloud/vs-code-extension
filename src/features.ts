@@ -3,7 +3,7 @@
 // (`__tests__/manifest.test.ts`). A feature registers its commands, views
 // and listeners and returns what undoes that.
 import type * as vscode from 'vscode';
-import { type Account, accountControls, createAccount } from './account/account';
+import { type Account, accountControls, createAccount, sayingFailure } from './account/account';
 import type { AutosaveKeeper } from './autosave/autosave-policy';
 import { type CanvasPanels, createCanvasPanels } from './canvas/canvas-panels';
 import { OPEN_CANVAS, openCanvas } from './canvas/open-canvas';
@@ -81,10 +81,12 @@ export function windowHost(base: WindowBase): Host {
   const commands = createCommandsMapping(engine);
   const account = createAccount(commands, api, report);
   const runOutput = createRunOutput(api.window);
+  // A pick an offer opens says its own failure, as the palette's does: a
+  // notice's catch only logs one.
   const offers: OfferActions = {
     signIn: () => account.signIn(),
-    selectOrganization: () => account.selectOrganization(),
-    selectTeam: () => account.selectTeam(),
+    selectOrganization: () => sayingFailure(api, offers, () => account.selectOrganization())(),
+    selectTeam: () => sayingFailure(api, offers, () => account.selectTeam())(),
     openPortal: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
     install: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
     openRecord: ({ url }) => api.env.openExternal(api.Uri.parse(url)),

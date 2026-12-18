@@ -15,6 +15,7 @@ import {
   type Account,
   accountControls,
   createAccount,
+  sayingFailure,
   SELECT_ORGANIZATION,
   SELECT_TEAM,
 } from '../account';
@@ -995,6 +996,21 @@ describe('an account command that fails', () => {
     );
     return { window, offers, run: async (id: string) => handlers.get(id)?.() };
   }
+
+  // What an offer of a notice runs: a notice's own catch only logs. Catches
+  // a Select Team chosen on a notice whose failed read of the teams shows
+  // nothing, where the palette's Select Team says it with Sign In.
+  test('a pick an offer opens says its own failure with the ways out its reason names', async () => {
+    const { account, commands } = await setup({
+      'team list': refused({ reason: 'unauthenticated', message: 'no credentials' }),
+      'team current': { documents: [current('platform')] },
+    });
+    const { window, offers } = controls(account, commands);
+    const selectTeam = sayingFailure({ window } as never, offers, () => account.selectTeam());
+    await expect(selectTeam()).resolves.toBeUndefined();
+    expect(shownBy(window.showErrorMessage)).toEqual([['no credentials', 'Sign In']]);
+    expect(offers.signIn).toHaveBeenCalledTimes(1);
+  });
 
   test('says why with the ways out its reason names', async () => {
     const { account, commands } = await setup({
