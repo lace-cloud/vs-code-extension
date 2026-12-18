@@ -1,12 +1,18 @@
 // The Stacks tree: the stacks deployed from the current authoring root
 // (`lace stack list --source <root>`), each with its recent runs (`lace run
-// list --stack`), and after them, under From the Registry, the team's stacks
-// made from a published version of a Registry module, which a runner plans
+// list --stack`), and after them, under From the Registry, the stacks made
+// from a published version of a Registry module, which a runner plans
 // and no directory deploys, so `--source` lists none of them (every page of
 // `lace stack list`, kept by their source). A stack made from a version is
 // no stack of the root's module: selecting it picks nothing for the root.
+// The lists are the selected team's; with no team selected they are the
+// organization's, the stacks of every team the developer reads and, for an
+// org admin, the organization's own, and each row says whose it is, as
+// `lace stack list` does in its TEAM column (`ownerWords`), its team named
+// from one read of `lace team list` beside the lists.
 // The view's description names the root (`rootLabel`, among
-// the workspace's folders open when the tree is read); it follows the
+// the workspace's folders open when the tree is read), then the team the
+// lists are of, or the organization with none selected; it follows the
 // canvas or the Terraform file the developer turns to (a canvas whose
 // folder has left the workspace is no root, and turning to it changes
 // nothing), and its title action, there while more than one root is a
@@ -34,9 +40,14 @@
 // its welcome's and, while stacks made from a version fill the view, its
 // title bar's: the package's `create` binding run through the runner over
 // the view's root, under a progress notification until its run ends
-// (`runUnderProgress`). The runner's form asks for what `stack create`
-// needs; the package's notice says the stack was created, and its tick
-// reads the tree again, which lists it.
+// (`runUnderProgress`), titled, as its prompts are, with whose stack it
+// makes (`createsWords`): the selected team's, as `lace team current`
+// reports it before the run. With no team selected `stack create` would ask
+// for a stack of the organization, which the API admits from a published
+// module release alone, never a directory: Create Stack says so before it
+// asks anything, offering Select Team, and runs nothing. The runner's form asks for what `stack
+// create` needs; the package's notice says the stack was created, and its
+// tick reads the tree again, which lists it.
 //
 // A stack made from a Registry module's version lists, before its runs, the
 // inputs its version declares and the inputs it wires or has not applied yet
@@ -98,7 +109,7 @@
 import {
   type ActionContribution,
   COMMANDS,
-  type CommandFailure,
+  type CommandsPort,
   commandUnderWay,
   type RunCtx,
   type StackRef,
@@ -126,9 +137,17 @@ import {
 import type { RootState } from '../state/root-state';
 import { registerCommands } from '../vscode/commands';
 import { onDidEndLaceCommand } from '../vscode/lace-command-lines';
-import { type OfferActions, runNotice } from '../vscode/offers';
+import { notice, type OfferActions, offersFor, runNotice } from '../vscode/offers';
 import { runUnderProgress } from '../vscode/run-progress';
 import type { RunOutput } from './run-output';
+import {
+  createsWords,
+  NO_ORGANIZATION_STACK_OF_A_DIRECTORY,
+  ownerWords,
+  selectedTeam,
+  type TeamSlugs,
+  teamSlugs,
+} from './stack-owner';
 import type { PickStack } from './stack-pick';
 import {
   admittedLines,
@@ -149,10 +168,10 @@ import {
 import {
   inputLook,
   inputsLook,
+  listedStacks,
   type StackInput,
   stackInputs,
   stackWires,
-  teamStacks,
   versionOf,
 } from './stack-wires';
 
@@ -174,7 +193,6 @@ export const STACK_COMMANDS = {
   followLogs: 'lace.followRunLogs',
   cancel: 'lace.cancelRun',
   openInPortal: 'lace.openRunInPortal',
-  openPortal: 'lace.stacks.openPortal',
   create: 'lace.stacks.create',
   wireInput: 'lace.stacks.wireInput',
   unwireInput: 'lace.stacks.unwireInput',
@@ -248,12 +266,34 @@ export type StacksTreeOptions = {
   report: (what: string, error: unknown) => void;
 };
 
-// Whether a read changed what a stack's inputs draw: its wires, the values
-// set on it, the inputs it has not applied yet (which an apply settles), or
-// the version it is made from.
+// Whether a read changed what a stack's inputs draw: its wires and where
+// each reads from, the values set on it, the inputs it has not applied yet
+// (which an apply settles), or the version it is made from.
 const sameInputs = (a: Stack, b: Stack): boolean =>
-  JSON.stringify([a.wires, a.variables, a.unappliedInputs, a.source]) ===
-  JSON.stringify([b.wires, b.variables, b.unappliedInputs, b.source]);
+  JSON.stringify([a.wires, a.wiredFrom, a.variables, a.unappliedInputs, a.source]) ===
+  JSON.stringify([b.wires, b.wiredFrom, b.variables, b.unappliedInputs, b.source]);
+
+// Whose stacks one read of the lists is of, as the view says it: `words`,
+// what its description says after the root, the selected team's slug, or the
+// organization with none selected; and, with none selected, the slug of each
+// team the developer reads (`teams`), which names each row's team.
+type Whose = { words?: string; teams?: TeamSlugs };
+
+// The team selected now (`selectedTeam`), and with none selected the
+// organization `lace org current` reports beside one read of its teams
+// (`teamSlugs`), each read in the developer's home.
+async function whoseLists(home: Pick<CommandsPort, 'invoke'>): Promise<Whose> {
+  const team = await selectedTeam(home);
+  if (team !== null) return { words: team };
+  const [organization, teams] = await Promise.all([
+    commandDocument(home, 'org current', {}),
+    teamSlugs(home),
+  ]);
+  return {
+    ...(organization.slug === null ? {} : { words: `organization ${organization.slug}` }),
+    teams,
+  };
+}
 
 // A stack row's place among the tree's rows: deployed from the root, or made
 // from a Registry module's version, then its stack's id.
@@ -297,9 +337,10 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
   // children of, by stack id: the object a read that changed the stack's
   // inputs redraws.
   const inputsRows = new Map<string, Extract<Row, { kind: 'inputs' }>>();
-  // Every stack of the team as last read, by id, which names the stack an
-  // input is wired to.
-  let teamById = new Map<string, Stack>();
+  // The slug of each team the developer reads, as last read with no team
+  // selected, which names whose each stack row is; undefined with a team
+  // selected, when every row is that team's.
+  let owners: TeamSlugs | undefined;
 
   // The runs the tree holds of each stack VS Code has asked runs of, by stack
   // id: the read of them started last (`at`, in the order reads of runs
@@ -343,9 +384,6 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
     void asking.asked.then((rows) => holdRuns(row.stack.id, { at: asking.at, rows }));
     return asking.asked;
   }
-
-  // The refusal the view shows, kept for the welcome's action.
-  let refusal: CommandFailure | undefined;
 
   const changed = new api.EventEmitter<Row | Row[] | undefined>();
 
@@ -452,24 +490,20 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
 
   // What one read of the tree found: whether more than one root is a
   // candidate (`lace.stacks.choice`), the root it names, the view's state
-  // and message, and the root's stacks, then the team's stacks made from a
-  // Registry module's version, with the runs of each stack whose runs are
-  // held, read again with it; or why there are none, a refusal kept for
-  // the welcome's action. A read that failed, whatever step failed, holds no
-  // stack and says why by the failure's reason, else its message (`failed`,
-  // whose welcome offers Retry).
+  // and message, and the root's stacks, then the stacks made from a Registry
+  // module's version, with the runs of each stack whose runs are held, read
+  // again with it, and whose stacks they are (`scope`); or why there are
+  // none. A read that failed, whatever step failed, holds no stack and says
+  // why by the failure's reason, else its message (`failed`, whose welcome
+  // offers Retry).
   type TreeRead = {
     choice: boolean;
     root: AuthoringRoot | undefined;
-    // The team whose stacks the read listed.
-    team?: string;
+    scope: Whose;
     state: StacksState;
     message?: string;
-    refusal?: CommandFailure;
     stacks: readonly StackRow[];
     runs: ReadonlyMap<string, RunsRead>;
-    // Every stack of the team.
-    teamStacks?: readonly Stack[];
   };
 
   // What VS Code is to redraw of a read: the whole tree, or these rows.
@@ -489,6 +523,7 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
           return {
             choice,
             root: undefined,
+            scope: {},
             state: rootlessState(found),
             stacks: [],
             runs: new Map(),
@@ -498,14 +533,14 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       }
       const at = of;
       const anywhere = await commands.anywhere();
-      // The team named beside the root is the one this list was scoped to.
-      // Every page of `stack list` holds the team's stacks made from a
-      // Registry module's version, which `--source` never lists, since no
-      // directory deploys one.
-      const [listed, all, team] = await Promise.all([
+      // What is named beside the root is whose stacks these lists are.
+      // Every page of `stack list` holds the stacks made from a Registry
+      // module's version, which `--source` never lists, since no directory
+      // deploys one.
+      const [listed, all, scope] = await Promise.all([
         commandDocument(anywhere, 'stack list', { source: rootPath(at) }),
-        teamStacks(anywhere),
-        commandDocument(anywhere, 'team current', {}),
+        listedStacks(anywhere),
+        whoseLists(anywhere),
       ]);
       const made = all.filter(fromModuleVersion);
       const stacks = [...listed.items, ...made].map(
@@ -521,21 +556,19 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       return {
         choice,
         root: at,
-        team: team.slug ?? undefined,
+        scope,
         state: listed.items.length === 0 ? 'noStack' : 'stacks',
         stacks,
         runs,
-        teamStacks: all,
       };
     } catch (error) {
-      const failure = failureOf(error);
-      const state = refusedState(failure);
+      const state = refusedState(failureOf(error));
       return {
         choice,
         root: of,
-        state: state === 'noTeam' ? await teamState() : state,
+        scope: {},
+        state,
         message: state === 'failed' ? failureText(error) : undefined,
-        refusal: failure,
         stacks: [],
         runs: new Map(),
       };
@@ -563,12 +596,11 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
     heldRoot = tree.root;
     view.description =
       tree.root &&
-      [rootLabel(tree.root, sources.folders()), tree.team]
+      [rootLabel(tree.root, sources.folders()), tree.scope.words]
         .filter((part) => part !== undefined)
         .join(' · ');
     setState(tree.state, tree.message);
-    refusal = tree.refusal;
-    teamById = new Map((tree.teamStacks ?? []).map((stack) => [stack.id, stack]));
+    owners = tree.scope.teams;
     if (!sameStacks) {
       shown = new Map(tree.stacks.map((row) => [row.stack.id, row]));
       inputsRows.clear();
@@ -610,18 +642,6 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       a.length === b.length &&
       a.every((row, at) => idOf(row) === idOf(b[at]) && sameLook(look(row), look(b[at])))
     );
-  }
-
-  // No team is selected: there is one to select, or the organization has
-  // none and the portal makes one.
-  async function teamState(): Promise<StacksState> {
-    try {
-      const teams = await commandDocument(await commands.anywhere(), 'team list', {});
-      return teams.items.length === 0 ? 'teamlessOrganization' : 'noTeam';
-    } catch (error) {
-      report('listing the teams of the organization', error);
-      return 'noTeam';
-    }
   }
 
   async function runRows(row: StackRow): Promise<Row[]> {
@@ -715,19 +735,18 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
 
   const look = (row: Row): RowLook => {
     if (row.kind === 'inputs') return inputsLook(row.of.stack);
-    if (row.kind === 'input') {
-      return inputLook(row.input, row.of.stack, (id) => teamById.get(id)?.slug);
-    }
+    if (row.kind === 'input') return inputLook(row.input, row.of.stack);
     if (row.kind === 'stack') {
       const picked = rootState.stack(row.root)?.id === row.stack.id;
-      return stackLook(row.stack, picked, slotOf(row.stack.id));
+      const owner = owners && ownerWords(row.stack, owners);
+      return stackLook(row.stack, picked, slotOf(row.stack.id), owner);
     }
     if (row.kind === 'run') return runLook(row.run);
     if (row.kind === 'registry') {
       return {
         label: 'From the Registry',
         description: '',
-        tooltip: "The team's stacks made from a published version of a Registry module",
+        tooltip: 'The stacks made from a published version of a Registry module',
         icon: 'package',
         contextValue: '',
       };
@@ -994,11 +1013,29 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       [STACK_COMMANDS.openInPortal]: onRun(async (row) => {
         if (row.run.url !== undefined) await api.env.openExternal(api.Uri.parse(row.run.url));
       }),
-      [STACK_COMMANDS.openPortal]: async () => {
-        if (refusal?.url !== undefined) await api.env.openExternal(api.Uri.parse(refusal.url));
-      },
       [STACK_COMMANDS.create]: async () => {
-        if (root) await runUnderProgress(api, runner, BINDINGS.create, { root: rootPath(root) });
+        if (!root) return;
+        const of = root;
+        let team: string | null;
+        try {
+          team = await selectedTeam(await commands.anywhere());
+        } catch (error) {
+          // The selection cannot be read: said with the ways out its reason names.
+          const ways = offersFor(failureOf(error));
+          await notice(api, options.offers, 'error', failureText(error), ways);
+          return;
+        }
+        if (team === null) {
+          await notice(api, options.offers, 'warn', NO_ORGANIZATION_STACK_OF_A_DIRECTORY, [
+            { kind: 'selectTeam' },
+          ]);
+          return;
+        }
+        const create = {
+          ...BINDINGS.create,
+          label: `${BINDINGS.create.label} ${createsWords(team)}`,
+        };
+        await runUnderProgress(api, runner, create, { root: rootPath(of) });
       },
       [STACK_COMMANDS.wireInput]: onInput((row) => wires.wire(row.of.stack, row.input.name)),
       [STACK_COMMANDS.unwireInput]: onInput((row) => wires.unwire(row.of.stack, row.input.name)),

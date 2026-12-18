@@ -8,7 +8,7 @@ import {
   unwireAction,
   wireAction,
 } from '../stack-wires';
-import { PLANNED_BY_RUNNER, stack } from './stack-fixtures';
+import { PLANNED_BY_RUNNER, stack, teamRef } from './stack-fixtures';
 
 // An input as `registry describe` reads it.
 const declared = (name: string, over: Partial<DeclaredInput> = {}): DeclaredInput => ({
@@ -37,6 +37,21 @@ const dns: Stack = {
   },
   plannedBy: PLANNED_BY_RUNNER,
 };
+
+// Where a wired input reads from, as the stack's document says it
+// (`wiredFrom`): the upstream `stk_z`, the stack `zone` of the team
+// `platform`, whose output the stack's team may read, unless `over` says
+// otherwise.
+const from = (over: Partial<Stack['wiredFrom'][string]> = {}): Stack['wiredFrom'][string] => ({
+  stackId: 'stk_z',
+  stackSlug: 'zone',
+  stackName: 'Zone',
+  team: teamRef('platform'),
+  readable: true,
+  ...over,
+});
+// An upstream whose record no longer exists, as the document names it.
+const GONE = { stackSlug: null, stackName: null, team: null, readable: false };
 
 describe('the inputs of a stack made from a module version', () => {
   // Catches a declared input dropped, the version's order lost, or a wire
@@ -84,40 +99,64 @@ describe('the inputs of a stack made from a module version', () => {
         declared: declared('zone_id', { description: 'The zone the records are in' }),
         wire: { stack: 'stk_z', output: 'zone_id' },
       },
-      dns,
-      (id) => (id === 'stk_z' ? 'zone' : undefined),
+      { ...dns, wiredFrom: { zone_id: from() } },
     );
     expect(look).toEqual({
       label: 'zone_id',
-      description: 'wired to zone.zone_id',
+      description: 'wired to platform/zone.zone_id',
       tooltip: [
         'Input: zone_id',
         'Type: string',
         'The zone the records are in',
-        'Wired to zone.zone_id',
+        'Wired to platform/zone.zone_id',
       ].join('\n'),
       icon: 'plug',
       contextValue: 'laceInput wired',
     });
     const legacy = inputLook(
       { name: 'legacy', wire: { stack: 'stk_gone', output: 'old' } },
-      dns,
-      () => undefined,
+      { ...dns, wiredFrom: { legacy: from({ stackId: 'stk_gone', ...GONE }) } },
     );
     expect(legacy.tooltip).toBe(
       [
         'Input: legacy',
-        'Wired to stk_gone.old',
+        'Wired to stk_gone.old (the stack no longer exists)',
         'Not declared by acme/dns/cloudflare v1.2.0: a plan refuses the wire until it is removed',
       ].join('\n'),
     );
+  });
+
+  // The forms `lace stack describe` prints a wire in under Inputs, from
+  // where the stack's document says each input reads. Catches a wire to
+  // another team's stack named without its team, a stack of no team named
+  // with one, an output the team may no longer read not said so (its plan is
+  // refused), and an upstream whose record is gone called unshared or named
+  // by a slug it no longer has.
+  test.each([
+    ['a stack of a team', from(), 'wired to platform/zone.zone_id'],
+    ["a stack of no team, the organization's own", from({ team: null }), 'wired to zone.zone_id'],
+    [
+      "an output the stack's team may not read",
+      from({ readable: false }),
+      'wired to platform/zone.zone_id (not shared with this team)',
+    ],
+    [
+      'a stack that no longer exists',
+      from(GONE),
+      'wired to stk_z.zone_id (the stack no longer exists)',
+    ],
+  ])('a wire to %s reads as stack describe prints it', (_upstream, wiredFrom, words) => {
+    const look = inputLook(
+      { name: 'zone_id', wire: { stack: 'stk_z', output: 'zone_id' } },
+      { ...dns, source: null, wiredFrom: { zone_id: wiredFrom } },
+    );
+    expect(look.description).toBe(words);
   });
 
   test('an input with a value set on the stack says so, and offers no Unwire', () => {
     const look = inputLook(
       { name: 'ttl', declared: declared('ttl', { type: 'number', required: false }) },
       { ...dns, variables: { ttl: 60 } },
-      () => undefined,
     );
     expect(look).toMatchObject({ description: 'set on the stack', contextValue: 'laceInput' });
   });
@@ -129,10 +168,10 @@ describe('the inputs of a stack made from a module version', () => {
     const pending: Stack = {
       ...dns,
       wires: { zone_id: { stack: 'stk_z', output: 'zone_id' } },
+      wiredFrom: { zone_id: from() },
       variables: { ttl: 60 },
       unappliedInputs: ['records', 'ttl', 'zone_id'],
     };
-    const slugOf = (id: string) => (id === 'stk_z' ? 'zone' : undefined);
     const wired = inputLook(
       {
         name: 'zone_id',
@@ -140,19 +179,18 @@ describe('the inputs of a stack made from a module version', () => {
         wire: { stack: 'stk_z', output: 'zone_id' },
       },
       pending,
-      slugOf,
     );
     expect(wired).toMatchObject({
-      description: 'wired to zone.zone_id, not applied yet',
+      description: 'wired to platform/zone.zone_id, not applied yet',
       contextValue: 'laceInput wired',
     });
-    expect(wired.tooltip.split('\n')).toContain('Wired to zone.zone_id, not applied yet');
-    const set = inputLook({ name: 'ttl', declared: declared('ttl') }, pending, slugOf);
+    expect(wired.tooltip.split('\n')).toContain('Wired to platform/zone.zone_id, not applied yet');
+    const set = inputLook({ name: 'ttl', declared: declared('ttl') }, pending);
     expect(set).toMatchObject({
       description: 'set on the stack, not applied yet',
       contextValue: 'laceInput',
     });
-    const removed = inputLook({ name: 'records', declared: declared('records') }, pending, slugOf);
+    const removed = inputLook({ name: 'records', declared: declared('records') }, pending);
     expect(removed).toMatchObject({
       description: 'removed from the stack, not applied yet',
       icon: 'symbol-variable',
@@ -164,11 +202,7 @@ describe('the inputs of a stack made from a module version', () => {
   // Catches an undeclared input that nothing wires told that a plan refuses
   // its wire, which it does not have.
   test('an undeclared input removed from the stack names the version, and no wire a plan refuses', () => {
-    const look = inputLook(
-      { name: 'legacy' },
-      { ...dns, unappliedInputs: ['legacy'] },
-      () => undefined,
-    );
+    const look = inputLook({ name: 'legacy' }, { ...dns, unappliedInputs: ['legacy'] });
     expect(look.description).toBe(
       'removed from the stack, not applied yet · not declared by acme/dns/cloudflare v1.2.0',
     );
@@ -183,12 +217,11 @@ describe('the inputs of a stack made from a module version', () => {
 
   test('an undeclared input and the Inputs row name the version as the Registry writes it, never the terraform form the source carries', () => {
     const legacy = inputLook(
-      { name: 'legacy', wire: { stack: 'stk_gone', output: 'old' } },
-      dns,
-      () => undefined,
+      { name: 'legacy', wire: { stack: 'stk_z', output: 'old' } },
+      { ...dns, wiredFrom: { legacy: from() } },
     );
     expect(legacy.description).toBe(
-      'wired to stk_gone.old · not declared by acme/dns/cloudflare v1.2.0',
+      'wired to platform/zone.old · not declared by acme/dns/cloudflare v1.2.0',
     );
     expect(inputsLook(dns).tooltip).toBe(
       'The inputs acme/dns/cloudflare v1.2.0 declares, and those the stack wires or has not applied yet',

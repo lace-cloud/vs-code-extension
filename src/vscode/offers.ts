@@ -12,7 +12,9 @@
 // palette's Validate of a tree a Run refuses. Beside an apply held for
 // approval: the held Run's page in the portal, and the page of each record a
 // change-management system keeps of its change request, where the record
-// carries one.
+// carries one. Beside a list that holds nothing yet (a team's cloud
+// connections): the portal page that adds one, as the list names it. Beside
+// a Create Stack that needs a team selected: Select Team, the team pick.
 //
 // Validate acts on a root: a notice that names the root the failure is
 // about offers Validate on that root, the palette's Validate. A notice of
@@ -28,10 +30,11 @@ import { type RunProgressApi, runUnderProgress } from './run-progress';
 export type Offer =
   | { kind: 'signIn' }
   | { kind: 'selectOrganization' }
+  // The team pick, beside a notice that says what needs a team selected.
   | { kind: 'selectTeam' }
   | { kind: 'validate' }
-  // A page in the portal: where the missing thing is made, as the failure
-  // carries it, or the held Run's, where its requirements are decided.
+  // A page in the portal: where what a list lacks is added, as the list
+  // names it, or the held Run's, where its requirements are decided.
   | { kind: 'openPortal'; url: string }
   // The page a missing tool installs from, as the failure carries it.
   | { kind: 'install'; url: string }
@@ -42,7 +45,7 @@ export type Offer =
 
 type OfferKind = Offer['kind'];
 // The offers a failure's reason names.
-type WayOut = Exclude<OfferKind, 'openRecord'>;
+type WayOut = Exclude<OfferKind, 'selectTeam' | 'openPortal' | 'openRecord'>;
 
 // Each reason with its ways out. `unauthenticated` is a command that needs
 // credentials and has none; `source_refused` Terraform a command cannot
@@ -56,14 +59,13 @@ type WayOut = Exclude<OfferKind, 'openRecord'>;
 const OFFERS: ByReason<readonly WayOut[]> = {
   unauthenticated: ['signIn'],
   no_organization: ['selectOrganization'],
-  no_team: ['selectTeam', 'openPortal'],
   no_certification: ['validate'],
   stale_certification: ['validate'],
   source_refused: ['validate'],
   tool_missing: ['install'],
 };
 
-export const OFFER_LABELS: Readonly<Record<WayOut, string>> = {
+export const OFFER_LABELS: Readonly<Record<Exclude<OfferKind, 'openRecord'>, string>> = {
   signIn: 'Sign In',
   selectOrganization: 'Select Organization',
   selectTeam: 'Select Team',
@@ -80,7 +82,7 @@ function offerLabel(offer: Offer): string {
 export function offersFor(failure: CommandFailure | undefined): Offer[] {
   if (!failure) return [];
   return (byReason(OFFERS, failure.reason) ?? []).flatMap((kind): Offer[] => {
-    if (kind !== 'openPortal' && kind !== 'install') return [{ kind }];
+    if (kind !== 'install') return [{ kind }];
     return failure.url === undefined ? [] : [{ kind, url: failure.url }];
   });
 }

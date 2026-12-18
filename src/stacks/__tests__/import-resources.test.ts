@@ -78,7 +78,11 @@ type Options = {
 };
 
 function setup(options: Options) {
-  const commands = fakeCommands(options.scripts);
+  // The team `platform` is selected, so the stack pick's list is that team's.
+  const commands = fakeCommands({
+    'team current': { documents: [{ slug: 'platform', source: 'config' }] },
+    ...options.scripts,
+  });
   const messages: { level: string; text: string; buttons: string[] }[] = [];
   const message = (level: string) =>
     vi.fn(async (text: string, ...buttons: Button[]) => {
