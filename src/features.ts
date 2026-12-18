@@ -84,9 +84,21 @@ export function windowOffers(
   account: Pick<Account, 'signIn' | 'selectOrganization' | 'selectTeam'>,
 ): OfferActions {
   const offers: OfferActions = {
-    signIn: sayingFailure(api, () => offers, () => account.signIn()),
-    selectOrganization: sayingFailure(api, () => offers, () => account.selectOrganization()),
-    selectTeam: sayingFailure(api, () => offers, () => account.selectTeam()),
+    signIn: sayingFailure(
+      api,
+      () => offers,
+      () => account.signIn(),
+    ),
+    selectOrganization: sayingFailure(
+      api,
+      () => offers,
+      () => account.selectOrganization(),
+    ),
+    selectTeam: sayingFailure(
+      api,
+      () => offers,
+      () => account.selectTeam(),
+    ),
     openPortal: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
     install: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
     openRecord: ({ url }) => api.env.openExternal(api.Uri.parse(url)),

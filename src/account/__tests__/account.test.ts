@@ -9,8 +9,8 @@ import {
   type Scripts,
   timesRun,
 } from '../../engine/__tests__/fake-commands';
-import { type Button, clicked, shownBy } from '../../vscode/__tests__/fake-messages';
 import { windowOffers } from '../../features';
+import { type Button, clicked, shownBy } from '../../vscode/__tests__/fake-messages';
 import { fakeQuickPicks } from '../../vscode/__tests__/fake-quick-pick';
 import {
   type Account,
