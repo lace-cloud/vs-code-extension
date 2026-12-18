@@ -371,8 +371,8 @@ describe('the answerer', () => {
     expect(t.asked).toHaveLength(1);
   });
 
-  test('an empty connection list cancels the form and says a connection is added in the portal, with Open Portal on the page the list names', async () => {
-    const said = 'The team has no cloud connection yet. Add one in the portal.';
+  test("an empty connection list cancels the form and says so as the CLI's empty list does, with Open Portal on the page the list names", async () => {
+    const said = 'No connections found. Connections are made in the portal.';
     const t = setup({
       scripts: { 'connection list': { documents: [connections()] } },
       inputs: ['prod'],

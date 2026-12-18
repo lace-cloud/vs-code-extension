@@ -37,10 +37,6 @@ describe('the ways out of a failure', () => {
     expect(offersFor(undefined)).toEqual([]);
     expect(offersFor(failure('unauthenticated'))).toEqual([{ kind: 'signIn' }]);
     expect(offersFor(failure('no_organization'))).toEqual([{ kind: 'selectOrganization' }]);
-    expect(offersFor(failure('no_team', 'https://portal/teams/new'))).toEqual([
-      { kind: 'selectTeam' },
-      { kind: 'openPortal', url: 'https://portal/teams/new' },
-    ]);
     expect(offersFor(failure('no_certification'))).toEqual([{ kind: 'validate' }]);
     expect(offersFor(failure('stale_certification'))).toEqual([{ kind: 'validate' }]);
     expect(offersFor(failure('source_refused'))).toEqual([{ kind: 'validate' }]);
@@ -53,26 +49,46 @@ describe('the ways out of a failure', () => {
     expect(offersFor({ ...failure('unspecified'), apiCode: 'not_found' })).toEqual([]);
   });
 
+  // The failure `lace module docs` ends on where terraform-docs is not
+  // installed, as the CLI writes it.
+  const TOOL_MISSING: CommandFailure = {
+    reason: 'tool_missing',
+    message:
+      'terraform-docs is not installed or not on PATH; install it from https://github.com/terraform-docs/terraform-docs',
+    url: 'https://github.com/terraform-docs/terraform-docs',
+    tool: 'terraform-docs',
+  };
+
   test('a notice shows them at its level, then its own buttons, and the offer chosen runs', async () => {
-    const shown = window('Open Portal');
+    const shown = window('Install');
     const act = actions();
     const answer = await notice(
       { window: shown } as never,
       act,
       'error',
-      'no team',
-      offersFor({ reason: 'no_team', message: 'no team', url: 'https://portal/teams/new' }),
+      TOOL_MISSING.message,
+      offersFor(TOOL_MISSING),
       [{ title: 'Show Output' }],
     );
     expect(shownBy(shown.showErrorMessage)).toEqual([
-      ['no team', 'Select Team', 'Open Portal', 'Show Output'],
+      [TOOL_MISSING.message, 'Install', 'Show Output'],
     ]);
     expect(answer).toBeUndefined();
-    expect(act.openPortal).toHaveBeenCalledWith({
-      kind: 'openPortal',
-      url: 'https://portal/teams/new',
-    });
-    expect(act.selectTeam).not.toHaveBeenCalled();
+    expect(act.install).toHaveBeenCalledWith({ kind: 'install', url: TOOL_MISSING.url });
+    expect(act.signIn).not.toHaveBeenCalled();
+  });
+
+  // The portal page a list names for what it lacks (a team's cloud
+  // connections) and a held Run's page are offered by the surface that holds
+  // the page. Catches a page offered from a failure's reason, which names
+  // none.
+  test('a portal page is offered where a surface names it, and Open Portal opens it', async () => {
+    const shown = window('Open Portal');
+    const act = actions();
+    const page = { kind: 'openPortal', url: 'https://portal/connections/new' } as const;
+    await notice({ window: shown } as never, act, 'info', 'no connection yet', [page]);
+    expect(shownBy(shown.showInformationMessage)).toEqual([['no connection yet', 'Open Portal']]);
+    expect(act.openPortal).toHaveBeenCalledWith(page);
   });
 
   test('Validate is offered only by a notice that names its root, and validates that root', async () => {
@@ -192,9 +208,8 @@ describe("the presenter of the window's runner", () => {
 
   test("offers, after the failure's ways out, the package actions that answer it, and runs the one chosen", async () => {
     const failure: CommandFailure = {
-      reason: 'no_team',
-      message: 'No team is selected',
-      url: 'https://portal/teams/new',
+      reason: 'unauthenticated',
+      message: 'no credentials found',
     };
     const shown = window('Answer');
     const ctx = { stack: STACK };
@@ -202,11 +217,11 @@ describe("the presenter of the window's runner", () => {
     const answers = vi.fn(() => [answer]);
     const { made, run, progress } = presenter(shown, () => ({ ctx, answers }));
 
-    made.notify('error', 'No team is selected', failure);
+    made.notify('error', 'no credentials found', failure);
     await settled();
     expect(answers).toHaveBeenCalledWith(failure);
     expect(shownBy(shown.showErrorMessage)).toEqual([
-      ['No team is selected', 'Select Team', 'Open Portal', 'Answer'],
+      ['no credentials found', 'Sign In', 'Answer'],
     ]);
     expect(run).toHaveBeenCalledWith(answer.action, ctx, { failure });
     expect(progress).toEqual([{ title: 'Answer: prod', ended: true }]);

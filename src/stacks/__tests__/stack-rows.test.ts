@@ -16,7 +16,7 @@ import {
   stackLook,
   stackRef,
 } from '../stack-rows';
-import { PLANNED_BY_RUNNER, PLANNED_HERE, run, stack } from './stack-fixtures';
+import { PLANNED_BY_RUNNER, PLANNED_HERE, run, stack, teamRef } from './stack-fixtures';
 
 // The Advisories of a preview: none, from one bound Agent that answered,
 // with the lines `lace stack preview` prints for them.
@@ -204,6 +204,40 @@ describe("a stack row's look", () => {
     );
   });
 
+  // Catches a row of a list that spans the organization not saying whose
+  // the stack is, and one of a selected team's list saying it, where every
+  // row would name that one team.
+  test('says whose it is first, in the row and on a Team line of its tooltip, only where it is told whose', () => {
+    const look = stackLook({ ...named, connection: awsProd }, true, null, 'platform');
+    expect(look.description).toBe('platform · picked for this module · AWS account 123456789012');
+    expect(look.tooltip.split('\n').slice(0, 2)).toEqual(['Stack: prod', 'Team: platform']);
+    const unsaid = stackLook(named, false, null);
+    expect(unsaid.description).toBe('');
+    expect(unsaid.tooltip.split('\n').some((line) => line.startsWith('Team:'))).toBe(false);
+  });
+
+  // The shares as `lace stack describe` lists them under Shared with.
+  // Catches a stack that shares outputs with another team saying nothing of
+  // it, and a stack that shares none saying it shares.
+  test('its tooltip says who it shares outputs with, each team with the outputs it may read and since when, where it shares any', () => {
+    const shared: Stack = {
+      ...named,
+      sharedWith: [
+        {
+          team: teamRef('search'),
+          outputs: ['api_address', 'region'],
+          since: '2026-12-02T08:00:00Z',
+          updatedAt: '2026-12-03T08:00:00Z',
+        },
+      ],
+    };
+    expect(stackLook(shared, false, null).tooltip.split('\n').at(-1)).toBe(
+      'Shared with team search: api_address, region, since 2026-12-02T08:00:00Z',
+    );
+    const unshared = stackLook(named, false, null).tooltip.split('\n');
+    expect(unshared.some((line) => line.startsWith('Shared with'))).toBe(false);
+  });
+
   test('names the connection by its id where the document names no connection', () => {
     const look = stackLook({ ...named, connectionId: 'conn_9' }, false, null);
     expect(look.description).toBe('');
@@ -369,7 +403,6 @@ describe('the state a refused list leaves', () => {
     const failure = (reason: LaceReason) => ({ reason, message: 'text' });
     expect(refusedState(failure('unauthenticated'))).toBe('signedOut');
     expect(refusedState(failure('no_organization'))).toBe('noOrganization');
-    expect(refusedState(failure('no_team'))).toBe('noTeam');
     expect(refusedState(failure('unspecified'))).toBe('failed');
     expect(refusedState(undefined)).toBe('failed');
   });

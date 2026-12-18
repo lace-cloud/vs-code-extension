@@ -1,8 +1,10 @@
 // The documents the stack commands' tests script: who plans a stack, as `lace
 // stack list` names it beside each stack; a stack as `lace stack list` lists
-// it, and the list; a run as `lace run list` lists it, with its status in the
-// words of its kind, and the list; and a `Memento` that keeps what the window
-// keeps per root.
+// it, and the list; the teams of an organization as `lace team list` lists
+// them; a run as `lace run list` lists it, with its status in the words of its
+// kind, and the list; and a `Memento` that keeps what the window keeps per
+// root.
+import type { JsonOf } from '@lace-cloud/canvas/engine';
 import type * as vscode from 'vscode';
 import type { Run, Stack } from '../stack-rows';
 
@@ -19,6 +21,8 @@ export const PLANNED_BY_RUNNER: Stack['plannedBy'] = {
   human: 'Planned by a Runner',
 };
 
+// A stack of the team `team_1` that shares no output and wires no input, as
+// `lace stack list` lists one.
 export const stack = (id: string, slug: string): Stack => ({
   id,
   orgId: 'org_1',
@@ -51,7 +55,42 @@ export const stack = (id: string, slug: string): Stack => ({
   lastApply: null,
   wires: null,
   wiredTo: [],
+  sharedWith: [],
+  wiredFrom: {},
   behind: null,
+});
+
+// A stack of no team, the organization's own, as `lace stack list` lists one
+// for an org admin with no team selected.
+export const organizationStack = (id: string, slug: string): Stack => ({
+  ...stack(id, slug),
+  teamId: null,
+});
+
+// A team as a stack's document names one where it carries the team itself (a
+// wire's upstream, a share): its id, its slug and its name.
+export const teamRef = (slug: string) => ({
+  id: `team_${slug}`,
+  slug,
+  name: slug[0].toUpperCase() + slug.slice(1),
+});
+
+// `lace team list` of an organization whose teams are `slugs`, each of id
+// `team_<slug>`, with the portal page that creates a team.
+export const teams = (...slugs: string[]): JsonOf<'team list'> => ({
+  items: slugs.map((slug) => ({
+    ...teamRef(slug),
+    orgId: 'org_1',
+    description: '',
+    createdBy: { kind: 'user', id: 'usr_1', name: 'Pat Example' },
+    createdAt: '2026-09-01T00:00:00Z',
+    updatedAt: '2026-09-01T00:00:00Z',
+    role: 'admin',
+    memberCount: 3,
+  })),
+  nextCursor: null,
+  hasMore: false,
+  createUrl: 'https://portal/o/acme/settings/teams/new',
 });
 
 export const stacks = (...items: Stack[]) => ({

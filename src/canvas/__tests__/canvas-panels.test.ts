@@ -636,7 +636,7 @@ describe('the page and the host', () => {
   test("a notice the page sends with a command's failure offers the ways out its reason names; Validate validates the panel's root", async () => {
     const { canvasPanels, panels, api, offers, validate } = setup();
     api.window.showErrorMessage.mockImplementation(async (text, ...buttons) =>
-      clicked(buttons, text.startsWith('Error: 1 construct') ? 'Validate' : 'Open Portal'),
+      clicked(buttons, text.startsWith('Error: 1 construct') ? 'Validate' : 'Install'),
     );
     await canvasPanels.ensure(prod);
     const page = panels[0];
@@ -656,22 +656,25 @@ describe('the page and the host', () => {
     ]);
     expect(validate).toHaveBeenCalledWith(prod);
 
+    // The failure a command ends on where a tool it runs is not installed,
+    // with the page the tool installs from.
+    const installs = 'https://github.com/terraform-docs/terraform-docs';
     notice({
       op: 'notify',
       level: 'error',
-      text: 'no team',
-      failure: { reason: 'no_team', message: 'no team', url: 'https://portal/teams/new' },
+      text: 'terraform-docs is not installed',
+      failure: {
+        reason: 'tool_missing',
+        message: 'terraform-docs is not installed',
+        url: installs,
+      },
     });
     await macrotask();
     expect(shownBy(api.window.showErrorMessage)).toContainEqual([
-      'no team',
-      'Select Team',
-      'Open Portal',
+      'terraform-docs is not installed',
+      'Install',
     ]);
-    expect(offers.openPortal).toHaveBeenCalledWith({
-      kind: 'openPortal',
-      url: 'https://portal/teams/new',
-    });
+    expect(offers.install).toHaveBeenCalledWith({ kind: 'install', url: installs });
   });
 
   // Catches a canvas notice that offers no Lock providers on `no_lockfile`,

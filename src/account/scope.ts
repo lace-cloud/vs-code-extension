@@ -8,9 +8,13 @@
 // choosing its team: the team pick opens as the organization is saved, and
 // the team is listed and saved in the organization just chosen, named by
 // `--org`, so the saved team belongs to it even while the engine's
-// environment sets another organization. An organization with no team has
-// nothing to pick from; teams are created in the portal, on the page
-// `lace team list` names (`createUrl`), which Open Portal opens.
+// environment sets another organization. Beside the teams the pick offers
+// the organization itself, No team, which clears the saved team with `lace
+// team clear`, so commands act in the organization: `lace stack list` then
+// lists the stacks of every team the developer reads, and `lace stack
+// create` asks for a stack of the organization. An organization with no
+// team has nothing to pick from; teams are created in the portal, on the
+// page `lace team list` names (`createUrl`), which Open Portal opens.
 import type { CommandsPort, JsonOf } from '@lace-cloud/canvas/engine';
 import type * as vscode from 'vscode';
 import { commandDocument } from '../engine/command-outcome';
@@ -87,13 +91,22 @@ export async function selectOrganization(commands: CommandsPort, api: ScopeApi):
   return true;
 }
 
-// Picks a team of the current organization and saves it. Resolves true when
-// a choice was saved.
+// Picks a team of the current organization, or no team, and saves the
+// choice. Resolves true when a choice was saved.
 export const selectTeam = (commands: CommandsPort, api: ScopeApi): Promise<boolean> =>
   pickTeam(commands, api, {}, teamsIn(commands, {}));
 
-// Picks a team from `listed` and saves it with `lace team use` in the
-// organization `scope` names, else the current one.
+// The pick's row for the organization itself, no team: marked while none is
+// selected, and described by what `lace team clear` says follows.
+const withoutTeam = (current: Current) => ({
+  label: 'No team',
+  description: `${current.slug === null ? 'current · ' : ''}commands act in the organization`,
+  slug: null,
+});
+
+// Picks a team from `listed`, or no team, and saves the choice in the
+// organization `scope` names, else the current one: a team with `lace team
+// use`, no team with `lace team clear`.
 async function pickTeam(
   commands: CommandsPort,
   api: ScopeApi,
@@ -103,12 +116,19 @@ async function pickTeam(
   const picked = await pickFrom(
     api.window,
     listed.then(([teams, current]) => ({
-      items: teams.items.map((team) => ({
-        label: team.name,
-        description: described(team, current),
-        detail: team.description ?? undefined,
-        slug: team.slug,
-      })),
+      // An organization with no team offers nothing to choose between.
+      items:
+        teams.items.length === 0
+          ? []
+          : [
+              ...teams.items.map((team) => ({
+                label: team.name,
+                description: described(team, current),
+                detail: team.description ?? undefined,
+                slug: team.slug,
+              })),
+              withoutTeam(current),
+            ],
       placeholder: placeholder('team', current),
       none: () =>
         void api.window
@@ -125,7 +145,8 @@ async function pickTeam(
     { placeholder: asking('team') },
   );
   if (!picked) return false;
-  await commandDocument(commands, 'team use', { team: picked.slug, ...scope });
+  if (picked.slug === null) await commandDocument(commands, 'team clear', scope);
+  else await commandDocument(commands, 'team use', { team: picked.slug, ...scope });
   return true;
 }
 
@@ -146,7 +167,8 @@ const SOURCES: Readonly<Record<NonNullable<Current['source']>, string>> = {
 };
 
 // The status bar's text and tooltip for a selection, and what a click on it selects: the organization
-// while none is, else the team.
+// while none is, else the team. With an organization and no team selected, the tooltip says what
+// `lace team clear` says of it: commands act in the organization.
 export function selectionStatus(selection: Selection): {
   text: string;
   tooltip: string;
@@ -157,6 +179,10 @@ export function selectionStatus(selection: Selection): {
     current.slug === null
       ? `No ${noun} selected`
       : `${noun[0].toUpperCase()}${noun.slice(1)}: ${current.slug} (${SOURCES[current.source]})`;
+  const teamLine =
+    organization.slug !== null && team.slug === null
+      ? `${line('team', team)}: commands act in organization "${organization.slug}"`
+      : line('team', team);
   const selects: Noun = organization.slug === null ? 'organization' : 'team';
   const text =
     selects === 'organization'
@@ -164,7 +190,7 @@ export function selectionStatus(selection: Selection): {
       : `$(organization) ${organization.slug}${team.slug === null ? '' : ` · ${team.slug}`}`;
   return {
     text,
-    tooltip: [line('organization', organization), line('team', team)].join('\n'),
+    tooltip: [line('organization', organization), teamLine].join('\n'),
     selects,
   };
 }

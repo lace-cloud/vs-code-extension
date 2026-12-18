@@ -31,19 +31,15 @@ export type StacksState =
   | 'severalModules'
   | 'signedOut'
   | 'noOrganization'
-  | 'noTeam'
-  | 'teamlessOrganization'
   | 'noStack'
   | 'failed'
   | 'stacks';
 
 // The state a refused `stack list` leaves the view in, by the failure's
-// reason. A `noTeam` is `teamlessOrganization` when the organization has no
-// team to select; that takes a `team list` to tell.
+// reason. No team selected refuses nothing: the list is the organization's.
 const REFUSALS: ByReason<StacksState> = {
   unauthenticated: 'signedOut',
   no_organization: 'noOrganization',
-  no_team: 'noTeam',
 };
 
 export function refusedState(failure: CommandFailure | undefined): StacksState {
@@ -111,11 +107,18 @@ const sourceLine = (source: Stack['source']): string =>
           version: source.registryVersion,
         });
 
-// What a stack's row or pick says beside its name: its slug where it differs, whether it is the
-// stack picked for its module, the module release a stack made from one is of, where its
-// connection reaches in the clouds' own words (`connectionWords`), then the `more` a row adds.
-export const stackDescription = (stack: Stack, picked: boolean, more: string[] = []): string =>
+// What a stack's row or pick says beside its name: its slug where it differs, whose it is where
+// a row says so (`owner`), whether it is the stack picked for its module, the module release a
+// stack made from one is of, where its connection reaches in the clouds' own words
+// (`connectionWords`), then the `more` a row adds.
+export const stackDescription = (
+  stack: Stack,
+  picked: boolean,
+  more: string[] = [],
+  owner?: string,
+): string =>
   rowDescription(stack, [
+    ...(owner === undefined ? [] : [owner]),
     ...(picked ? ['picked for this module'] : []),
     ...(fromModuleVersion(stack) ? [releaseWords(stack.source)] : []),
     ...(stack.connection === null ? [] : [connectionWords(stack.connection)]),
@@ -127,10 +130,21 @@ export const stackDescription = (stack: Stack, picked: boolean, more: string[] =
 const connectionLine = ({ connection, connectionId }: Stack): string =>
   connection === null ? connectionId : `${connection.name} (${connectionWords(connection)})`;
 
-// A stack row: its name, and its slug where it differs, whether it is the stack picked for its
-// module, the module release it is made from, where its connection reaches, its last drift scan,
-// and an apply of it under way.
-export function stackLook(stack: Stack, picked: boolean, run: RunSlot): RowLook {
+// Who a stack shares outputs with, one line a standing share, as `lace stack describe` lists
+// them under Shared with: the team by its slug, the outputs it may read and since when.
+const sharedLines = ({ sharedWith }: Stack): string[] =>
+  sharedWith.map(
+    ({ team, outputs, since }) =>
+      `Shared with team ${team.slug}: ${outputs.join(', ')}, since ${since}`,
+  );
+
+// A stack row: its name, and its slug where it differs, whose it is where the list it is of
+// spans the organization (`owner`: its team, or the API's words for a stack of no team, as
+// `lace stack list` names it in its TEAM column with no team selected), whether it is the stack
+// picked for its module, the module release it is made from, where its connection reaches, its
+// last drift scan, and an apply of it under way. Its tooltip says, after those, who it shares
+// outputs with, where it shares any.
+export function stackLook(stack: Stack, picked: boolean, run: RunSlot, owner?: string): RowLook {
   const applying =
     run !== null && run.outcome.kind === 'running' ? run.stages.at(-1)?.name : undefined;
   const drift =
@@ -141,16 +155,20 @@ export function stackLook(stack: Stack, picked: boolean, run: RunSlot): RowLook 
         ];
   return {
     label: stack.name,
-    description: stackDescription(stack, picked, [
-      ...drift,
-      ...(applying === undefined ? [] : [`applying: ${applying}`]),
-    ]),
+    description: stackDescription(
+      stack,
+      picked,
+      [...drift, ...(applying === undefined ? [] : [`applying: ${applying}`])],
+      owner,
+    ),
     tooltip: [
       `Stack: ${nameWithSlug(stack)}`,
+      ...(owner === undefined ? [] : [`Team: ${owner}`]),
       `Source: ${sourceLine(stack.source)}`,
       `Connection: ${connectionLine(stack)}`,
       `Last applied: ${stack.lastApply?.completedAt ?? 'never'}`,
       `Last drift scan: ${stack.lastDriftScanAt ?? 'never'}`,
+      ...sharedLines(stack),
     ].join('\n'),
     icon: applying !== undefined ? 'sync~spin' : picked ? 'layers-active' : 'layers',
     contextValue: 'laceStack',
