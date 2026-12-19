@@ -334,10 +334,13 @@ export function stackWires(options: StackWiresOptions): StackWires {
       commands
         .anywhere()
         .then((home) => commandDocument(home, 'output list', { stack: upstream.id }))
-        .then(({ outputs }) => ({
-          items: outputs.map((output) => ({
+        .then((listed) => ({
+          items: ('outputs' in listed ? listed.outputs : []).map((output) => ({
             label: output.name,
-            description: [output.type, ...(output.sensitive ? ['sensitive'] : [])].join(' · '),
+            description: [
+              ...(output.type === null ? [] : [output.type]),
+              ...(output.sensitive ? ['sensitive'] : []),
+            ].join(' · '),
           })),
           none: () => {
             listsNone = true;

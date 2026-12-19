@@ -44,6 +44,7 @@ const connection = (
 ) => ({
   id,
   name,
+  team_id: 'team_platform',
   cloud,
   kind: 'team',
   account: { cloud, id: ACCOUNTS[cloud] },
