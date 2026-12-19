@@ -39,9 +39,15 @@
 // tree wrote, as the package reads the lock (`lockedIn`); when the package
 // reads its providers as not locked (`lockFailed`), it says so in the
 // package's words (`DID_NOT_LOCK`) and offers the package's Lock providers
-// (`LOCK_LABEL`) on the root. Lock providers (`module lock`) says what the
-// package says of a lock (`lockNotice`), for the root it names; Scan names
-// the tool that ran, at the version the CLI reports.
+// (`LOCK_LABEL`) on the root. A Convert that did not keep some of the
+// tree's comments names them in the package's words, the CLI's
+// (`commentsNotKept`), at warn, wherever its report lands: each is gone from
+// the tree, and Problems holds none of them, so its Show Report is offered
+// beside a report left to Problems too, and writes them after the report as
+// the CLI's report prints them (`commentsNotKeptReport`). Lock providers
+// (`module lock`) says what the package says of a lock (`lockNotice`), for
+// the root it names; Scan names the tool that ran, at the version the CLI
+// reports.
 //
 // Where a report lands follows its one signal. With the root's session held
 // in this window, the engine publishes the result to the session and the
@@ -55,7 +61,10 @@ import {
   type ArgsOf,
   type BoundPath,
   type CommandFailure,
+  commentsNotKept,
+  commentsNotKeptReport,
   DID_NOT_LOCK,
+  type DroppedComment,
   diagnosticsOfDocument,
   type GeneratedTree,
   type GenerateEvent,
@@ -346,30 +355,42 @@ export function authoringCommands(options: AuthoringCommandsOptions): ModuleComm
   // scan's note that tfsec may not evaluate a value passed between modules is
   // information). `undone`, what the command left to do before the tree is
   // committed or run, is said after the report at warn, wherever the report
-  // lands.
+  // lands. The comments the command did not keep (`notKept`, a Convert's)
+  // are said last, in the package's words (`commentsNotKept`), at warn,
+  // wherever the report lands: Problems holds none of them, so a report
+  // left to Problems that names them offers Show Report too.
   async function showReport(
     root: AuthoringRoot,
     summary: string,
     diagnostics: readonly Diagnostic[],
     undone?: Undone,
+    notKept: readonly DroppedComment[] = [],
   ): Promise<void> {
     const held = operations.held(root);
-    if (held && undone === undefined) {
+    const lost = commentsNotKept(notKept);
+    // Whether Problems holds the whole report: this window holds the root's
+    // session, and the command kept every comment.
+    const inProblems = held && lost === undefined;
+    if (inProblems && undone === undefined) {
       api.window.setStatusBarMessage(`Lace: ${summary}; the report is in Problems`, 5000);
       return;
     }
     const report = held
       ? `${summary}; the report is in Problems.`
       : `${summary}, ${count(diagnostics.length, 'diagnostic')}.`;
+    const lostAfter = (said: string): string => (lost === undefined ? said : `${said} ${lost}`);
     if (undone !== undefined && 'refusal' in undone) {
-      const text = `${report} ${undone.refusal.message}`;
-      if (await refusalAsked(root, text, undone.refusal, held)) logReport(root, text, diagnostics);
+      const text = lostAfter(`${report} ${undone.refusal.message}`);
+      if (await refusalAsked(root, text, undone.refusal, inProblems)) {
+        logReport(root, text, diagnostics, notKept);
+      }
       return;
     }
-    const text = undone === undefined ? report : `${report} ${undone.said}`;
-    const buttons = [...(undone ? [undone.button] : []), ...(held ? [] : [SHOW_REPORT])];
+    const text = lostAfter(undone === undefined ? report : `${report} ${undone.said}`);
+    const buttons = [...(undone ? [undone.button] : []), ...(inProblems ? [] : [SHOW_REPORT])];
     const warns =
       undone !== undefined ||
+      lost !== undefined ||
       diagnostics.some(({ severity }) => severity === 'error' || severity === 'warning');
     const answer = await (warns
       ? api.window.showWarningMessage(text, ...buttons)
@@ -378,20 +399,20 @@ export function authoringCommands(options: AuthoringCommandsOptions): ModuleComm
       await undone.run();
       return;
     }
-    if (answer === SHOW_REPORT) logReport(root, text, diagnostics);
+    if (answer === SHOW_REPORT) logReport(root, text, diagnostics, notKept);
   }
 
   // Shows `text`, a report of `root` that names the refusal a Run of its
   // tree meets, at warn, with the ways out the refusal's reason names
   // (Validate on `root` among them) and the package actions that answer it,
   // run through the window's runner over a `RunCtx` naming `root`, then
-  // Show Report unless the report is in Problems (`held`). Resolves whether
-  // Show Report was clicked.
+  // Show Report unless Problems holds the whole report (`inProblems`).
+  // Resolves whether Show Report was clicked.
   async function refusalAsked(
     root: AuthoringRoot,
     text: string,
     refusal: CommandFailure,
-    held: boolean,
+    inProblems: boolean,
   ): Promise<boolean> {
     const showReportItem = { title: SHOW_REPORT };
     const chosen = await runNotice(
@@ -400,15 +421,22 @@ export function authoringCommands(options: AuthoringCommandsOptions): ModuleComm
       { ...offers, validate: () => validate(root) },
       { level: 'warn', text, offers: offersFor(refusal) },
       failureAnswers({ root: rootPath(root) }, refusal),
-      held ? [] : [showReportItem],
+      inProblems ? [] : [showReportItem],
     );
     return chosen === showReportItem;
   }
 
-  // Show Report: the report `text` of `root` and each of its diagnostics, in
-  // the "Lace" Output channel.
-  function logReport(root: AuthoringRoot, text: string, diagnostics: readonly Diagnostic[]): void {
-    for (const line of reportLines(root, text, diagnostics)) log.appendLine(line);
+  // Show Report: the report `text` of `root`, each of its diagnostics, then
+  // the comments it did not keep as the CLI's report prints them
+  // (`commentsNotKeptReport`), in the "Lace" Output channel.
+  function logReport(
+    root: AuthoringRoot,
+    text: string,
+    diagnostics: readonly Diagnostic[],
+    notKept: readonly DroppedComment[],
+  ): void {
+    const lines = [...reportLines(root, text, diagnostics), ...commentsNotKeptReport(notKept)];
+    for (const line of lines) log.appendLine(line);
     log.show(true);
   }
 
@@ -435,6 +463,7 @@ export function authoringCommands(options: AuthoringCommandsOptions): ModuleComm
           lockFailed(document)
             ? { said: DID_NOT_LOCK, button: LOCK_LABEL, run: () => lock(root) }
             : undefined,
+          document.droppedComments,
         ),
     ),
     [SCAN_MODULE]: inRoot(

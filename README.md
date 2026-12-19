@@ -19,8 +19,8 @@ diagnostics in the Problems panel, and adds palette commands for everything that
   the executable whose full path the setting `lace.binaryPath` names. On Windows that executable is `lace.exe`, and
   `where.exe lace` prints its path; the extension runs no `.cmd` or `.bat` shim, so name the `.exe`. In a remote window
   (Remote - SSH, WSL, a dev container, Codespaces) or `code serve-web`, the setting is the machine's: set it under the
-  **Remote** tab of Settings, to the CLI's path on that machine. The extension runs Lace CLI v2.83.0. It speaks engine
-  protocol 35, which Lace CLI v2.83.0 speaks, and reads the engine contract that release serves; a CLI of another
+  **Remote** tab of Settings, to the CLI's path on that machine. The extension runs Lace CLI v2.84.0. It speaks engine
+  protocol 36, which Lace CLI v2.84.0 speaks, and reads the engine contract that release serves; a CLI of another
   protocol or another contract is refused when the engine starts, and the extension says what to update.
 - The module's directory inside a git repository: Generate writes Terraform only there, and git is how you review what it
   wrote.
@@ -95,8 +95,9 @@ read-only, and its banner says "This Terraform is not in lace shape yet" and off
 `lace module convert`, which restructures the module in place, each of those resources composed into a module of its
 own, so a stack's apply creates only what its state does not hold yet. **Import existing resources** restructures it the
 same way and adds import blocks from a statefile you pick, so an empty stack's first apply adopts the resources that
-statefile records instead of creating them again (see the Stacks view). A module whose Terraform does not parse opens
-with the canvas locked until it parses again.
+statefile records instead of creating them again (see the Stacks view). Neither keeps a comment of the files it
+rewrites: each names every comment it did not keep, at the file and line it was on, as `lace module convert` does. A
+module whose Terraform does not parse opens with the canvas locked until it parses again.
 
 ## Saving follows `files.autoSave`
 
@@ -370,7 +371,7 @@ full path of its executable.
 | Lace: Save                           | `lace.save`                    | Saves the module's open canvas; with none open there is nothing unsaved, and it says so.                         |
 | Lace: Generate                       | `lace.generate`                | Generates the saved canvas to the module's `.tf` files, with no tab, after saving the module's open `.tf` editors. |
 | Lace: Validate Module                | `lace.validateModule`          | Runs `lace module validate` on the module's Terraform and writes its certification under `.lace/`.              |
-| Lace: Convert Module                 | `lace.convertModule`           | Runs `lace module convert`, which rewrites the module's Terraform in Lace style and locks its providers, and reports as Validate does, naming the lockfile; an open canvas picks the rewritten files up. When the providers did not lock, it says so and offers **Lock providers**, which runs Lace: Lock Providers. |
+| Lace: Convert Module                 | `lace.convertModule`           | Runs `lace module convert`, which rewrites the module's Terraform in Lace style and locks its providers, and reports as Validate does, naming the lockfile; an open canvas picks the rewritten files up. When the providers did not lock, it says so and offers **Lock providers**, which runs Lace: Lock Providers. It names each comment it did not keep, at its file and line, even when the report is in Problems, and **Show Report** writes each with its first line to the "Lace" Output channel, as `lace module convert` prints them. |
 | Lace: Import Existing Resources      | `lace.importResources`         | Runs `lace module import` on a stack of the module you pick, with a statefile you pick: converts the module as Convert does and adds an import block for each resource the statefile records. Also on the canvas's banner. |
 | Lace: Format Module                  | `lace.formatModule`            | Runs `lace module fmt` and names the files it changed.                                                           |
 | Lace: Lock Providers                 | `lace.lockModule`              | Runs `lace module lock`, which writes the module's `.terraform.lock.hcl`, and says how many providers it locked, in which lockfile, to commit beside the tree. |

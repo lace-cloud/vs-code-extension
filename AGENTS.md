@@ -95,7 +95,7 @@ demand by the first caller. The binary is the `lace` on `PATH`, where the CLI's 
 `lace.exe` (Node runs no `.cmd` or `.bat` without a shell). VS Code answers an unset setting with the manifest's
 default, never the code's fallback, so the two are one value (`src/__tests__/manifest.test.ts`). The engine is spawned
 with a stdin pipe the manager holds and exits when it closes, so an extension host that dies takes its engine, sessions
-and locks with it. The extension speaks engine protocol 35 (`@lace-cloud/proto`'s `ENGINE_PROTOCOL_VERSION`), the
+and locks with it. The extension speaks engine protocol 36 (`@lace-cloud/proto`'s `ENGINE_PROTOCOL_VERSION`), the
 protocol of the CLI release `LACE_CLI_VERSION` names, and the handshake's protocol version and engine contract
 (`ENGINE_CONTRACT`) decide compatibility: `@lace-cloud/host` refuses an engine of another protocol or another contract
 with `EngineIdentityMismatchError`, and the message names which side to update, or, for an engine of this protocol built
@@ -481,7 +481,8 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   stack with the one stack pick (a root with no stack stops there), saves the root's dirty `.tf` editors as Convert
   does, the CLI declaring `module import` a rewrite (`saveBuffersBefore`), then runs the package's `import` binding over
   `{root, stack}` under a progress notification ("Import existing resources: <stack>") until its run ends; the form asks
-  for the statefile. The package's notice says what the import did, and an import that stopped at `import_residual`
+  for the statefile. The package's notice says what the import did, then, at warn, the comments of the tree it did not
+  keep, in the CLI's words (the package's `commentsNotKept`), and an import that stopped at `import_residual`
   offers Import the rest over the same run's context. Nothing detects a statefile and nothing filters the stacks by
   their state: the CLI refuses a stack that holds state (`stack_has_state`).
 
@@ -515,7 +516,11 @@ root with `findRoot`, which asks nothing, and shows why it found none by that re
   naming the lockfile its lock of the tree wrote (the package's `lockedIn`), with no confirmation (the canvas action has
   none); an open canvas picks the rewritten Terraform up live. When the package reads the tree's providers as not locked
   (`lockFailed`), the report says so in the package's words (`DID_NOT_LOCK`) at warn, wherever it lands, and offers the
-  package's **Lock providers** (`LOCK_LABEL`) on the root. Format and Convert are the commands the CLI declares rewrites
+  package's **Lock providers** (`LOCK_LABEL`) on the root. The comments of the tree a Convert did not keep (its
+  `droppedComments`) are said last, in the package's words, the CLI's (`commentsNotKept`), at warn, wherever the report
+  lands: Problems holds none of them, so **Show Report** is offered beside a report left to Problems too, and writes
+  them after the report's diagnostics as the CLI's report prints them (`commentsNotKeptReport`); the extension words
+  none itself. Format and Convert are the commands the CLI declares rewrites
   (`COMMANDS[path].effect`): they write the root's Terraform, so they first save its dirty `.tf` editors
   (`saveBuffersBefore`), as Generate does; Validate, Scan, Lock Providers (a write: it writes the lockfile beside the
   tree) and Generate Docs read the files as they are on disk, as in a terminal. A Validate whose tree a Run refuses (its
@@ -529,7 +534,8 @@ root with `findRoot`, which asks nothing, and shows why it found none by that re
   path back as the root it names and compares roots; the engine publishes the result to the session);
   otherwise it is the command's result: a notification with the verdict, when the run reached one (a tree Lace's rules or
   the parse refuse has none, and its diagnostics are its outcome), and **Show Report** writes each diagnostic with its
-  file and line to the "Lace" Output channel.
+  file and line to the "Lace" Output channel. What Problems cannot hold (providers a Convert did not lock, the refusal
+  a Run meets that a Validate names, the comments a Convert did not keep) is said beside a report left to Problems.
 - A failure is the shared notice of `vscode/offers.ts`, with the ways out its reason names: `tool_missing` names the
   tool with **Install** on the URL the failure carries; `source_refused` (a Convert stopped at Terraform it cannot
   represent as written) offers **Validate** of the same root, whose report names what is refused; `not_git_repository`
