@@ -1,8 +1,14 @@
 // The module commands against the real engine, with no canvas open.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { moduleDirectory, moduleIn, scratchDirectory } from '../../engine/__tests__/real-engine';
+import {
+  BINARY,
+  moduleDirectory,
+  moduleIn,
+  scratchDirectory,
+} from '../../engine/__tests__/real-engine';
 import { shownBy } from '../../vscode/__tests__/fake-messages';
 import {
   CONVERT_MODULE,
@@ -38,6 +44,16 @@ const HAND_WRITTEN = [
   '  value = terraform_data.label.output',
   '}',
   '',
+].join('\n');
+
+// The module written by hand, with a line comment above a block and a
+// trailing comment, which the files Convert writes in their place keep none
+// of.
+const COMMENTED = [
+  '# the name the label is made from',
+  ...HAND_WRITTEN.split('\n').map((line) =>
+    line === '  input = var.name' ? '  input = var.name # the label itself' : line,
+  ),
 ].join('\n');
 
 // A module whose `check` block Lace style cannot carry.
@@ -112,6 +128,30 @@ describe('the module commands on the real engine, with no canvas open', () => {
       'resource "terraform_data" "label"',
     );
     expect(existsSync(join(root, '.lace', '.canvas'))).toBe(false);
+  });
+
+  // Catches a Convert that says the comments it removed from the tree in
+  // lines other than those the CLI's own report prints in a terminal, or
+  // writes none of them on Show Report.
+  test("Convert of a module whose comments it does not keep warns, and Show Report writes them as the CLI's report in a terminal prints them", async () => {
+    const { repository } = moduleDirectory({ 'main.tf': COMMENTED });
+    const { table, api, log } = window(repository, 'Show Report');
+
+    await table[CONVERT_MODULE]();
+    expect(shownBy(api.window.showWarningMessage)).toEqual([
+      [expect.stringContaining('Converted infra:'), 'Show Report'],
+    ]);
+    // The report's first line, then, with no diagnostic, the comments.
+    const [, ...notKept] = log.appendLine.mock.calls.map(([line]) => String(line));
+    expect(notKept.length).toBeGreaterThan(1);
+
+    // The same module converted by the CLI in a terminal.
+    const twin = moduleDirectory({ 'main.tf': COMMENTED });
+    const inTwin = { cwd: twin.root, encoding: 'utf8' } as const;
+    const printed = execFileSync(BINARY, ['module', 'convert'], inTwin).split('\n');
+    expect(printed).toContain(notKept[0]);
+    const from = printed.indexOf(notKept[0]);
+    expect(printed.slice(from, from + notKept.length)).toEqual(notKept);
   });
 
   test('Convert of a root outside a git repository says so, from its failure document, and writes nothing', async () => {

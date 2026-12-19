@@ -1,4 +1,9 @@
-import { COMMANDS, type CommandFailure } from '@lace-cloud/canvas/engine';
+import {
+  COMMANDS,
+  type CommandFailure,
+  commentsNotKept,
+  type DroppedComment,
+} from '@lace-cloud/canvas/engine';
 import { describe, expect, test, vi } from 'vitest';
 import { saveBuffersBefore } from '../../commands/terraform-buffers';
 import { fakeCommands, refused } from '../../engine/__tests__/fake-commands';
@@ -204,6 +209,30 @@ describe('Import Existing Resources', () => {
       {
         level: 'info',
         text: 'Imported 2 resource(s) into prod, rewriting main.tf in place and locking 1 provider in .terraform.lock.hcl. Review the change in git, commit it, then apply prod to adopt them.',
+        buttons: [],
+      },
+    ]);
+  });
+
+  // Catches an import that removed comments from the tree shown without
+  // naming them, in words other than the CLI's, or as information.
+  test("an import that did not keep some of the tree's comments names them in the CLI's words, at warn", async () => {
+    const notKept: DroppedComment[] = [
+      { file: 'main.tf', line: 1, text: "# the data bucket's network" },
+      { file: 'main.tf', line: 3, text: "# the team's range" },
+    ];
+    const t = setup({
+      scripts: {
+        ...LISTED,
+        'module import': { documents: [{ ...imported(), droppedComments: notKept }] },
+      },
+    });
+    await t.importResources(prod);
+
+    expect(t.messages).toEqual([
+      {
+        level: 'warn',
+        text: `Imported 2 resource(s) into prod, rewriting main.tf in place and locking 1 provider in .terraform.lock.hcl. Review the change in git, commit it, then apply prod to adopt them. ${commentsNotKept(notKept)}`,
         buttons: [],
       },
     ]);
