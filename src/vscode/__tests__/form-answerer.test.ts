@@ -474,7 +474,14 @@ describe("the answerer of the window's runner", () => {
                 reason: 'import_residual',
                 message: '1 resource has no import id',
                 importResiduals: [
-                  { address: 'aws_s3_bucket.logs', type: 'aws_s3_bucket', reason: 'no id' },
+                  {
+                    address: 'aws_s3_bucket.logs',
+                    type: 'aws_s3_bucket',
+                    reason: 'no id',
+                    to: 'module.aws_s3_bucket_logs.aws_s3_bucket.logs',
+                    form: '',
+                    page: '',
+                  },
                 ],
               }),
       },
