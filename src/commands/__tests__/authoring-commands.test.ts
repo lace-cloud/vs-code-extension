@@ -227,7 +227,7 @@ const LOCK = {
   ],
 };
 
-// What `module convert` wrote and removed, the lock of the tree it wrote
+// What `module convert` wrote and removed, the comments it kept none of, the lock of the tree it wrote
 // (none when it wrote nothing, or when that lock failed), and the validate
 // it ended with.
 const conversion = (
@@ -241,6 +241,7 @@ const conversion = (
       changed: written.length > 0,
       written,
       removed,
+      droppedComments: [],
       lock,
       validate: { ...VALIDATED, root: PROD, treeHash: 'h', diagnostics },
       diagnostics,
@@ -743,6 +744,7 @@ describe('Convert', () => {
               changed: true,
               written: ['main.tf'],
               removed: [],
+              droppedComments: [],
               lock: LOCK,
               validate: refusedTree([FINDING]),
               diagnostics: [FINDING],
