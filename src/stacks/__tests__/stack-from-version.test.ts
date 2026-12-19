@@ -33,6 +33,7 @@ const CONNECTIONS = {
     {
       id: 'conn_1',
       name: 'akamai-prod',
+      team_id: 'team_platform',
       cloud: 'linode',
       kind: 'team',
       account: { cloud: 'linode', id: 'E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B' },
