@@ -1,6 +1,10 @@
 import {
   CommandExitError,
   type CommandFailure,
+  commentsNotKept,
+  commentsNotKeptReport,
+  DID_NOT_LOCK,
+  type DroppedComment,
   type GenerateEvent,
   Reason,
 } from '@lace-cloud/canvas/engine';
@@ -227,21 +231,23 @@ const LOCK = {
   ],
 };
 
-// What `module convert` wrote and removed, the comments it kept none of, the lock of the tree it wrote
-// (none when it wrote nothing, or when that lock failed), and the validate
-// it ended with.
+// What `module convert` wrote and removed, the lock of the tree it wrote
+// (none when it wrote nothing, or when that lock failed), the comments of
+// the tree it did not keep (none unless given), and the validate it ended
+// with.
 const conversion = (
   written: string[],
   removed: string[] = [],
   diagnostics: object[] = [],
   lock: typeof LOCK | null = written.length > 0 ? LOCK : null,
+  droppedComments: readonly DroppedComment[] = [],
 ): { documents: object[] } => ({
   documents: [
     {
       changed: written.length > 0,
       written,
       removed,
-      droppedComments: [],
+      droppedComments,
       lock,
       validate: { ...VALIDATED, root: PROD, treeHash: 'h', diagnostics },
       diagnostics,
@@ -810,6 +816,78 @@ describe('Convert', () => {
       ],
     ]);
     expect(api.window.setStatusBarMessage).not.toHaveBeenCalled();
+  });
+
+  // Comments of the tree a convert did not keep, as the CLI's JSON names
+  // them: each at its file and line, with its first line.
+  const NOT_KEPT: DroppedComment[] = [
+    { file: 'main.tf', line: 1, text: "# the data bucket's network" },
+    { file: 'main.tf', line: 3, text: "# the team's range" },
+  ];
+  const CONVERTED =
+    'Converted infra/prod: wrote main.tf; locked 1 provider in .terraform.lock.hcl; already-lace-style';
+
+  // Catches a Convert silent about the comments it removed from the tree, one
+  // that says them in words of its own rather than the CLI's, or as
+  // information, and a Show Report that leaves them out of the Output channel.
+  test("names the comments it did not keep in the CLI's words, at warn, and Show Report writes them as the CLI's report prints them", async () => {
+    const { table, api, log } = setup(
+      { 'module convert': conversion(['main.tf'], [], [], LOCK, NOT_KEPT) },
+      { answer: 'Show Report' },
+    );
+    await table[CONVERT_MODULE]();
+
+    const text = `${CONVERTED}, 0 diagnostics. ${commentsNotKept(NOT_KEPT)}`;
+    expect(shownBy(api.window.showWarningMessage)).toEqual([[text, 'Show Report']]);
+    expect(api.window.showInformationMessage).not.toHaveBeenCalled();
+    expect(log.appendLine.mock.calls.map(([line]) => line)).toEqual([
+      text,
+      ...commentsNotKeptReport(NOT_KEPT),
+    ]);
+    expect(log.show).toHaveBeenCalled();
+  });
+
+  // Catches the comments said nowhere when the rest of the report is left to
+  // Problems, which holds none of them.
+  test('with the root’s session held, names the comments it did not keep beside the report in Problems, and Show Report writes them', async () => {
+    const { table, api, log } = setup(
+      { 'module convert': conversion(['main.tf'], [], [], LOCK, NOT_KEPT) },
+      { open: true, answer: 'Show Report' },
+    );
+    await table[CONVERT_MODULE]();
+
+    const text = `${CONVERTED}; the report is in Problems. ${commentsNotKept(NOT_KEPT)}`;
+    expect(shownBy(api.window.showWarningMessage)).toEqual([[text, 'Show Report']]);
+    expect(api.window.setStatusBarMessage).not.toHaveBeenCalled();
+    expect(log.appendLine.mock.calls.map(([line]) => line)).toEqual([
+      text,
+      ...commentsNotKeptReport(NOT_KEPT),
+    ]);
+  });
+
+  // Catches the comments left out of a Convert that also left the tree's
+  // providers unlocked, or Lock providers lost beside them.
+  test("a tree whose providers did not lock says so, then the comments it did not keep, and Lock providers locks the root's providers", async () => {
+    const { table, api, invoked } = setup(
+      {
+        'module convert': conversion(['main.tf'], [], [], null, NOT_KEPT),
+        'module lock': { documents: [LOCK] },
+      },
+      { answer: 'Lock providers' },
+    );
+    await table[CONVERT_MODULE]();
+
+    expect(shownBy(api.window.showWarningMessage)).toEqual([
+      [
+        `Converted infra/prod: wrote main.tf; already-lace-style, 0 diagnostics. ${DID_NOT_LOCK} ${commentsNotKept(NOT_KEPT)}`,
+        'Lock providers',
+        'Show Report',
+      ],
+    ]);
+    expect(invoked.map(({ cwd, path }) => [cwd, path])).toEqual([
+      [fsPath(PROD), 'module convert'],
+      [fsPath(PROD), 'module lock'],
+    ]);
   });
 
   test('a failure offers the way out its reason names', async () => {
