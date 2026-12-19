@@ -1368,6 +1368,7 @@ describe('Create Stack', () => {
       {
         id: 'conn_1',
         name: 'AWS prod',
+        team_id: 'team_platform',
         cloud: 'aws',
         kind: 'team',
         account: { cloud: 'aws', id: '123456789012' },
