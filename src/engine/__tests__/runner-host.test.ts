@@ -101,7 +101,16 @@ const IMPORTED = {
     diagnostics: [],
   },
 };
-const RESIDUALS = [{ address: 'aws_s3_bucket.logs', type: 'aws_s3_bucket', reason: 'no id' }];
+const RESIDUALS = [
+  {
+    address: 'aws_s3_bucket.logs',
+    type: 'aws_s3_bucket',
+    reason: 'no id',
+    to: 'module.aws_s3_bucket_logs.aws_s3_bucket.logs',
+    form: '',
+    page: '',
+  },
+];
 const RESIDUAL_FAILURE: CommandFailure = {
   reason: 'import_residual',
   message: '1 resource has no import id',
@@ -478,7 +487,7 @@ describe('a failure a package action answers', () => {
     await settled();
     expect(forms).toHaveLength(1);
     expect(presenter.confirm).toHaveBeenCalledWith({
-      text: "Import into prod without adopting aws_s3_bucket.logs? Lace writes no import block for them, so the stack's apply creates them anew beside the live ones.",
+      text: 'Import into prod without adopting aws_s3_bucket.logs? Lace writes no import block for them, so the stack\'s apply creates them anew beside the live ones unless you add import { to = module.aws_s3_bucket_logs.aws_s3_bucket.logs id = "…" } in the root module\'s main.tf first.',
     });
     expect(window.commands.invoked).toEqual([
       { cwd: '/repo/infra', path: 'module import', args: { stack: 'stk_1', state: STATE } },

@@ -30,7 +30,16 @@ const LISTED = { 'stack list': { documents: [stacks(stack('stk_1', 'prod'))] } }
 const RESIDUAL: CommandFailure = {
   reason: 'import_residual',
   message: '1 resource has no import id',
-  importResiduals: [{ address: 'aws_s3_bucket.logs', type: 'aws_s3_bucket', reason: 'no id' }],
+  importResiduals: [
+    {
+      address: 'aws_s3_bucket.logs',
+      type: 'aws_s3_bucket',
+      reason: 'no id',
+      to: 'module.aws_s3_bucket_logs.aws_s3_bucket.logs',
+      form: '',
+      page: '',
+    },
+  ],
 };
 const imported = (residuals: CommandFailure['importResiduals'] = []) => ({
   stack: { id: 'stk_1', slug: 'prod' },
