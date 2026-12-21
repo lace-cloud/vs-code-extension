@@ -556,6 +556,9 @@ describe('selecting the environment', () => {
     expect(picks[0].items.map((item) => item.label)).toEqual(['production', 'No environment']);
   });
 
+  // Catches an environment pick left open over nothing to choose, one that
+  // says nothing of why, and an environment saved for a team that has no
+  // deployment in it.
   test.each([
     [
       'no team selected',
@@ -587,6 +590,8 @@ describe('selecting the environment', () => {
     ]);
   });
 
+  // Catches a pick that saves an environment as if it applied while
+  // LACE_ENVIRONMENT decides, and one that names another variable.
   test('with the environment set by the engine, the pick says so', async () => {
     const { account, picks } = await setup({
       'team list': { documents: [PLACED] },
@@ -655,6 +660,8 @@ describe('selecting the environment', () => {
     expect(since().map((c) => c.path)).toEqual(['team list', 'team current', 'team use']);
   });
 
+  // Catches a team pick whose environment pick, dismissed, leaves the saved
+  // team unannounced, so the views keep listing the team before it.
   test('a dismissed environment pick keeps the team saved, and announces it', async () => {
     const { account, changed, since } = await setup(
       {
