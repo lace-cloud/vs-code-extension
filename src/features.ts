@@ -255,8 +255,9 @@ function registry(host: Host): vscode.Disposable {
   ]);
 }
 
-// Sign In, Sign Out, Select Organization and Select Team, the status bar
-// item showing the selection, and the lifetime of the window's account.
+// Sign In, Sign Out, Select Organization, Select Team and Select
+// Environment, the status bar item showing the selection, and the lifetime of
+// the window's account.
 function accountCommands({ api, account, commands, offers, report }: Host): vscode.Disposable {
   return disposingAll([accountControls(api, account, commands, offers, report), account]);
 }

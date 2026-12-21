@@ -16,6 +16,7 @@ import {
   type Account,
   accountControls,
   createAccount,
+  SELECT_ENVIRONMENT,
   SELECT_ORGANIZATION,
   SELECT_TEAM,
 } from '../account';
@@ -31,7 +32,19 @@ const ORGS = {
     { slug: 'globex', name: 'Globex', role: 'member' },
   ],
 };
-const team = (slug: string) => ({
+// A deployment of the team `team` in `environment`, as `lace team list` names
+// each of a team's deployments.
+const deployment = (team: string, environment: string) => ({
+  id: `dep_${team}_${environment}`,
+  teamId: `team_${team}`,
+  teamSlug: team,
+  teamName: team,
+  environmentId: `env_${environment}`,
+  environment,
+});
+// A team as `lace team list` lists it, with a deployment in each of
+// `environments`: one, in production, unless they are named.
+const team = (slug: string, environments: readonly string[] = ['production']) => ({
   id: `team_${slug}`,
   orgId: 'org_1',
   name: slug[0].toUpperCase() + slug.slice(1),
@@ -42,10 +55,11 @@ const team = (slug: string) => ({
   updatedAt: '2026-09-01T00:00:00Z',
   role: 'member',
   memberCount: 1,
+  deployments: environments.map((environment) => deployment(slug, environment)),
 });
 const TEAM_CREATE_URL = 'https://portal/o/globex/teams/new';
 const teams = (...slugs: string[]) => ({
-  items: slugs.map(team),
+  items: slugs.map((slug) => team(slug)),
   nextCursor: null,
   hasMore: false,
   createUrl: TEAM_CREATE_URL,
@@ -62,6 +76,7 @@ const signedIn = (): Record<string, Script> => ({
   whoami: { documents: [signedInAs('usr_1')] },
   'org current': { documents: [current('acme')] },
   'team current': { documents: [current('platform')] },
+  'environment current': { documents: [current(null)] },
 });
 const reads = (invoked: readonly Invoked[]) => timesRun(invoked, 'whoami');
 
@@ -303,7 +318,7 @@ describe('selecting the organization', () => {
     });
     await account.selectOrganization();
     expect(picks[0].placeholder).toBe(
-      "The Lace engine's environment sets the organization; the choice made here is saved and applies once that variable is unset",
+      "LACE_ORGANIZATION in the Lace engine's environment sets the organization; the choice made here is saved and applies once that variable is unset",
     );
   });
 
@@ -417,7 +432,7 @@ describe('selecting the team', () => {
     commands.held[0].finish([teams('platform', 'data')]);
     await settled();
     expect(picks[0].placeholder).toBe(
-      "The Lace engine's environment sets the team; the choice made here is saved and applies once that variable is unset",
+      "LACE_TEAM in the Lace engine's environment sets the team; the choice made here is saved and applies once that variable is unset",
     );
     picks[0].dismiss();
     await selecting;
@@ -449,6 +464,215 @@ describe('selecting the team', () => {
     await account.selectTeam();
     await settled();
     expect(api.env.openExternal).toHaveBeenCalledWith({ url: TEAM_CREATE_URL });
+  });
+});
+
+// `lace team list` of an organization whose team `platform` has deployments
+// in production and staging, and whose team `data` has one, in production.
+const PLACED = {
+  ...teams(),
+  items: [team('platform', ['production', 'staging']), team('data')],
+};
+
+describe('selecting the environment', () => {
+  // Catches a pick that lists environments other than those of the selected
+  // team's deployments, one that marks an environment current while another
+  // is, and an environment saved by any command but environment use.
+  test("lists the environments of the selected team's deployments and saves one with environment use", async () => {
+    const { account, changed, picks, since } = await setup(
+      {
+        'team list': { documents: [PLACED] },
+        'team current': { documents: [current('platform')] },
+        'environment current': { documents: [current('production')] },
+        'environment use': {
+          documents: [{ organization: 'acme', team: 'platform', environment: 'staging' }],
+        },
+      },
+      ['staging'],
+    );
+    await account.selectEnvironment();
+    expect(picks[0].items.map(({ label, description }) => ({ label, description }))).toEqual([
+      { label: 'production', description: 'current' },
+      { label: 'staging', description: '' },
+      { label: 'No environment', description: 'commands name no environment' },
+    ]);
+    expect(picks[0].placeholder).toBe('Select a Lace environment');
+    expect(since().map((c) => [c.path, c.args])).toEqual([
+      ['team list', {}],
+      ['team current', {}],
+      ['environment current', {}],
+      ['environment use', { environment: 'staging' }],
+    ]);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches a No environment saved as an environment's name, and one that
+  // leaves the saved environment in place.
+  test('No environment, current while none is selected, clears the saved environment with environment clear', async () => {
+    const { account, changed, picks, since } = await setup(
+      {
+        'team list': { documents: [PLACED] },
+        'team current': { documents: [current('platform')] },
+        'environment current': { documents: [current(null)] },
+        'environment clear': { documents: [{ organization: 'acme', team: 'platform' }] },
+      },
+      ['No environment'],
+    );
+    await account.selectEnvironment();
+    expect(picks[0].items.at(-1)).toMatchObject({
+      label: 'No environment',
+      description: 'current · commands name no environment',
+    });
+    expect(since().at(-1)).toMatchObject({ path: 'environment clear', args: {} });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches a choice offered where the team's one deployment is the one
+  // every command acts in, and a pick left open with nothing to choose.
+  test("a team with one deployment offers nothing to choose and names that deployment's environment", async () => {
+    const { api, account, changed, commands, picks } = await setup({
+      'team list': { documents: [PLACED] },
+      'team current': { documents: [current('data')] },
+      'environment current': { documents: [current(null)] },
+    });
+    await account.selectEnvironment();
+    expect(picks[0]).toMatchObject({ visible: false, items: [] });
+    expect(api.window.showInformationMessage).toHaveBeenCalledWith(
+      'Team "data" has one deployment, in production: commands act in it.',
+    );
+    expect(commands.paths()).not.toContain('environment use');
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  // Catches a saved environment that holds no deployment of the team and
+  // that no pick offers to leave, where every command of the team is refused.
+  test("a team with one deployment and another environment saved offers its deployment's environment, and No environment", async () => {
+    const { account, picks } = await setup({
+      'team list': { documents: [PLACED] },
+      'team current': { documents: [current('data')] },
+      'environment current': { documents: [current('staging')] },
+    });
+    await account.selectEnvironment();
+    expect(picks[0].items.map((item) => item.label)).toEqual(['production', 'No environment']);
+  });
+
+  test.each([
+    [
+      'no team selected',
+      current(null),
+      "No team is selected. An environment is chosen among the selected team's deployments: select a team first.",
+    ],
+    [
+      'a team with no deployment',
+      current('search'),
+      'Team "search" has no deployment yet. An org admin makes one in the portal.',
+    ],
+    [
+      'a team the list does not name',
+      current('payments'),
+      'The selected team "payments" is not one of the teams you can see.',
+    ],
+  ] as const)('with %s, says why there is nothing to choose and saves nothing', async (_, selected, said) => {
+    const { api, account, since } = await setup({
+      'team list': { documents: [{ ...PLACED, items: [...PLACED.items, team('search', [])] }] },
+      'team current': { documents: [selected] },
+      'environment current': { documents: [current(null)] },
+    });
+    await account.selectEnvironment();
+    expect(api.window.showInformationMessage).toHaveBeenCalledWith(said);
+    expect(since().map((c) => c.path)).toEqual([
+      'team list',
+      'team current',
+      'environment current',
+    ]);
+  });
+
+  test('with the environment set by the engine, the pick says so', async () => {
+    const { account, picks } = await setup({
+      'team list': { documents: [PLACED] },
+      'team current': { documents: [current('platform')] },
+      'environment current': { documents: [current('staging', 'env')] },
+    });
+    await account.selectEnvironment();
+    expect(picks[0].placeholder).toBe(
+      "LACE_ENVIRONMENT in the Lace engine's environment sets the environment; the choice made here is saved and applies once that variable is unset",
+    );
+  });
+
+  // Catches a team saved whose deployments are in several environments with
+  // no environment asked for, after which every command of the team is
+  // refused, and an environment saved in another organization than the one
+  // just picked.
+  test('a team whose deployments are in several environments goes on to the environment pick, in the organization just picked', async () => {
+    const { account, changed, picks, since } = await setup(
+      {
+        'org list': { documents: [ORGS] },
+        'org current': { documents: [current('acme')] },
+        'org use': { documents: [{ organization: 'globex', team: null }] },
+        'team list': { documents: [PLACED] },
+        'team current': { documents: [current(null)] },
+        'team use': { documents: [{ organization: 'globex', team: 'platform' }] },
+        'environment current': { documents: [current(null)] },
+        'environment use': {
+          documents: [{ organization: 'globex', team: 'platform', environment: 'staging' }],
+        },
+      },
+      ['globex', 'platform', 'staging'],
+    );
+    await account.selectOrganization();
+    expect(picks.map((pick) => pick.placeholder)).toEqual([
+      'Select a Lace organization',
+      'Select a Lace team',
+      'Select a Lace environment',
+    ]);
+    expect(
+      since()
+        .filter((c) => c.path.startsWith('team ') || c.path.startsWith('environment '))
+        .map((c) => [c.path, c.args]),
+    ).toEqual([
+      ['team list', { org: 'globex' }],
+      ['team current', { org: 'globex' }],
+      ['team use', { team: 'platform', org: 'globex' }],
+      ['environment current', { org: 'globex' }],
+      ['environment use', { environment: 'staging', org: 'globex' }],
+    ]);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches an environment pick opened for a team whose one deployment is
+  // the one commands act in.
+  test('a team with one deployment is saved with no environment pick', async () => {
+    const { account, picks, since } = await setup(
+      {
+        'team list': { documents: [PLACED] },
+        'team current': { documents: [current('platform')] },
+        'team use': { documents: [{ organization: 'acme', team: 'data' }] },
+      },
+      ['data'],
+    );
+    await account.selectTeam();
+    expect(picks).toHaveLength(1);
+    expect(since().map((c) => c.path)).toEqual(['team list', 'team current', 'team use']);
+  });
+
+  test('a dismissed environment pick keeps the team saved, and announces it', async () => {
+    const { account, changed, since } = await setup(
+      {
+        'team list': { documents: [PLACED] },
+        'team current': { documents: [current('data')] },
+        'team use': { documents: [{ organization: 'acme', team: 'platform' }] },
+        'environment current': { documents: [current(null)] },
+      },
+      ['platform'],
+    );
+    await account.selectTeam();
+    expect(since().map((c) => c.path)).toEqual([
+      'team list',
+      'team current',
+      'team use',
+      'environment current',
+    ]);
+    expect(changed).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -644,21 +868,35 @@ const scriptsWith = (organization: unknown): Scripts => ({
   'org use': { documents: [{ organization: 'acme', team: null }] },
   'team list': { documents: [teams()] },
   'team current': { documents: [current(null)] },
+  'environment current': { documents: [current(null)] },
 });
 
 describe('the status bar', () => {
   test('names the selection and where it came from', () => {
     expect(
-      selectionStatus({ organization: current('acme'), team: current('platform', 'env') }),
+      selectionStatus({
+        organization: current('acme'),
+        team: current('platform', 'env'),
+        environment: current('staging'),
+      }),
     ).toEqual({
-      text: '$(organization) acme · platform',
-      tooltip:
-        "Organization: acme (saved by lace org use or lace team use)\nTeam: platform (set by the Lace engine's environment)",
+      text: '$(organization) acme · platform · staging',
+      tooltip: [
+        'Organization: acme (saved by lace org use, lace team use or lace environment use)',
+        "Team: platform (set by LACE_TEAM in the Lace engine's environment)",
+        'Environment: staging (saved by lace environment use)',
+      ].join('\n'),
       selects: 'team',
     });
-    expect(selectionStatus({ organization: current(null), team: current(null) })).toEqual({
+    expect(
+      selectionStatus({
+        organization: current(null),
+        team: current(null),
+        environment: current(null),
+      }),
+    ).toEqual({
       text: '$(organization) No Lace organization',
-      tooltip: 'No organization selected\nNo team selected',
+      tooltip: 'No organization selected\nNo team selected\nNo environment selected',
       selects: 'organization',
     });
   });
@@ -666,10 +904,82 @@ describe('the status bar', () => {
   // Catches a status that, with an organization and no team selected, says
   // only that a team is missing, where commands act in the organization.
   test('with an organization and no team selected, names the organization and says commands act in it', () => {
-    expect(selectionStatus({ organization: current('acme'), team: current(null) })).toEqual({
+    expect(
+      selectionStatus({
+        organization: current('acme'),
+        team: current(null),
+        environment: current(null),
+      }),
+    ).toEqual({
       text: '$(organization) acme',
-      tooltip:
-        'Organization: acme (saved by lace org use or lace team use)\nNo team selected: commands act in organization "acme"',
+      tooltip: [
+        'Organization: acme (saved by lace org use, lace team use or lace environment use)',
+        'No team selected: commands act in organization "acme"',
+        'No environment selected',
+      ].join('\n'),
+      selects: 'team',
+    });
+  });
+
+  // Catches a status that says nothing while a team's deployments are in
+  // several environments and none is chosen, whose click asks for a team
+  // again rather than the environment, or that asks for an environment where
+  // the team's one deployment is the one commands act in.
+  test("says what the selected team's deployments make of the environment: both named, the team's one deployment, or one still to choose", () => {
+    const selection = (environment: string | null) => ({
+      organization: current('acme'),
+      team: current('platform'),
+      environment: current(environment),
+    });
+    const ORGANIZATION =
+      'Organization: acme (saved by lace org use, lace team use or lace environment use)';
+    const TEAM = 'Team: platform (saved by lace team use)';
+    expect(selectionStatus(selection('staging'), ['production', 'staging'])).toEqual({
+      text: '$(organization) acme · platform · staging',
+      tooltip: [ORGANIZATION, TEAM, 'Environment: staging (saved by lace environment use)'].join(
+        '\n',
+      ),
+      selects: 'team',
+    });
+    expect(selectionStatus(selection(null), ['production'])).toEqual({
+      text: '$(organization) acme · platform',
+      tooltip: [
+        ORGANIZATION,
+        TEAM,
+        'No environment selected: commands act in team "platform"\'s deployment in production',
+      ].join('\n'),
+      selects: 'team',
+    });
+    expect(selectionStatus(selection(null), ['production', 'staging'])).toEqual({
+      text: '$(organization) acme · platform · choose an environment',
+      tooltip: [
+        ORGANIZATION,
+        TEAM,
+        'No environment selected: team "platform" has deployments in production, staging; choose one',
+      ].join('\n'),
+      selects: 'environment',
+    });
+  });
+
+  // Catches a saved environment shown as if it applied to a team that has no
+  // deployment there, where every command of the team is refused, and a
+  // status that waits on the team's deployments it could not read.
+  test('says when the team has no deployment in the saved environment, and names the selection alone where the teams were not read', () => {
+    const selection = {
+      organization: current('acme'),
+      team: current('platform'),
+      environment: current('qa'),
+    };
+    expect(selectionStatus(selection, ['production']).tooltip.split('\n')[2]).toBe(
+      'Environment: qa (saved by lace environment use): team "platform" has no deployment there',
+    );
+    expect(selectionStatus({ ...selection, environment: current(null) })).toEqual({
+      text: '$(organization) acme · platform',
+      tooltip: [
+        'Organization: acme (saved by lace org use, lace team use or lace environment use)',
+        'Team: platform (saved by lace team use)',
+        'No environment selected',
+      ].join('\n'),
       selects: 'team',
     });
   });
@@ -696,6 +1006,7 @@ describe('the status bar', () => {
       'lace.signOut',
       'lace.selectOrganization',
       'lace.selectTeam',
+      'lace.selectEnvironment',
     ]);
     controls.dispose();
   });
@@ -738,6 +1049,72 @@ describe('the status bar click', () => {
     outside.focus();
     await settled();
     expect(status.command).toBe(SELECT_ORGANIZATION);
+    controls.dispose();
+  });
+});
+
+describe("the status bar over the team's deployments", () => {
+  // Catches a status that never says an environment is still to be chosen,
+  // whose click asks for a team again, and one that does not follow an
+  // environment chosen in the window.
+  test('reads the selected team\'s deployments: asks for an environment while one is needed, and its click selects it', async () => {
+    const scripts: Scripts = {
+      ...signedIn(),
+      'team list': { documents: [PLACED] },
+      'environment current': { documents: [current(null)] },
+      'environment use': {
+        documents: [{ organization: 'acme', team: 'platform', environment: 'staging' }],
+      },
+    };
+    const { account, commands } = await setup(scripts, ['staging']);
+    const { status, controls } = statusBarOver(account, commands.commands);
+    await settled();
+    expect(status.text).toBe('$(organization) acme · platform · choose an environment');
+    expect(status.command).toBe(SELECT_ENVIRONMENT);
+
+    scripts['environment current'] = { documents: [current('staging')] };
+    await account.selectEnvironment();
+    await settled();
+    expect(status.text).toBe('$(organization) acme · platform · staging');
+    expect(status.command).toBe(SELECT_TEAM);
+    controls.dispose();
+  });
+
+  // Catches a status hidden while the account is signed out, whose
+  // selection is the CLI's own and read without Lace.
+  test('shows the selection when the teams cannot be read', async () => {
+    const { account, commands } = await setup({
+      ...signedIn(),
+      'team list': SIGNED_OUT,
+    });
+    const { status, controls } = statusBarOver(account, commands.commands);
+    await settled();
+    expect(status.visible).toBe(true);
+    expect(status.text).toBe('$(organization) acme · platform');
+    controls.dispose();
+  });
+
+  // Catches an older read of the status that settles after a newer one and
+  // draws a selection that no longer holds.
+  test('an older read that settles after a newer one draws nothing', async () => {
+    let holding = true;
+    const scripts: Scripts = {
+      ...signedIn(),
+      'team list': () => (holding ? { held: true } : { documents: [PLACED] }),
+    };
+    const { account, commands, outside } = await setup(scripts);
+    const { status, controls } = statusBarOver(account, commands.commands);
+    await settled();
+
+    holding = false;
+    scripts['team current'] = { documents: [current('data')] };
+    outside.focus();
+    await settled();
+    expect(status.text).toBe('$(organization) acme · data');
+
+    commands.held[0].finish([PLACED]);
+    await settled();
+    expect(status.text).toBe('$(organization) acme · data');
     controls.dispose();
   });
 });
@@ -786,6 +1163,17 @@ describe('the account changed outside this window', () => {
     outside.ended('lace whoami');
     await settled();
     expect(reads(commands.invoked)).toBe(3);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches an environment chosen in a terminal that the window never
+  // hears of, whose views then list another environment's stacks.
+  test('an environment chosen in the integrated terminal is announced', async () => {
+    const scripts = signedIn();
+    const { changed, outside } = await setup(scripts as never);
+    scripts['environment current'] = { documents: [current('staging')] };
+    outside.ended('lace environment use staging');
+    await settled();
     expect(changed).toHaveBeenCalledTimes(1);
   });
 

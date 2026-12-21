@@ -1,9 +1,10 @@
 // The documents the stack commands' tests script: who plans a stack, as `lace
 // stack list` names it beside each stack; a stack as `lace stack list` lists
-// it, and the list; the teams of an organization as `lace team list` lists
-// them; a run as `lace run list` lists it, with its status in the words of its
-// kind, and the list; and a `Memento` that keeps what the window keeps per
-// root.
+// it, and the list; a deployment as a stack's document names one; the teams
+// of an organization as `lace team list` lists them, each with its
+// deployments; a run as `lace run list` lists it, with its status in the
+// words of its kind, and the list; and a `Memento` that keeps what the window
+// keeps per root.
 import type { JsonOf } from '@lace-cloud/canvas/engine';
 import type * as vscode from 'vscode';
 import type { Run, Stack } from '../stack-rows';
@@ -21,12 +22,33 @@ export const PLANNED_BY_RUNNER: Stack['plannedBy'] = {
   human: 'Planned by a Runner',
 };
 
-// A stack of the team `team_1` that shares no output and wires no input, as
-// `lace stack list` lists one.
+// A deployment as a stack's document names one (`DeploymentRef`: a wire's
+// upstream, a share, a reader of an output): its id, and the team and the
+// environment it is placed in, each by id and by name. The team `platform`
+// has id `team_platform`, and the environment `production` has id
+// `env_production`.
+export const deploymentRef = (team: string, environment = 'production') => ({
+  id: `dep_${team}_${environment}`,
+  teamId: `team_${team}`,
+  teamSlug: team,
+  teamName: team[0].toUpperCase() + team.slice(1),
+  environmentId: `env_${environment}`,
+  environment,
+});
+
+// The one deployment of the team `platform`, in `production`.
+const PLATFORM = deploymentRef('platform');
+
+// A stack of the team `platform`'s deployment in `production` that shares no
+// output and wires no input, as `lace stack list` lists one.
 export const stack = (id: string, slug: string): Stack => ({
   id,
   orgId: 'org_1',
-  teamId: 'team_1',
+  deploymentId: PLATFORM.id,
+  teamId: PLATFORM.teamId,
+  teamSlug: PLATFORM.teamSlug,
+  environmentId: PLATFORM.environmentId,
+  environment: PLATFORM.environment,
   connectionId: 'conn_1',
   slug,
   name: slug[0].toUpperCase() + slug.slice(1),
@@ -60,26 +82,26 @@ export const stack = (id: string, slug: string): Stack => ({
   behind: null,
 });
 
-// A stack of no team, the organization's own, as `lace stack list` lists one
-// for an org admin with no team selected.
+// An administration stack at the organization, the organization's own, in no
+// deployment and no environment, as `lace stack list` lists one for an org
+// admin with no team selected.
 export const organizationStack = (id: string, slug: string): Stack => ({
   ...stack(id, slug),
+  deploymentId: null,
   teamId: null,
-});
-
-// A team as a stack's document names one where it carries the team itself (a
-// wire's upstream, a share): its id, its slug and its name.
-export const teamRef = (slug: string) => ({
-  id: `team_${slug}`,
-  slug,
-  name: slug[0].toUpperCase() + slug.slice(1),
+  teamSlug: null,
+  environmentId: null,
+  environment: null,
 });
 
 // `lace team list` of an organization whose teams are `slugs`, each of id
-// `team_<slug>`, with the portal page that creates a team.
+// `team_<slug>` with one deployment, in `production`, with the portal page
+// that creates a team.
 export const teams = (...slugs: string[]): JsonOf<'team list'> => ({
   items: slugs.map((slug) => ({
-    ...teamRef(slug),
+    id: `team_${slug}`,
+    slug,
+    name: slug[0].toUpperCase() + slug.slice(1),
     orgId: 'org_1',
     description: '',
     createdBy: { kind: 'user', id: 'usr_1', name: 'Pat Example' },
@@ -87,6 +109,7 @@ export const teams = (...slugs: string[]): JsonOf<'team list'> => ({
     updatedAt: '2026-09-01T00:00:00Z',
     role: 'admin',
     memberCount: 3,
+    deployments: [deploymentRef(slug)],
   })),
   nextCursor: null,
   hasMore: false,
@@ -115,7 +138,8 @@ const APPLY_STATUS_WORDS: Readonly<Record<string, string>> = {
   cancelled: 'cancelled',
 };
 
-// An apply run of `stk_1` in `status`, worded as `run list` words it;
+// An apply run of `stk_1`, made in the team `platform`'s deployment in
+// `production`, in `status`, worded as `run list` words it;
 // `more` sets what else its document says, such as `completedAt` once it
 // ended and the `url` of its page.
 export const run = (
@@ -127,7 +151,7 @@ export const run = (
   stackId: 'stk_1',
   stackName: null,
   orgId: 'org_1',
-  teamId: 'team_1',
+  deploymentId: PLATFORM.id,
   kind: 'apply',
   kindWords: 'apply Run',
   status,
