@@ -11,18 +11,18 @@
 //               or type over, and refuses an empty value. Which names are
 //               slugs is the API's rule, kept nowhere here: a name that is
 //               none is refused by the CLI with the API's own message
-//   connection  a pick of the selected team's cloud connections, as `lace
-//               connection list` lists them in the home, which a team's
-//               stack deploys through (a stack of the organization deploys
-//               through a cloud account's own connection, which that list
-//               never holds, so Create Stack asks nothing with no team
-//               selected), each by its name, described by where it
-//               reaches in the clouds' own words (`connectionWords`: the
-//               account it is in, by its cloud's noun for one and its id,
-//               and the account hosting a cluster), never the cloud's code
-//               or the connection's status code, and detailed by the reason
-//               its last check gave, when it gave
-//               one; on screen while the list is read (`pick.ts`). A list
+//   connection  a pick of the cloud connections of the selected team's
+//               deployments, as `lace connection list` lists them in the
+//               home, which a deployment's stack deploys through (a stack of
+//               the organization deploys through a cloud account's own
+//               connection, which that list never holds, so Create Stack
+//               asks nothing with no team selected), each by its name,
+//               described by where it reaches in the clouds' own words
+//               (`connectionWords`: the account it is in, by its cloud's
+//               noun for one and its id, and the account hosting a
+//               cluster), never the cloud's code or the connection's status
+//               code, and detailed by the reason its last check gave, when
+//               it gave one; on screen while the list is read (`pick.ts`). A list
 //               that cannot be read closes the pick, cancels the form and
 //               says why, with the ways out its reason names; an empty one
 //               closes it, cancels the form and says so as the CLI's
