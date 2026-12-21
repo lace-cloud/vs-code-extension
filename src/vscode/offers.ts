@@ -12,7 +12,7 @@
 // palette's Validate of a tree a Run refuses. Beside an apply held for
 // approval: the held Run's page in the portal, and the page of each record a
 // change-management system keeps of its change request, where the record
-// carries one. Beside a list that holds nothing yet (a team's cloud
+// carries one. Beside a list that holds nothing yet (the deployments' cloud
 // connections): the portal page that adds one, as the list names it. Beside
 // a Create Stack that needs a team selected: Select Team, the team pick.
 //

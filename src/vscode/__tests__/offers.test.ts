@@ -78,7 +78,7 @@ describe('the ways out of a failure', () => {
     expect(act.signIn).not.toHaveBeenCalled();
   });
 
-  // The portal page a list names for what it lacks (a team's cloud
+  // The portal page a list names for what it lacks (the deployments' cloud
   // connections) and a held Run's page are offered by the surface that holds
   // the page. Catches a page offered from a failure's reason, which names
   // none.
