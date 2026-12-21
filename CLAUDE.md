@@ -3,8 +3,9 @@
 The extension is the full VS Code host of Lace's module-authoring canvas. It hosts the canvas of `@lace-cloud/canvas` as
 the authoring UI for Terraform modules and supplies every port the canvas package defines; around it, it draws its own
 surfaces over the same data: the registry sidebar and module detail, a native Stacks tree, palette commands, diagnostics
-in the Problems panel, sign-in with organization and team, and the chat tools in VS Code's own chat. Capability comes
-from the Lace engine and the `lace` CLI; the extension draws it and decides nothing the engine or the CLI owns.
+in the Problems panel, sign-in with organization, team and environment, and the chat tools in VS Code's own chat.
+Capability comes from the Lace engine and the `lace` CLI; the extension draws it and decides nothing the engine or the
+CLI owns.
 
 A module is authored at three levels: the `.tf` files in the text editor, the canvas, and the developer's coding
 assistant in VS Code's chat through Lace's tools. Switching between them at any moment is the design's north star, and
@@ -43,7 +44,7 @@ src/
                           Existing Resources, Create Stack on a Registry module's version, Wire and Unwire on such a
                           stack's inputs
   commands/               the module commands of the palette; Save and Generate's one rule each
-  account/                sign-in and sign-out; organization and team
+  account/                sign-in and sign-out; organization, team and environment
   diagnostics/            the Problems panel
   state/                  what the window keeps per root: the picked stack, the canvas arrangement
   autosave/               when a canvas saves, from files.autoSave

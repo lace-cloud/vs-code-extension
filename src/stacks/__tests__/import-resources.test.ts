@@ -93,7 +93,8 @@ type Options = {
 };
 
 function setup(options: Options) {
-  // The team `platform` is selected, so the stack pick's list is that team's.
+  // The team `platform` is selected, so the stack pick lists the stacks of
+  // its deployment.
   const commands = fakeCommands({
     'team current': { documents: [{ slug: 'platform', source: 'config' }] },
     ...options.scripts,
