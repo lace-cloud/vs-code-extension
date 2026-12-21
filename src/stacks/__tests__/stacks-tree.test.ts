@@ -48,6 +48,7 @@ import {
 } from '../stacks-tree';
 import { fakeTreeView } from './fake-tree-view';
 import {
+  deploymentRef,
   memento,
   organizationStack,
   PLANNED_BY_RUNNER,
@@ -56,8 +57,6 @@ import {
   runs,
   stack,
   stacks,
-  teamRef,
-  teams,
 } from './stack-fixtures';
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -86,12 +85,11 @@ const prod: AuthoringRoot = { folder: repo, relative: 'infra/prod' };
 const staging: AuthoringRoot = { folder: repo, relative: 'infra/staging' };
 
 // What `lace team current` and `lace org current` report with no team
-// selected in the organization `acme`, and the teams `lace team list` lists
-// there: what the view reads beside the lists then.
+// selected in the organization `acme`: what the view reads beside the lists
+// then.
 const NONE_SELECTED = {
   'team current': { documents: [{ slug: null, source: null }] },
   'org current': { documents: [{ slug: 'acme', source: 'config' }] },
-  'team list': { documents: [teams('platform', 'data')] },
 };
 
 // The Advisories of a preview of a stack no Agent is bound at Preview on,
@@ -519,7 +517,7 @@ describe('the stacks of the current root', () => {
     expect(t.contexts).toEqual(['stacks']);
     expect(rows.map((row) => t.item(row).label)).toEqual(['Prod', 'Qa']);
     expect(t.item(rows[0])).toMatchObject({
-      description: 'prod',
+      description: 'prod · platform (production)',
       contextValue: 'laceStack',
       collapsibleState: 1,
       iconPath: { id: 'layers' },
@@ -641,15 +639,16 @@ describe('the stacks of the current root', () => {
   });
 
   // The stacks `lace stack list` lists with no team selected, as its golden
-  // has them: one of a team, and the organization's own, of no team.
-  const ofPlatform = { ...stack('stk_1', 'web'), teamId: 'team_platform' };
+  // has them: one of a team's deployment, and an administration stack of the
+  // organization, in no deployment.
+  const ofPlatform = stack('stk_1', 'web');
   const ofOrganization = organizationStack('stk_2', 'shared');
 
   // Catches a view that refuses to list with no team selected, rows that do
-  // not say whose each stack is where the list spans the organization, a
-  // team named by its id while `team list` names it, and a team's name read
-  // once a row.
-  test('with no team selected, lists what stack list answers, each row saying whose it is as stack list does: its team, or the organization', async () => {
+  // not say the deployment each stack lies in where the list spans the
+  // organization, an administration stack named as a team's, and a read
+  // beside the lists to name them.
+  test('with no team selected, lists what stack list answers, each row saying where its stack lies: its team and environment, or the organization', async () => {
     const t = setup({
       root: prod,
       scripts: {
@@ -661,51 +660,52 @@ describe('the stacks of the current root', () => {
 
     expect(t.contexts).toEqual(['stacks']);
     expect(rows.map((row) => t.item(row))).toMatchObject([
-      { label: 'Web', description: 'web · platform' },
+      { label: 'Web', description: 'web · platform (production)' },
       { label: 'Shared', description: 'shared · Belongs to the organization' },
     ]);
-    expect(String(t.item(rows[0]).tooltip).split('\n')).toContain('Team: platform');
-    expect(String(t.item(rows[1]).tooltip).split('\n')).toContain(
-      'Team: Belongs to the organization',
-    );
-    // One read of the selection, the organization and its teams beside the lists.
+    const tooltipOf = (row: Row) => String(t.item(row).tooltip).split('\n');
+    expect(tooltipOf(rows[0])).toContain('Team: platform');
+    expect(tooltipOf(rows[0])).toContain('Environment: production');
+    expect(tooltipOf(rows[1])).toContain('Team: Belongs to the organization');
+    // One read of the selection and the organization beside the lists.
     expect(t.commands.invoked.map((c) => [c.path, c.args])).toEqual([
       ['stack list', { source: fsPath('/work/repo/infra/prod') }],
       ['stack list', { limit: 500 }],
       ['team current', {}],
       ['org current', {}],
-      ['team list', { limit: 500 }],
     ]);
   });
 
-  // Catches a team past the first page of `team list` named by its id.
-  test('with no team selected, names each team from every page of team list', async () => {
-    const pages: Record<string, object> = {
-      first: { ...teams('data'), nextCursor: 'c2', hasMore: true },
-      c2: teams('platform'),
-    };
+  // A team deploys a module to its deployment in each of its environments,
+  // a stack of one slug in each. Catches the two rows drawn alike with the
+  // team selected, where only the environment tells them apart.
+  test("with a team selected, its deployments' stacks of one slug are told apart by their environments", async () => {
     const t = setup({
       root: prod,
       scripts: {
-        'stack list': { documents: [stacks(ofPlatform)] },
-        ...NONE_SELECTED,
-        'team list': (args) => ({
-          documents: [pages[typeof args.cursor === 'string' ? args.cursor : 'first']],
-        }),
+        'stack list': {
+          documents: [
+            stacks(stack('stk_1', 'web'), {
+              ...stack('stk_3', 'web'),
+              deploymentId: 'dep_platform_staging',
+              environmentId: 'env_staging',
+              environment: 'staging',
+            }),
+          ],
+        },
       },
     });
-    const [row] = await t.children();
-    expect(t.item(row).description).toBe('web · platform');
-    expect(t.commands.invoked.filter((c) => c.path === 'team list').map((c) => c.args)).toEqual([
-      { limit: 500 },
-      { limit: 500, cursor: 'c2' },
+    const rows = await t.children();
+    expect(rows.map((row) => t.item(row).description)).toEqual([
+      'web · platform (production)',
+      'web · platform (staging)',
     ]);
   });
 
-  // Catches a row that goes on saying whose it is after a team is selected,
-  // when every row is that team's, or one that does not once the team is
-  // cleared.
-  test('a row says whose it is only while no team is selected: selecting a team redraws it without', async () => {
+  // Each row names its deployment from the stack itself. Catches a row
+  // whose words follow the selection rather than the stack, and a redraw of
+  // a row whose stack did not change.
+  test('a row names its deployment whatever team is selected: selecting a team changes the header and redraws no row', async () => {
     let selected: string | null = null;
     const t = setup({
       root: prod,
@@ -720,14 +720,14 @@ describe('the stacks of the current root', () => {
       },
     });
     const [row] = await t.children();
-    expect(t.item(row).description).toBe('web · platform');
+    expect(t.item(row).description).toBe('web · platform (production)');
+    expect(t.view.description).toBe('infra/prod · organization acme');
 
     selected = 'platform';
     t.account.fire();
     await settled();
-    expect(t.redrawn).toEqual([[row]]);
-    expect(t.item(row).description).toBe('web');
-    expect(String(t.item(row).tooltip).split('\n')).not.toContain('Team: platform');
+    expect(t.redrawn).toEqual([]);
+    expect(t.item(row).description).toBe('web · platform (production)');
     expect(t.view.description).toBe('infra/prod · platform');
   });
 
@@ -808,12 +808,12 @@ describe('the stacks of the current root', () => {
       { ...stack('stk_2', 'qa'), lastDriftStatus: 'IN_SYNC' },
     ]);
     const [, qa] = await t.children();
-    expect(t.item(qa).description).toBe('qa · drift drifted (1)');
+    expect(t.item(qa).description).toBe('qa · platform (production) · drift drifted (1)');
 
     await t.command(STACK_COMMANDS.refresh);
     await settled();
     expect(t.redrawn).toEqual([[qa]]);
-    expect(t.item(qa).description).toBe('qa · drift in_sync');
+    expect(t.item(qa).description).toBe('qa · platform (production) · drift in_sync');
   });
 
   test('a stack named as its slug draws it once, keeps its id over a read, and is redrawn with the slug beside the name a later read gives it', async () => {
@@ -822,7 +822,7 @@ describe('the stacks of the current root', () => {
     const t = rereadTo([named()], () => [named()]);
     const [row] = await t.children();
     const id = t.item(row).id;
-    expect(t.item(row)).toMatchObject({ label: 'prod', description: '' });
+    expect(t.item(row)).toMatchObject({ label: 'prod', description: 'platform (production)' });
     expect(String(t.item(row).tooltip).split('\n')[0]).toBe('Stack: prod');
 
     await t.command(STACK_COMMANDS.refresh);
@@ -834,7 +834,11 @@ describe('the stacks of the current root', () => {
     await t.command(STACK_COMMANDS.refresh);
     await settled();
     expect(t.redrawn).toEqual([[row]]);
-    expect(t.item(row)).toMatchObject({ id, label: 'Prod', description: 'prod' });
+    expect(t.item(row)).toMatchObject({
+      id,
+      label: 'Prod',
+      description: 'prod · platform (production)',
+    });
     expect(String(t.item(row).tooltip).split('\n')[0]).toBe('Stack: Prod (prod)');
   });
 
@@ -1259,8 +1263,8 @@ describe('a stack command from the palette with no root named', () => {
       },
     ]);
     expect(t.picks).toMatchObject([{ visible: false, items: [] }]);
-    // The pick reads whose stacks it lists beside the list itself.
-    expect(t.commands.paths()).toEqual(['stack list', 'team current']);
+    // Each stack names its own deployment: the pick reads the list alone.
+    expect(t.commands.paths()).toEqual(['stack list']);
   });
 
   test.each([
@@ -1319,16 +1323,15 @@ describe('when the stacks cannot be listed', () => {
   // anyone else. Catches a view that asks for a team where the organization
   // has none to select.
   test('an organization with no team lists as any other with no team selected: its own stacks, or none yet', async () => {
-    const none = { ...NONE_SELECTED, 'team list': { documents: [teams()] } };
     const admin = await stateFor({
       'stack list': { documents: [stacks(organizationStack('stk_2', 'shared'))] },
-      ...none,
+      ...NONE_SELECTED,
     });
     expect(admin.contexts).toEqual(['stacks']);
     const [row] = await admin.children();
     expect(admin.item(row).description).toBe('shared · Belongs to the organization');
 
-    const member = await stateFor({ 'stack list': { documents: [stacks()] }, ...none });
+    const member = await stateFor({ 'stack list': { documents: [stacks()] }, ...NONE_SELECTED });
     expect(member.contexts).toEqual(['noStack']);
   });
 
@@ -1368,9 +1371,9 @@ describe('Create Stack', () => {
       {
         id: 'conn_1',
         name: 'AWS prod',
-        team_id: 'team_platform',
+        deploymentId: 'dep_platform_production',
         cloud: 'aws',
-        kind: 'team',
+        kind: 'deployment',
         account: { cloud: 'aws', id: '123456789012' },
         host: null,
         status: 'connected',
@@ -1596,7 +1599,7 @@ describe('a stack row', () => {
     await settled();
     expect(t.rootState.stack(prod)).toEqual({ id: 'stk_1', slug: 'prod', plannedBy: PLANNED_HERE });
     expect(t.item(row)).toMatchObject({
-      description: 'prod · picked for this module',
+      description: 'prod · platform (production) · picked for this module',
       iconPath: { id: 'layers-active' },
     });
   });
@@ -1622,8 +1625,8 @@ describe('a stack row', () => {
     expect(second).toHaveLength(2);
     expect(second[0]).toBe(prodRow);
     expect(second[1]).toBe(qaRow);
-    expect(t.item(prodRow).description).toBe('prod');
-    expect(t.item(qaRow).description).toBe('qa · picked for this module');
+    expect(t.item(prodRow).description).toBe('prod · platform (production)');
+    expect(t.item(qaRow).description).toBe('qa · platform (production) · picked for this module');
   });
 
   // What may have changed the stacks of the view's root: the tree reads them
@@ -1930,7 +1933,7 @@ describe('Cancel on a run row', () => {
 
     const stackRow = tree.argument(stackHandle) as Row;
     expect(t.redrawn.flat()).toContain(stackRow);
-    expect(t.item(stackRow).description).toBe('prod · applying: plan');
+    expect(t.item(stackRow).description).toBe('prod · platform (production) · applying: plan');
     const redrawnAtOnce = t.redrawn.length;
 
     release();
@@ -1938,7 +1941,7 @@ describe('Cancel on a run row', () => {
     await tree.answered();
     expect(t.redrawn.length).toBeGreaterThan(redrawnAtOnce);
     expect(tree.drawn(stackHandle)).toEqual([runHandle]);
-    expect(t.item(stackRow).description).toBe('prod · applying: plan');
+    expect(t.item(stackRow).description).toBe('prod · platform (production) · applying: plan');
   });
 
   test("chosen from a run row's menu while the view reads the whole tree again, reaches that run and cancels it", async () => {
@@ -2434,7 +2437,9 @@ describe('a stack row as its apply settles', () => {
     void t.command(STACK_COMMANDS.apply, row);
     await settled();
     await tree.answered();
-    expect(t.item(row).description).toBe(staged ? 'prod · applying: runner' : 'prod');
+    expect(t.item(row).description).toBe(
+      staged ? 'prod · platform (production) · applying: runner' : 'prod · platform (production)',
+    );
     return {
       t,
       tree,
@@ -2474,7 +2479,10 @@ describe('a stack row as its apply settles', () => {
 
     expect(a.t.messages.map(({ text }) => text)).toContain('Applied prod.');
     expect(redrawn).toContain(a.row);
-    expect(a.t.item(a.row)).toMatchObject({ description: 'prod', iconPath: { id: 'layers' } });
+    expect(a.t.item(a.row)).toMatchObject({
+      description: 'prod · platform (production)',
+      iconPath: { id: 'layers' },
+    });
     expect(a.runRows()).toMatchObject([
       { description: expect.stringMatching(/^applied /), contextValue: 'laceRun ended' },
     ]);
@@ -2491,7 +2499,7 @@ describe('a stack row as its apply settles', () => {
       ),
     ]);
 
-    expect(a.t.item(a.row).description).toBe('prod');
+    expect(a.t.item(a.row).description).toBe('prod · platform (production)');
     expect(a.runRows().map(({ label }) => label)).toEqual([
       'apply Run · run_1',
       'apply Run · run_0',
@@ -2504,11 +2512,11 @@ describe('a stack row as its apply settles', () => {
     const redrawn = await a.settle(ended('apply_succeeded'));
 
     expect(redrawn).toContain(a.row);
-    expect(a.t.item(a.row).description).toBe('prod');
+    expect(a.t.item(a.row).description).toBe('prod · platform (production)');
     expect(a.runRows()).toMatchObject([{ contextValue: 'laceRun ended' }]);
 
     await a.answerUnderWay([runs(run('run_1', 'auto_apply'))]);
-    expect(a.t.item(a.row).description).toBe('prod');
+    expect(a.t.item(a.row).description).toBe('prod · platform (production)');
     expect((await a.t.children(a.row)).map((row) => a.t.item(row))).toMatchObject([
       { description: expect.stringMatching(/^applied /) },
     ]);
@@ -2538,7 +2546,7 @@ describe('a stack row as its apply settles', () => {
 
     expect(a.t.messages.map(({ text }) => text)).toContain('Cancelled the apply of prod.');
     expect(redrawn).toContain(a.row);
-    expect(a.t.item(a.row).description).toBe('prod');
+    expect(a.t.item(a.row).description).toBe('prod · platform (production)');
     expect(a.runRows()).toMatchObject([
       { description: expect.stringMatching(/^cancelled /), iconPath: { id: 'circle-slash' } },
     ]);
@@ -2550,7 +2558,7 @@ describe('a stack row as its apply settles', () => {
     const redrawn = await a.settle(ended('apply_succeeded'));
 
     expect(redrawn).toContain(a.row);
-    expect(a.t.item(a.row).description).toBe('prod');
+    expect(a.t.item(a.row).description).toBe('prod · platform (production)');
     expect(a.runRows()).toMatchObject([{ label: 'No runs yet' }]);
 
     await a.answer([runs(run('run_1', 'apply_succeeded', { completedAt: COMPLETED }))]);
@@ -2570,13 +2578,13 @@ describe('a stack row as its apply settles', () => {
     await t.children(qaRow);
     void t.command(STACK_COMMANDS.apply, prodRow);
     await settled();
-    expect(t.item(prodRow).description).toBe('prod · applying: runner');
-    expect(t.item(qaRow).description).toBe('qa');
+    expect(t.item(prodRow).description).toBe('prod · platform (production) · applying: runner');
+    expect(t.item(qaRow).description).toBe('qa · platform (production)');
     t.commands.held.find((c) => c.path === 'stack apply')?.finish([ended('apply_succeeded')]);
     await settled();
 
-    expect(t.item(prodRow).description).toBe('prod');
-    expect(t.item(qaRow).description).toBe('qa');
+    expect(t.item(prodRow).description).toBe('prod · platform (production)');
+    expect(t.item(qaRow).description).toBe('qa · platform (production)');
     expect((await t.children(qaRow)).map((row) => t.item(row))).toMatchObject([
       { description: expect.stringMatching(/^auto-applying /) },
     ]);
@@ -2592,7 +2600,7 @@ describe('a stack row as its apply settles', () => {
 
     expect(a.t.messages.map(({ text }) => text)).toContain('Cancelled the apply of prod.');
     expect(redrawn).toContain(a.row);
-    expect(a.t.item(a.row).description).toBe('prod');
+    expect(a.t.item(a.row).description).toBe('prod · platform (production)');
     expect(a.runRows()).toMatchObject([
       { description: expect.stringMatching(/^cancelled /), iconPath: { id: 'circle-slash' } },
     ]);
@@ -2623,7 +2631,7 @@ describe('a stack row as its apply settles', () => {
         { ...applyResult('still going'), run: run('run_1', 'policy_eval') },
       ],
     });
-    expect(a.t.item(a.row).description).toBe('prod · applying: runner');
+    expect(a.t.item(a.row).description).toBe('prod · platform (production) · applying: runner');
     expect(a.runRows()).toMatchObject([{ description: expect.stringMatching(/^auto-applying /) }]);
   });
 
@@ -2634,7 +2642,7 @@ describe('a stack row as its apply settles', () => {
 
     expect(a.t.messages.map(({ text }) => text)).toContain('Applied prod.');
     expect(redrawn).toContain(a.row);
-    expect(a.t.item(a.row).description).toBe('prod');
+    expect(a.t.item(a.row).description).toBe('prod · platform (production)');
   });
 
   test('expanded, with its runs read failing, is redrawn without applying, and the failure is what its runs say', async () => {
@@ -2643,7 +2651,7 @@ describe('a stack row as its apply settles', () => {
     const redrawn = await a.settle(ended('apply_succeeded'));
 
     expect(redrawn).toContain(a.row);
-    expect(a.t.item(a.row).description).toBe('prod');
+    expect(a.t.item(a.row).description).toBe('prod · platform (production)');
     expect(a.runRows()).toMatchObject([
       {
         label: "the engine's stream ended before `lace run list` exited; run it again",
@@ -2849,8 +2857,8 @@ describe("the view's progress", () => {
 
 describe("the stacks made from a Registry module's version", () => {
   // A stack made from `lace.cloud/acme/network/<system>` v1.2.0, which a
-  // Runner plans, on a team's connection in the account `account` of the cloud
-  // `system` names.
+  // Runner plans, on a deployment's connection in the account `account` of
+  // the cloud `system` names.
   const made = (id: string, slug: string, system: string, account: string): Stack => ({
     ...stack(id, slug),
     source: {
@@ -2864,11 +2872,11 @@ describe("the stacks made from a Registry module's version", () => {
     plannedBy: PLANNED_BY_RUNNER,
     connection: {
       name: `${slug}-connection`,
-      kind: 'team',
+      kind: 'deployment',
       cloud: system,
       account: { cloud: system, id: account },
       host: null,
-      credentialReach: 'team',
+      credentialReach: 'deployment',
     },
   });
   const AKAMAI_ACCOUNT = 'E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B';
@@ -2883,7 +2891,7 @@ describe("the stacks made from a Registry module's version", () => {
     const [edgeRow] = await t.children(rows[1]);
     expect(t.item(edgeRow)).toMatchObject({
       label: 'Edge',
-      description: `edge · acme/network/linode v1.2.0 · Akamai Cloud account ${AKAMAI_ACCOUNT}`,
+      description: `edge · platform (production) · acme/network/linode v1.2.0 · Akamai Cloud account ${AKAMAI_ACCOUNT}`,
       contextValue: 'laceStack',
       collapsibleState: 1,
     });
@@ -2908,7 +2916,7 @@ describe("the stacks made from a Registry module's version", () => {
     const rows = await t.children(group);
     expect(rows.map((row) => t.item(row).label)).toEqual(['Edge', 'Core']);
     expect(t.item(rows[1]).description).toBe(
-      'core · acme/network/gcp v1.2.0 · Google Cloud project acme-prod',
+      'core · platform (production) · acme/network/gcp v1.2.0 · Google Cloud project acme-prod',
     );
     expect(
       t.commands.invoked
@@ -3030,12 +3038,12 @@ describe("a stack made from a Registry module's version", () => {
     publishedFrom: null,
   };
   const ZONE = 'stk_z';
-  // The stack of the team `platform` deployed from a directory elsewhere,
-  // whose outputs the stack below reads.
+  // The stack of the team `platform`'s deployment in `production`, deployed
+  // from a directory elsewhere, whose outputs the stack below reads.
   const zone = stack(ZONE, 'zone');
   // A stack made from that version, with the wires and values `lace stack
   // list` says it has, each wire reading from that stack of `platform`,
-  // which its team may read (`wiredFrom`): its source names the version in
+  // which its deployment may read (`wiredFrom`): its source names the version in
   // terraform form and as the Registry writes it, and a Runner plans it.
   const dns = (wires: Stack['wires'], variables: Stack['variables'] = null): Stack => ({
     ...stack('stk_8', 'dns'),
@@ -3056,7 +3064,7 @@ describe("a stack made from a Registry module's version", () => {
           stackId: ZONE,
           stackSlug: 'zone',
           stackName: 'Zone',
-          team: teamRef('platform'),
+          deployment: deploymentRef('platform'),
           readable: true,
         },
       ]),
@@ -3148,13 +3156,13 @@ describe("a stack made from a Registry module's version", () => {
     expect(drawn(t, rows)).toEqual([
       {
         label: 'zone_id',
-        description: 'wired to platform/zone.zone_id',
+        description: 'wired to platform/zone.zone_id (production)',
         contextValue: 'laceInput wired',
       },
       { label: 'ttl', description: 'set on the stack', contextValue: 'laceInput' },
       {
         label: 'legacy',
-        description: 'wired to platform/zone.old · not declared by acme/dns/cloudflare v1.2.0',
+        description: 'wired to platform/zone.old (production) · not declared by acme/dns/cloudflare v1.2.0',
         contextValue: 'laceInput wired',
       },
     ]);
@@ -3217,7 +3225,7 @@ describe("a stack made from a Registry module's version", () => {
     expect(drawn(t, rows)).toEqual([
       {
         label: 'zone_id',
-        description: 'wired to platform/zone.zone_id, not applied yet',
+        description: 'wired to platform/zone.zone_id (production), not applied yet',
         contextValue: 'laceInput wired',
       },
       { label: 'ttl', description: 'set on the stack, not applied yet', contextValue: 'laceInput' },
@@ -3231,7 +3239,7 @@ describe("a stack made from a Registry module's version", () => {
     expect(drawn(t, await t.children(inputs))).toEqual([
       {
         label: 'zone_id',
-        description: 'wired to platform/zone.zone_id',
+        description: 'wired to platform/zone.zone_id (production)',
         contextValue: 'laceInput wired',
       },
       { label: 'ttl', description: 'set on the stack', contextValue: 'laceInput' },
@@ -3256,7 +3264,7 @@ describe("a stack made from a Registry module's version", () => {
       { label: 'registry_unavailable', description: '', contextValue: '' },
       {
         label: 'zone_id',
-        description: 'wired to platform/zone.zone_id · not declared by acme/dns/cloudflare v1.2.0',
+        description: 'wired to platform/zone.zone_id (production) · not declared by acme/dns/cloudflare v1.2.0',
         contextValue: 'laceInput wired',
       },
     ]);
@@ -3328,21 +3336,34 @@ describe("a stack made from a Registry module's version", () => {
     expect(t.redrawn).toContainEqual([inputs]);
     expect(drawn(t, await t.children(inputs))[0]).toEqual({
       label: 'zone_id',
-      description: 'wired to platform/zone.zone_id',
+      description: 'wired to platform/zone.zone_id (production)',
       contextValue: 'laceInput wired',
     });
   });
 
-  // With no team selected `stack list` lists the stacks of every team the
-  // developer reads. Catches two teams' stacks of one name offered alike.
-  test('Wire with no team selected says whose each stack it offers is, as stack list does in its TEAM column', async () => {
+  // With no team selected `stack list` lists the stacks of every deployment
+  // the developer reads. Catches stacks of one name in two deployments, the
+  // same team's in two environments or two teams', offered alike, and a read
+  // beside the list to name them.
+  test('Wire says the deployment each stack it offers lies in, as stack list does in its STACK column', async () => {
     const t = setup({
       root: prod,
       scripts: { ...prodListed, ...described, ...noRuns, ...NONE_SELECTED },
       made: [
         dns(null),
-        { ...zone, teamId: 'team_platform' },
-        { ...stack('stk_y', 'zone'), teamId: 'team_data' },
+        zone,
+        {
+          ...stack('stk_x', 'zone'),
+          deploymentId: 'dep_platform_staging',
+          environmentId: 'env_staging',
+          environment: 'staging',
+        },
+        {
+          ...stack('stk_y', 'zone'),
+          deploymentId: 'dep_data_production',
+          teamId: 'team_data',
+          teamSlug: 'data',
+        },
       ],
     });
     const { rows } = await inputsOf(t);
@@ -3351,20 +3372,18 @@ describe("a stack made from a Registry module's version", () => {
     await t.command(STACK_COMMANDS.wireInput, rows[0]);
 
     expect(t.picks[0].items).toMatchObject([
-      { label: 'Zone', description: 'zone · platform' },
-      { label: 'Zone', description: 'zone · data' },
+      { label: 'Zone', description: 'zone · platform (production)' },
+      { label: 'Zone', description: 'zone · platform (staging)' },
+      { label: 'Zone', description: 'zone · data (production)' },
     ]);
-    // The teams are read once beside the list, never once a stack.
-    expect(t.commands.invoked.slice(before).map((call) => call.path)).toEqual([
-      'stack list',
-      'team current',
-      'team list',
-    ]);
+    // Each stack names its own deployment: the list is the one read.
+    expect(t.commands.invoked.slice(before).map((call) => call.path)).toEqual(['stack list']);
   });
 
-  // A share withdrawn changes no wire of the stack, only whether its team
-  // may read the output the wire names. Catches Inputs left saying a wire
-  // reads an output its team may no longer read, whose plan is refused.
+  // A share withdrawn changes no wire of the stack, only whether its
+  // deployment may read the output the wire names. Catches Inputs left
+  // saying a wire reads an output its deployment may no longer read, whose
+  // plan is refused.
   test('a read that finds only where a wire reads from changed redraws its Inputs, which say the output is no longer shared', async () => {
     let readable = true;
     const wired = dns(ZONE_WIRE);
@@ -3381,7 +3400,7 @@ describe("a stack made from a Registry module's version", () => {
       }),
     });
     const { inputs, rows } = await inputsOf(t);
-    expect(drawn(t, rows)[0].description).toBe('wired to platform/zone.zone_id');
+    expect(drawn(t, rows)[0].description).toBe('wired to platform/zone.zone_id (production)');
 
     readable = false;
     await t.command(STACK_COMMANDS.refresh);
@@ -3389,7 +3408,7 @@ describe("a stack made from a Registry module's version", () => {
 
     expect(t.redrawn).toContainEqual([inputs]);
     expect(drawn(t, await t.children(inputs))[0].description).toBe(
-      'wired to platform/zone.zone_id (not shared with this team)',
+      'wired to platform/zone.zone_id (production) (not shared with this deployment)',
     );
   });
 

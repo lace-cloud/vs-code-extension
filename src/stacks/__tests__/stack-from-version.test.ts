@@ -9,7 +9,7 @@ import { fakeQuickPicks } from '../../vscode/__tests__/fake-quick-pick';
 import { formAnswerer } from '../../vscode/form-answerer';
 import { type OfferActions, offeringPresenter } from '../../vscode/offers';
 import { moduleRelease, stackFromVersion } from '../stack-from-version';
-import { stack, teams } from './stack-fixtures';
+import { stack } from './stack-fixtures';
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -19,23 +19,29 @@ const EDGE = { author: 'acme', name: 'network', system: 'linode', version: 'v1.2
 const RELEASE = 'module/acme/network/linode@v1.2.0';
 const TITLE = 'Create stack in team platform from acme/network/linode v1.2.0';
 // What `lace team current` reports with the team `platform` selected, and
-// with none, and the organization's teams as `lace team list` lists them.
-const PLATFORM = {
-  'team current': { documents: [{ slug: 'platform', source: 'config' }] },
-  'team list': { documents: [teams('platform', 'data')] },
-};
+// with none.
+const PLATFORM = { 'team current': { documents: [{ slug: 'platform', source: 'config' }] } };
 const NONE_SELECTED = { 'team current': { documents: [{ slug: null, source: null }] } };
-// The stack `stack create` answers: `edge`, of the team `team`.
-const created = (team: string) => ({ ...stack('stk_9', 'edge'), teamId: `team_${team}` });
-// The one cloud connection `lace connection list` lists.
+// The stack `stack create` answers: `edge`, in the deployment of the team
+// `team` in the environment `environment`.
+const created = (team: string, environment = 'production') => ({
+  ...stack('stk_9', 'edge'),
+  deploymentId: `dep_${team}_${environment}`,
+  teamId: `team_${team}`,
+  teamSlug: team,
+  environmentId: `env_${environment}`,
+  environment,
+});
+// The one cloud connection `lace connection list` lists: the team
+// `platform`'s deployment's in `production`.
 const CONNECTIONS = {
   items: [
     {
       id: 'conn_1',
       name: 'akamai-prod',
-      team_id: 'team_platform',
+      deploymentId: 'dep_platform_production',
       cloud: 'linode',
-      kind: 'team',
+      kind: 'deployment',
       account: { cloud: 'linode', id: 'E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B' },
       host: null,
       status: 'connected',
@@ -166,8 +172,6 @@ describe('Create Stack on a version of a Registry module', () => {
         path: 'stack create',
         args: { sourceModule: RELEASE, slug: 'edge', connection: 'conn_1' },
       },
-      // The teams, read once the stack is answered, which name whose it is.
-      { cwd: HOME, path: 'team list', args: { limit: 500 } },
     ]);
     // The slug box asks as Create Stack's does; it proposes nothing, since
     // no directory names the stack.
@@ -187,22 +191,23 @@ describe('Create Stack on a version of a Registry module', () => {
     expect(t.progress).toEqual([{ title: TITLE, ended: true }]);
     expect(t.messages).toContainEqual({
       level: 'info',
-      text: 'Created stack edge in team platform',
+      text: 'Created stack edge in team platform (production)',
       buttons: [],
     });
     // Its tick is what reads the Stacks tree again.
     expect(t.ticks).toHaveLength(1);
   });
 
-  // The team is the CLI's to send when the create runs: one selected in a
-  // terminal while the prompts were open is the stack's. Catches a notice
-  // that names the team read before the prompts where the stack is
-  // another's.
-  test('its notice names the team of the stack the CLI answers, whatever team was selected when it began', async () => {
+  // The team and the environment are the CLI's to send when the create
+  // runs: one selected in a terminal while the prompts were open is the
+  // stack's. Catches a notice that names the team read before the prompts
+  // where the stack lies in another's deployment, and one that names the
+  // team alone where the team deploys to several environments.
+  test('its notice names the deployment of the stack the CLI answers, its team and its environment, whatever team was selected when it began', async () => {
     const t = setup(
       {
         'connection list': { documents: [CONNECTIONS] },
-        'stack create': { documents: [created('data')] },
+        'stack create': { documents: [created('data', 'staging')] },
       },
       { inputs: ['edge'], picks: ['conn_1'] },
     );
@@ -211,30 +216,11 @@ describe('Create Stack on a version of a Registry module', () => {
     expect(t.progress).toEqual([{ title: TITLE, ended: true }]);
     expect(t.messages).toContainEqual({
       level: 'info',
-      text: 'Created stack edge in team data',
+      text: 'Created stack edge in team data (staging)',
       buttons: [],
     });
-  });
-
-  // The stack is answered, and the read of the teams that follows it is
-  // refused, as when the sign-in ends between the two. Catches a create that
-  // asks nothing and shows nothing because the teams cannot be read, and a
-  // stack created with no notice of it because its team cannot be named.
-  test('teams that cannot be read stop no create: the notice says the stack was created, its team by its id', async () => {
-    const t = setup(
-      {
-        'team list': refused({ reason: 'unauthenticated', message: 'no credentials found' }),
-        'connection list': { documents: [CONNECTIONS] },
-        'stack create': { documents: [created('platform')] },
-      },
-      { inputs: ['edge'], picks: ['conn_1'] },
-    );
-    await t.create(EDGE);
-    await settled();
-    expect(t.boxes).toMatchObject([{ title: TITLE }]);
-    expect(t.messages).toEqual([
-      { level: 'info', text: 'Created stack edge in team team_platform', buttons: [] },
-    ]);
+    // The stack names its own deployment: no read follows its answer.
+    expect(t.commands.paths()).toEqual(['team current', 'connection list', 'stack create']);
   });
 
   // `lace team current` reads only the saved selection, so what it fails on
@@ -328,7 +314,7 @@ describe('Create Stack on a version of a Registry module', () => {
     ],
     [
       'unspecified',
-      'Not an org admin. A stack of a team is created naming its team: the `x-team-slug` header, or in the CLI the team `lace team use` selected or `--team`.',
+      "Not an org admin. A stack of a team's deployment is created naming its team, and its environment where the team has several deployments: the `x-team-slug` and `x-environment` headers, or in the CLI the team `lace team use` selected or `--team`, and the environment `lace environment use` selected or `--environment`.",
       [],
     ],
   ])('a refusal for %s says the CLI message and offers the ways out its reason names', async (reason, message, ways) => {

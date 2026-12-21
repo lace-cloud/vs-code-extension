@@ -8,7 +8,7 @@ import {
   unwireAction,
   wireAction,
 } from '../stack-wires';
-import { PLANNED_BY_RUNNER, stack, teamRef } from './stack-fixtures';
+import { deploymentRef, PLANNED_BY_RUNNER, stack } from './stack-fixtures';
 
 // An input as `registry describe` reads it.
 const declared = (name: string, over: Partial<DeclaredInput> = {}): DeclaredInput => ({
@@ -40,18 +40,18 @@ const dns: Stack = {
 
 // Where a wired input reads from, as the stack's document says it
 // (`wiredFrom`): the upstream `stk_z`, the stack `zone` of the team
-// `platform`, whose output the stack's team may read, unless `over` says
-// otherwise.
+// `platform`'s deployment in `production`, whose output the stack's
+// deployment may read, unless `over` says otherwise.
 const from = (over: Partial<Stack['wiredFrom'][string]> = {}): Stack['wiredFrom'][string] => ({
   stackId: 'stk_z',
   stackSlug: 'zone',
   stackName: 'Zone',
-  team: teamRef('platform'),
+  deployment: deploymentRef('platform'),
   readable: true,
   ...over,
 });
 // An upstream whose record no longer exists, as the document names it.
-const GONE = { stackSlug: null, stackName: null, team: null, readable: false };
+const GONE = { stackSlug: null, stackName: null, deployment: null, readable: false };
 
 describe('the inputs of a stack made from a module version', () => {
   // Catches a declared input dropped, the version's order lost, or a wire
@@ -103,12 +103,12 @@ describe('the inputs of a stack made from a module version', () => {
     );
     expect(look).toEqual({
       label: 'zone_id',
-      description: 'wired to platform/zone.zone_id',
+      description: 'wired to platform/zone.zone_id (production)',
       tooltip: [
         'Input: zone_id',
         'Type: string',
         'The zone the records are in',
-        'Wired to platform/zone.zone_id',
+        'Wired to platform/zone.zone_id (production)',
       ].join('\n'),
       icon: 'plug',
       contextValue: 'laceInput wired',
@@ -128,17 +128,27 @@ describe('the inputs of a stack made from a module version', () => {
 
   // The forms `lace stack describe` prints a wire in under Inputs, from
   // where the stack's document says each input reads. Catches a wire to
-  // another team's stack named without its team, a stack of no team named
-  // with one, an output the team may no longer read not said so (its plan is
-  // refused), and an upstream whose record is gone called unshared or named
-  // by a slug it no longer has.
+  // another deployment's stack named without its team or its environment, so
+  // a team's stacks of one slug in two environments read alike; an
+  // administration stack named with a deployment; an output the deployment
+  // may no longer read not said so (its plan is refused); and an upstream
+  // whose record is gone called unshared or named by a slug it no longer has.
   test.each([
-    ['a stack of a team', from(), 'wired to platform/zone.zone_id'],
-    ["a stack of no team, the organization's own", from({ team: null }), 'wired to zone.zone_id'],
+    ["a stack of a team's deployment", from(), 'wired to platform/zone.zone_id (production)'],
     [
-      "an output the stack's team may not read",
+      'a stack of the same team in another environment',
+      from({ deployment: deploymentRef('platform', 'staging') }),
+      'wired to platform/zone.zone_id (staging)',
+    ],
+    [
+      'an administration stack, in no deployment',
+      from({ deployment: null }),
+      'wired to zone.zone_id',
+    ],
+    [
+      "an output the stack's deployment may not read",
       from({ readable: false }),
-      'wired to platform/zone.zone_id (not shared with this team)',
+      'wired to platform/zone.zone_id (production) (not shared with this deployment)',
     ],
     [
       'a stack that no longer exists',
@@ -181,10 +191,12 @@ describe('the inputs of a stack made from a module version', () => {
       pending,
     );
     expect(wired).toMatchObject({
-      description: 'wired to platform/zone.zone_id, not applied yet',
+      description: 'wired to platform/zone.zone_id (production), not applied yet',
       contextValue: 'laceInput wired',
     });
-    expect(wired.tooltip.split('\n')).toContain('Wired to platform/zone.zone_id, not applied yet');
+    expect(wired.tooltip.split('\n')).toContain(
+      'Wired to platform/zone.zone_id (production), not applied yet',
+    );
     const set = inputLook({ name: 'ttl', declared: declared('ttl') }, pending);
     expect(set).toMatchObject({
       description: 'set on the stack, not applied yet',
@@ -221,7 +233,7 @@ describe('the inputs of a stack made from a module version', () => {
       { ...dns, wiredFrom: { legacy: from() } },
     );
     expect(legacy.description).toBe(
-      'wired to platform/zone.old · not declared by acme/dns/cloudflare v1.2.0',
+      'wired to platform/zone.old (production) · not declared by acme/dns/cloudflare v1.2.0',
     );
     expect(inputsLook(dns).tooltip).toBe(
       'The inputs acme/dns/cloudflare v1.2.0 declares, and those the stack wires or has not applied yet',
