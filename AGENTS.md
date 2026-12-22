@@ -71,17 +71,17 @@ each other: every contributed command, view and tool is one a feature registers,
 | When a canvas saves, the canvas's saving claim (`claimSaving`) and the rule for edits a closed tab declined (by working digest) | `autosave/autosave-policy.ts`, from `files.autoSave` | the root sessions (flush before close), the canvas panels |
 | How an engine refusal and an unsuccessful apply are worded in a notice | `engine/refusal.ts` | save, discard and placement failures |
 | What reaches Problems | the package's report fold, read by `diagnostics/problems.ts` | the Problems panel |
-| Whether the developer is signed in, organization, team, environment; the environments the selected team's deployments are in | the CLI (`whoami`, `org current`, `team current`, `environment current`; `team list`, each team's `deployments`) | the account, the views |
+| Whether the developer is signed in, organization, team, environment; the environments the selected team's deployments are in, and which the developer may act in | the CLI (`whoami`, `org current`, `team current`, `environment current`; `team list`, each team's `deployments` with its `reader.mayAct`) | the account, the views |
 | When the account changed: a change this window makes, or a read that differs from the last one, whoever asked for the read (a focus, an ended `lace` command line, a view's refresh) | `account/account.ts` (`createAccount`, `onDidChange`, `refreshWith`) | the status bar, the registry view, the Stacks tree |
 | Which CLI command a `lace` command line that ended in an integrated terminal ran | `vscode/lace-command-lines.ts` (`onDidEndLaceCommand`) | the account, the Stacks tree |
-| What the window does for each offer a notice makes; sign-in and the picks an offer opens saying their own failure, as the palette's commands do, since a notice's caller only logs a rejection | `features.ts` (`windowOffers`), over `account/account.ts` (`sayingFailure`) | every notice that offers |
-| The way out a failure names | `vscode/offers.ts`, by the failure's `reason`; the package actions that answer it, by their `answers` (`engine/runner-host.ts`) | every notice of a failed command |
+| What the window does for each offer a notice makes (Select Environment among them); sign-in and the picks an offer opens saying their own failure, as the palette's commands do, since a notice's caller only logs a rejection | `features.ts` (`windowOffers`), over `account/account.ts` (`sayingFailure`) | every notice that offers |
+| The way out a failure names | `vscode/offers.ts`, by the failure's `reason`, and by the API's code (`apiCode`) for a failure the API decided (`environment_required` and `environment_has_no_deployment` offer Select Environment); the package actions that answer it, by their `answers` (`engine/runner-host.ts`) | every notice of a failed command |
 | A slug-bearing row's slug beside its name: the slug only where it differs from the name, in its one-line description (then its markers, joined with ' · ') and in a tooltip's name (`Name (slug)`) | `vscode/slug-beside.ts` (`rowDescription`, `nameWithSlug`) | the organization, team, environment and stack picks, the Stacks tree's stack rows |
 | What a settled apply says and offers | `stacks/stack-rows.ts` (`outcomeNotice`) | the Stacks tree's apply |
 | Where a cloud connection reaches, in the clouds' own words: the account it is in, by what its cloud calls one (`@lace-cloud/ui/format`'s `accountNoun`) and its id, and the account hosting a cluster, as the CLI's `account` and `host` name them | `vscode/connection-words.ts` (`connectionWords`) | the connection prompt, the Stacks tree's stack rows, the stack pick |
 | Which stacks are made from a Registry module's version (`fromModuleVersion`, by the stack's source), and how such a release is named: the module's address and the version as the Registry writes it, the source's `registryVersion` (`releaseWords`); the stack a run names, with who plans it (`stackRef`) | `stacks/stack-rows.ts` | the Stacks tree, the stack pick, Wire and Unwire |
 | The inputs of a stack made from a Registry module's version, what an input row says, and Wire and Unwire on them: their `stack update` bindings and runs; every stack `stack list` lists, every page of it (`listedStacks`) | `stacks/stack-wires.ts` (`stackWires`, `stackInputs`, `inputLook`) | the Stacks tree |
-| Whose a stack is, in Lace's words: the deployment it lies in, by its team's slug and its environment's name as the stack's document names them (`teamSlug`, `environment`), or the API's words for an administration stack, the organization's own (`ownerWords`); the team a command sends now (`selectedTeam`), whose stack `stack create` makes with it (`createsWords`) and what Create Stack says with none selected; every page of a list, 500 a page as the CLI's own read of the teams asks, failing where a page says more follow and names no cursor (`everyPage`) | `stacks/stack-owner.ts` | the Stacks tree, the stack pick, Wire, Create Stack, Create Stack on a version |
+| Whose a stack is, in Lace's words: the deployment it lies in, by its team's slug and its environment's name as the stack's document names them (`teamSlug`, `environment`), or the API's words for an administration stack, the organization's own (`ownerWords`); the team a command sends now (`selectedTeam`), whose stack `stack create` makes with it (`createsWords`) and what Create Stack says with none selected; every page of a list, 500 a page as the CLI's own read of the teams asks, failing where a page says more follow and names no cursor (`everyPage`) | `stacks/stack-owner.ts` | the Stacks tree, the stack pick, Wire, Create Stack, Create Stack on a version; the account's reads of `team list` (`everyPage`) |
 | Create Stack on a Registry module's version: its `stack create` binding and run | `stacks/stack-from-version.ts` (`stackFromVersion`) | the registry sidebar, module detail |
 | Which stack of a root a stack command no row names acts on | `stacks/stack-pick.ts` (`pickStack`) | the palette's Preview, Apply and Scan; Import Existing Resources |
 | Import Existing Resources on a root | `stacks/import-resources.ts` (`resourceImporter`) | the canvas's source-refused banner, the palette |
@@ -590,21 +590,26 @@ created in the portal, with Open Portal on the page `team list` names (`createUr
 organization is saved still announces the saved organization.
 
 A team holds at most one deployment in each environment, and `team list` names each team's deployments, each by its
-environment (`deployments`). A team picked whose deployments are in more than one environment goes on to the
-environment pick, with the same `--org`, once the team is saved; one with a single deployment or none is saved with no
-environment pick. Select Environment (`lace.selectEnvironment`) reads the selected team's deployments from `team
-list` and lists their environments, beside **No environment** (described "commands name no environment", and marked
-current while none is selected), which runs `environment clear`; an environment picked runs `environment use`. It
-offers a pick while the team's deployments are in more than one environment, or while its one deployment is in another
-environment than the one saved, which every command of the team would be refused in. Otherwise it saves nothing and
-says why: no team selected, a team the list does not name, a team with no deployment yet (an org admin makes one in
-the portal), or a team with one deployment, named by its environment, which commands act in. Each pick says so when
-`LACE_ORGANIZATION`, `LACE_TEAM` or `LACE_ENVIRONMENT` sets what it saves: the saved choice applies once that variable
-is unset.
+environment and whether the developer may act in it (`deployments`, `reader.mayAct`); every page of `team list` is
+read (`everyPage`), for the team pick, Select Environment and the status bar alike. The environment pick offers a
+choice while the team's deployments are in more than one environment, or while its one deployment is in another
+environment than the one `environment current` reports, which every command of the team would be refused in
+(`offersChoice`). A team picked goes on to the environment pick, with the same `--org`, wherever it offers a choice:
+one whose deployments are in more than one environment opens it as the team is saved; any other is asked once the
+team is saved and `environment current` read, since `team use` keeps the saved environment. Select Environment
+(`lace.selectEnvironment`) reads the selected team's deployments from `team list` and lists the environments of those
+the developer may act in, as the API's `environment_required` refusal offers them, beside **No environment**
+(described "commands name no environment", and marked current while none is selected), which runs `environment
+clear`; an environment picked runs `environment use`. With no team selected and an environment saved, it offers **No
+environment** alone. Otherwise it saves nothing and says why: no team selected, a team the list does not name, a team
+with no deployment yet (an org admin makes one in the portal), or a team with one deployment, named by its environment,
+which commands act in. Each pick says so when `LACE_ORGANIZATION`, `LACE_TEAM` or `LACE_ENVIRONMENT` sets what it
+saves, naming the variable alone, as `environment current`'s help names its source: the saved choice applies once that
+variable is unset.
 
 The status bar item shows the selection: `<organization> · <team> · <environment>` once each is chosen; the
 organization alone while no team is selected, when its tooltip's team line says `No team selected: commands act in
-organization "<slug>"`; `<organization> · <team>` while the team has one deployment, the deployment its tooltip names
+organization "<slug>"`, and `<organization> · environment <environment>` while an environment is saved with it; `<organization> · <team>` while the team has one deployment, the deployment its tooltip names
 by its environment; and `<organization> · <team> · choose an environment` while the team's deployments are in more
 than one environment and none is selected. It reads the selection, then the selected team's deployments from `team
 list` beside it; a list that cannot be read (signed out) leaves the selection shown alone, and only the newest read

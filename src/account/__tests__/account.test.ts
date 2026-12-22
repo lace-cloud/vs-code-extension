@@ -32,30 +32,20 @@ const ORGS = {
     { slug: 'globex', name: 'Globex', role: 'member' },
   ],
 };
-// A deployment of the team `team` in `environment`, as `lace team list` names
-// each of a team's deployments.
-const deployment = (team: string, environment: string) => ({
-  id: `dep_${team}_${environment}`,
-  teamId: `team_${team}`,
-  teamSlug: team,
-  teamName: team,
-  environmentId: `env_${environment}`,
+// A deployment in `environment`, as `lace team list` names each of a team's
+// deployments: by its environment, and whether the developer may act in it,
+// which they may unless `mayAct` says otherwise.
+const deployment = (environment: string, mayAct = true) => ({
   environment,
+  reader: { mayAct },
 });
 // A team as `lace team list` lists it, with a deployment in each of
 // `environments`: one, in production, unless they are named.
 const team = (slug: string, environments: readonly string[] = ['production']) => ({
-  id: `team_${slug}`,
-  orgId: 'org_1',
   name: slug[0].toUpperCase() + slug.slice(1),
   slug,
   description: '',
-  createdBy: { kind: 'user' as const, id: 'usr_1', name: null },
-  createdAt: '2026-09-01T00:00:00Z',
-  updatedAt: '2026-09-01T00:00:00Z',
-  role: 'member',
-  memberCount: 1,
-  deployments: environments.map((environment) => deployment(slug, environment)),
+  deployments: environments.map((environment) => deployment(environment)),
 });
 const TEAM_CREATE_URL = 'https://portal/o/globex/teams/new';
 const teams = (...slugs: string[]) => ({
@@ -69,6 +59,14 @@ const current = (slug: string | null, source: 'config' | 'env' = 'config'): Curr
   slug === null ? { slug: null, source: null } : { slug, source };
 
 const SIGNED_OUT = refused({ reason: 'unauthenticated', message: 'no credentials found' });
+
+// The selection `org use`, `team use`, `team clear`, `environment use` and
+// `environment clear` leave saved in `organization`.
+const saved = (organization: string, team: string | null, environment: string | null = null) => ({
+  organization,
+  team,
+  environment,
+});
 
 // The account a developer signed in as `usr_1` with `acme` selected has:
 // scripts the test changes as a terminal would.
@@ -138,10 +136,11 @@ describe('selecting the organization', () => {
       {
         'org list': { documents: [ORGS] },
         'org current': { documents: [current('acme')] },
-        'org use': { documents: [{ organization: 'globex', team: null }] },
+        'org use': { documents: [saved('globex', null)] },
         'team list': { documents: [teams('platform', 'data')] },
         'team current': { documents: [current(null)] },
-        'team use': { documents: [{ organization: 'globex', team: 'data' }] },
+        'team use': { documents: [saved('globex', 'data')] },
+        'environment current': { documents: [current(null)] },
       },
       ['globex', 'data'],
     );
@@ -164,7 +163,7 @@ describe('selecting the organization', () => {
         .filter((c) => c.path.startsWith('team '))
         .map((c) => [c.path, c.args]),
     ).toEqual([
-      ['team list', { org: 'globex' }],
+      ['team list', { org: 'globex', limit: 500 }],
       ['team current', { org: 'globex' }],
       ['team use', { team: 'data', org: 'globex' }],
     ]);
@@ -190,7 +189,7 @@ describe('selecting the organization', () => {
           ],
         },
         'org current': { documents: [current('raji')] },
-        'org use': { documents: [{ organization: 'new-qxf2-qa', team: null }] },
+        'org use': { documents: [saved('new-qxf2-qa', null)] },
         'team list': {
           documents: [
             {
@@ -200,7 +199,8 @@ describe('selecting the organization', () => {
           ],
         },
         'team current': { documents: [current('new-delhi-qa')] },
-        'team use': { documents: [{ organization: 'new-qxf2-qa', team: 'new-delhi-qa' }] },
+        'team use': { documents: [saved('new-qxf2-qa', 'new-delhi-qa')] },
+        'environment current': { documents: [current(null)] },
       },
       ['new-qxf2-qa', 'new-delhi-qa'],
     );
@@ -248,7 +248,8 @@ describe('selecting the organization', () => {
         'org use': { held: true },
         'team list': { documents: [teams('platform', 'data')] },
         'team current': { documents: [current(null)] },
-        'team use': { documents: [{ organization: 'globex', team: 'data' }] },
+        'team use': { documents: [saved('globex', 'data')] },
+        'environment current': { documents: [current(null)] },
       },
       ['globex', 'data'],
     );
@@ -264,7 +265,7 @@ describe('selecting the organization', () => {
     });
     expect(since().map((c) => c.path)).toEqual(['org list', 'org current', 'org use']);
 
-    commands.held[0].finish([{ organization: 'globex', team: null }]);
+    commands.held[0].finish([saved('globex', null)]);
     await selecting;
     expect(picks[1].items.map((item) => item.label)).toEqual(['Platform', 'Data', 'No team']);
     expect(since().map((c) => c.path)).toEqual([
@@ -274,6 +275,7 @@ describe('selecting the organization', () => {
       'team list',
       'team current',
       'team use',
+      'environment current',
     ]);
     expect(changed).toHaveBeenCalledTimes(1);
   });
@@ -290,7 +292,7 @@ describe('selecting the organization', () => {
     const selecting = account.selectOrganization();
     await settled();
     picks[1].dismiss();
-    commands.held[0].finish([{ organization: 'globex', team: null }]);
+    commands.held[0].finish([saved('globex', null)]);
     await selecting;
     expect(commands.paths()).not.toContain('team use');
     expect(changed).toHaveBeenCalledTimes(1);
@@ -318,7 +320,7 @@ describe('selecting the organization', () => {
     });
     await account.selectOrganization();
     expect(picks[0].placeholder).toBe(
-      "LACE_ORGANIZATION in the Lace engine's environment sets the organization; the choice made here is saved and applies once that variable is unset",
+      'LACE_ORGANIZATION sets the organization; the choice made here is saved and applies once that variable is unset',
     );
   });
 
@@ -352,15 +354,17 @@ describe('selecting the team', () => {
       {
         'team list': { documents: [teams('platform', 'data')] },
         'team current': { documents: [current('platform')] },
-        'team use': { documents: [{ organization: 'acme', team: 'data' }] },
+        'team use': { documents: [saved('acme', 'data')] },
+        'environment current': { documents: [current(null)] },
       },
       ['data'],
     );
     await account.selectTeam();
     expect(since().map((c) => [c.path, c.args])).toEqual([
-      ['team list', {}],
+      ['team list', { limit: 500 }],
       ['team current', {}],
       ['team use', { team: 'data' }],
+      ['environment current', {}],
     ]);
   });
 
@@ -372,7 +376,7 @@ describe('selecting the team', () => {
       {
         'team list': { documents: [teams('platform', 'data')] },
         'team current': { documents: [current('platform')] },
-        'team clear': { documents: [{ organization: 'acme', team: null }] },
+        'team clear': { documents: [saved('acme', null)] },
       },
       ['No team'],
     );
@@ -383,7 +387,7 @@ describe('selecting the team', () => {
       { label: 'No team', description: 'commands act in the organization' },
     ]);
     expect(since().map((c) => [c.path, c.args])).toEqual([
-      ['team list', {}],
+      ['team list', { limit: 500 }],
       ['team current', {}],
       ['team clear', {}],
     ]);
@@ -409,10 +413,10 @@ describe('selecting the team', () => {
       {
         'org list': { documents: [ORGS] },
         'org current': { documents: [current('acme')] },
-        'org use': { documents: [{ organization: 'globex', team: null }] },
+        'org use': { documents: [saved('globex', null)] },
         'team list': { documents: [teams('platform', 'data')] },
         'team current': { documents: [current(null)] },
-        'team clear': { documents: [{ organization: 'globex', team: null }] },
+        'team clear': { documents: [saved('globex', null)] },
       },
       ['globex', 'No team'],
     );
@@ -432,7 +436,7 @@ describe('selecting the team', () => {
     commands.held[0].finish([teams('platform', 'data')]);
     await settled();
     expect(picks[0].placeholder).toBe(
-      "LACE_TEAM in the Lace engine's environment sets the team; the choice made here is saved and applies once that variable is unset",
+      'LACE_TEAM sets the team; the choice made here is saved and applies once that variable is unset',
     );
     picks[0].dismiss();
     await selecting;
@@ -485,7 +489,7 @@ describe('selecting the environment', () => {
         'team current': { documents: [current('platform')] },
         'environment current': { documents: [current('production')] },
         'environment use': {
-          documents: [{ organization: 'acme', team: 'platform', environment: 'staging' }],
+          documents: [saved('acme', 'platform', 'staging')],
         },
       },
       ['staging'],
@@ -498,7 +502,7 @@ describe('selecting the environment', () => {
     ]);
     expect(picks[0].placeholder).toBe('Select a Lace environment');
     expect(since().map((c) => [c.path, c.args])).toEqual([
-      ['team list', {}],
+      ['team list', { limit: 500 }],
       ['team current', {}],
       ['environment current', {}],
       ['environment use', { environment: 'staging' }],
@@ -514,7 +518,7 @@ describe('selecting the environment', () => {
         'team list': { documents: [PLACED] },
         'team current': { documents: [current('platform')] },
         'environment current': { documents: [current(null)] },
-        'environment clear': { documents: [{ organization: 'acme', team: 'platform' }] },
+        'environment clear': { documents: [saved('acme', 'platform')] },
       },
       ['No environment'],
     );
@@ -561,7 +565,7 @@ describe('selecting the environment', () => {
   // deployment in it.
   test.each([
     [
-      'no team selected',
+      'no team and no environment selected',
       current(null),
       "No team is selected. An environment is chosen among the selected team's deployments: select a team first.",
     ],
@@ -591,8 +595,9 @@ describe('selecting the environment', () => {
   });
 
   // Catches a pick that saves an environment as if it applied while
-  // LACE_ENVIRONMENT decides, and one that names another variable.
-  test('with the environment set by the engine, the pick says so', async () => {
+  // LACE_ENVIRONMENT decides, one that names another variable, and one that
+  // calls the engine's process environment an environment beside Lace's.
+  test('with the environment set by its variable, the pick says so, naming the variable alone', async () => {
     const { account, picks } = await setup({
       'team list': { documents: [PLACED] },
       'team current': { documents: [current('platform')] },
@@ -600,7 +605,7 @@ describe('selecting the environment', () => {
     });
     await account.selectEnvironment();
     expect(picks[0].placeholder).toBe(
-      "LACE_ENVIRONMENT in the Lace engine's environment sets the environment; the choice made here is saved and applies once that variable is unset",
+      'LACE_ENVIRONMENT sets the environment; the choice made here is saved and applies once that variable is unset',
     );
   });
 
@@ -613,13 +618,13 @@ describe('selecting the environment', () => {
       {
         'org list': { documents: [ORGS] },
         'org current': { documents: [current('acme')] },
-        'org use': { documents: [{ organization: 'globex', team: null }] },
+        'org use': { documents: [saved('globex', null)] },
         'team list': { documents: [PLACED] },
         'team current': { documents: [current(null)] },
-        'team use': { documents: [{ organization: 'globex', team: 'platform' }] },
+        'team use': { documents: [saved('globex', 'platform')] },
         'environment current': { documents: [current(null)] },
         'environment use': {
-          documents: [{ organization: 'globex', team: 'platform', environment: 'staging' }],
+          documents: [saved('globex', 'platform', 'staging')],
         },
       },
       ['globex', 'platform', 'staging'],
@@ -635,7 +640,7 @@ describe('selecting the environment', () => {
         .filter((c) => c.path.startsWith('team ') || c.path.startsWith('environment '))
         .map((c) => [c.path, c.args]),
     ).toEqual([
-      ['team list', { org: 'globex' }],
+      ['team list', { org: 'globex', limit: 500 }],
       ['team current', { org: 'globex' }],
       ['team use', { team: 'platform', org: 'globex' }],
       ['environment current', { org: 'globex' }],
@@ -644,20 +649,92 @@ describe('selecting the environment', () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
+  // The CLI's `team use` keeps the saved environment. Catches a team whose
+  // one deployment is in staging saved while production stays saved, after
+  // which the status bar names production and every command of the team is
+  // refused, with no pick to leave it.
+  test('a team whose one deployment is in another environment than the one saved goes on to the environment pick, offering its environment and No environment', async () => {
+    const { account, changed, picks, since } = await setup(
+      {
+        'team list': {
+          documents: [{ ...PLACED, items: [...PLACED.items, team('edge', ['staging'])] }],
+        },
+        'team current': { documents: [current('platform')] },
+        'team use': { documents: [saved('acme', 'edge', 'production')] },
+        'environment current': { documents: [current('production')] },
+        'environment use': { documents: [saved('acme', 'edge', 'staging')] },
+      },
+      ['edge', 'staging'],
+    );
+    await account.selectTeam();
+    expect(picks[1].items.map((item) => item.label)).toEqual(['staging', 'No environment']);
+    expect(since().map((c) => [c.path, c.args])).toEqual([
+      ['team list', { limit: 500 }],
+      ['team current', {}],
+      ['team use', { team: 'edge' }],
+      ['environment current', {}],
+      ['environment use', { environment: 'staging' }],
+    ]);
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  // The API's `environment_required` refusal offers only the environments
+  // of the team's deployments the caller may act in. Catches a pick that
+  // offers an environment every command of the team is refused in.
+  test("offers only the environments of the team's deployments the developer may act in", async () => {
+    const guarded = {
+      ...team('platform'),
+      deployments: [deployment('production', false), deployment('staging'), deployment('qa')],
+    };
+    const { account, picks } = await setup({
+      'team list': { documents: [{ ...PLACED, items: [guarded] }] },
+      'team current': { documents: [current('platform')] },
+      'environment current': { documents: [current(null)] },
+    });
+    await account.selectEnvironment();
+    expect(picks[0].items.map((item) => item.label)).toEqual(['staging', 'qa', 'No environment']);
+  });
+
+  // Catches an environment saved with no team selected that the pick only
+  // tells to select a team, so it cannot be cleared from the window.
+  test('with no team selected and an environment saved, offers No environment alone, which clears it with environment clear', async () => {
+    const { account, changed, picks, since } = await setup(
+      {
+        'team list': { documents: [PLACED] },
+        'team current': { documents: [current(null)] },
+        'environment current': { documents: [current('production')] },
+        'environment clear': { documents: [saved('acme', null)] },
+      },
+      ['No environment'],
+    );
+    await account.selectEnvironment();
+    expect(picks[0].items.map(({ label, description }) => ({ label, description }))).toEqual([
+      { label: 'No environment', description: 'commands name no environment' },
+    ]);
+    expect(since().at(-1)).toMatchObject({ path: 'environment clear', args: {} });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
   // Catches an environment pick opened for a team whose one deployment is
-  // the one commands act in.
+  // in the environment commands name, the one they act in.
   test('a team with one deployment is saved with no environment pick', async () => {
     const { account, picks, since } = await setup(
       {
         'team list': { documents: [PLACED] },
         'team current': { documents: [current('platform')] },
-        'team use': { documents: [{ organization: 'acme', team: 'data' }] },
+        'team use': { documents: [saved('acme', 'data')] },
+        'environment current': { documents: [current('production')] },
       },
       ['data'],
     );
     await account.selectTeam();
     expect(picks).toHaveLength(1);
-    expect(since().map((c) => c.path)).toEqual(['team list', 'team current', 'team use']);
+    expect(since().map((c) => c.path)).toEqual([
+      'team list',
+      'team current',
+      'team use',
+      'environment current',
+    ]);
   });
 
   // Catches a team pick whose environment pick, dismissed, leaves the saved
@@ -667,7 +744,7 @@ describe('selecting the environment', () => {
       {
         'team list': { documents: [PLACED] },
         'team current': { documents: [current('data')] },
-        'team use': { documents: [{ organization: 'acme', team: 'platform' }] },
+        'team use': { documents: [saved('acme', 'platform')] },
         'environment current': { documents: [current(null)] },
       },
       ['platform'],
@@ -680,6 +757,55 @@ describe('selecting the environment', () => {
       'environment current',
     ]);
     expect(changed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the teams past the first page', () => {
+  // `lace team list` read a page at a time: the first page names the cursor
+  // of the second, where the team `data` lies, with deployments in
+  // production and staging.
+  const FIRST = { ...teams('platform'), nextCursor: 'c2', hasMore: true };
+  const SECOND = { ...teams(), items: [team('data', ['production', 'staging'])] };
+  const paged = (args: Record<string, unknown>): Script => ({
+    documents: [args.cursor === 'c2' ? SECOND : FIRST],
+  });
+
+  // Catches a team pick that offers only the teams of the first page.
+  test('the team pick lists the teams of every page', async () => {
+    const { account, picks, since } = await setup({
+      'team list': paged,
+      'team current': { documents: [current('platform')] },
+    });
+    await account.selectTeam();
+    expect(picks[0].items.map((item) => item.label)).toEqual(['Platform', 'Data', 'No team']);
+    expect(since().filter((c) => c.path === 'team list').map((c) => c.args)).toEqual([
+      { limit: 500 },
+      { limit: 500, cursor: 'c2' },
+    ]);
+  });
+
+  // Catches a team past the first page that Select Environment calls one
+  // the developer cannot see, and a status bar that never asks for its
+  // environment.
+  test("Select Environment and the status bar read the selected team's deployments past the first page", async () => {
+    const scripts: Scripts = {
+      ...signedIn(),
+      'team current': { documents: [current('data')] },
+      'team list': paged,
+    };
+    const { account, commands, picks } = await setup(scripts);
+    const { status, controls } = statusBarOver(account, commands.commands);
+    await settled();
+    expect(status.text).toBe('$(organization) acme · data · choose an environment');
+    expect(status.command).toBe(SELECT_ENVIRONMENT);
+
+    await account.selectEnvironment();
+    expect(picks[0].items.map((item) => item.label)).toEqual([
+      'production',
+      'staging',
+      'No environment',
+    ]);
+    controls.dispose();
   });
 });
 
@@ -872,13 +998,16 @@ const scriptsWith = (organization: unknown): Scripts => ({
   whoami: { documents: [signedInAs('usr_1')] },
   'org list': { documents: [ORGS] },
   'org current': { documents: [organization] },
-  'org use': { documents: [{ organization: 'acme', team: null }] },
+  'org use': { documents: [saved('acme', null)] },
   'team list': { documents: [teams()] },
   'team current': { documents: [current(null)] },
   'environment current': { documents: [current(null)] },
 });
 
 describe('the status bar', () => {
+  // Catches a source that calls the engine's process environment an
+  // environment beside Lace's, where the variable alone names it, as `lace
+  // team current` does.
   test('names the selection and where it came from', () => {
     expect(
       selectionStatus({
@@ -890,7 +1019,7 @@ describe('the status bar', () => {
       text: '$(organization) acme · platform · staging',
       tooltip: [
         'Organization: acme (saved by lace org use, lace team use or lace environment use)',
-        "Team: platform (set by LACE_TEAM in the Lace engine's environment)",
+        'Team: platform (set by LACE_TEAM)',
         'Environment: staging (saved by lace environment use)',
       ].join('\n'),
       selects: 'team',
@@ -926,6 +1055,18 @@ describe('the status bar', () => {
       ].join('\n'),
       selects: 'team',
     });
+  });
+
+  // Catches an environment saved with no team selected drawn where the team
+  // goes, where it reads as a team.
+  test('with no team selected and an environment saved, calls the environment an environment', () => {
+    expect(
+      selectionStatus({
+        organization: current('acme'),
+        team: current(null),
+        environment: current('production'),
+      }).text,
+    ).toBe('$(organization) acme · environment production');
   });
 
   // Catches a status that says nothing while a team's deployments are in
@@ -1070,7 +1211,7 @@ describe("the status bar over the team's deployments", () => {
       'team list': { documents: [PLACED] },
       'environment current': { documents: [current(null)] },
       'environment use': {
-        documents: [{ organization: 'acme', team: 'platform', environment: 'staging' }],
+        documents: [saved('acme', 'platform', 'staging')],
       },
     };
     const { account, commands } = await setup(scripts, ['staging']);
@@ -1369,6 +1510,7 @@ describe('an account command that fails', () => {
       signIn: vi.fn(),
       selectOrganization: vi.fn(),
       selectTeam: vi.fn(),
+      selectEnvironment: vi.fn(),
       validate: vi.fn(),
       openPortal: vi.fn(),
       install: vi.fn(),
@@ -1399,10 +1541,12 @@ describe('an account command that fails', () => {
   test.each([
     ['Select Team', 'team list', { kind: 'selectTeam' }],
     ['Select Organization', 'org list', { kind: 'selectOrganization' }],
+    ['Select Environment', 'team list', { kind: 'selectEnvironment' }],
   ] as const)("the window's %s offer says a refused %s with Sign In, and does not reject", async (_offer, list, offer) => {
     const { account, api } = await setup({
       'org current': { documents: [current('acme')] },
       'team current': { documents: [current('platform')] },
+      'environment current': { documents: [current(null)] },
       [list]: refused({ reason: 'unauthenticated', message: 'no credentials' }),
     } as never);
     const offers = windowOffers(api as never, account);

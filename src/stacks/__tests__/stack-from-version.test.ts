@@ -105,6 +105,7 @@ function setup(
     signIn: vi.fn(),
     selectOrganization: vi.fn(),
     selectTeam: vi.fn(),
+    selectEnvironment: vi.fn(),
     openPortal: vi.fn(),
     install: vi.fn(),
     openRecord: vi.fn(),
@@ -328,5 +329,34 @@ describe('Create Stack on a version of a Registry module', () => {
     await t.create(EDGE);
     await settled();
     expect(t.messages).toEqual([{ level: 'error', text: message, buttons: ways }]);
+  });
+
+  // The API's refusals of the environment the create named, or did not name
+  // for a team with deployments in several, as the CLI ends on them: Lace's
+  // `unspecified` reason beside the API's code. Catches either said with no
+  // way out, where choosing the environment is it.
+  test.each([
+    [
+      'environment_required',
+      'team platform has a deployment in more than one environment: name the environment (production, staging)',
+    ],
+    [
+      'environment_has_no_deployment',
+      'Team platform has no deployment in environment qa. Its deployments are in production, staging.',
+    ],
+  ])('a create the API refuses %s offers Select Environment, which opens the environment pick', async (apiCode, message) => {
+    const t = setup(
+      {
+        'connection list': { documents: [CONNECTIONS] },
+        'stack create': refused({ reason: 'unspecified', message, apiCode }),
+      },
+      { inputs: ['edge'], picks: ['conn_1'], click: 'Select Environment' },
+    );
+    await t.create(EDGE);
+    await settled();
+    expect(t.messages).toEqual([
+      { level: 'error', text: message, buttons: ['Select Environment'] },
+    ]);
+    expect(t.offers.selectEnvironment).toHaveBeenCalledWith({ kind: 'selectEnvironment' });
   });
 });

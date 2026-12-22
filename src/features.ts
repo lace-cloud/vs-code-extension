@@ -81,7 +81,7 @@ export type Host = WindowBase & {
 // read fails, or an engine that cannot start, would show nothing.
 export function windowOffers(
   api: Pick<typeof vscode, 'window' | 'env' | 'Uri'>,
-  account: Pick<Account, 'signIn' | 'selectOrganization' | 'selectTeam'>,
+  account: Pick<Account, 'signIn' | 'selectOrganization' | 'selectTeam' | 'selectEnvironment'>,
 ): OfferActions {
   const offers: OfferActions = {
     signIn: sayingFailure(
@@ -98,6 +98,11 @@ export function windowOffers(
       api,
       () => offers,
       () => account.selectTeam(),
+    ),
+    selectEnvironment: sayingFailure(
+      api,
+      () => offers,
+      () => account.selectEnvironment(),
     ),
     openPortal: ({ url }) => api.env.openExternal(api.Uri.parse(url)),
     install: ({ url }) => api.env.openExternal(api.Uri.parse(url)),

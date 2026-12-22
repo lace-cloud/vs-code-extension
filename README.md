@@ -271,16 +271,18 @@ deployment in each environment, and its commands act in one of them. **Lace: Sel
 organization and goes on to its team; **Lace: Select Team** picks a team of the current organization, or **No team**,
 the organization itself, which runs `lace team clear`: commands then act in the organization, so the Stacks view lists
 the stacks of every deployment you read, and its picks of a stack say whose each is. A team whose deployments are in
-more than one environment goes on to the environment. **Lace: Select Environment** picks among the environments of
-the selected team's deployments, or **No environment**, which runs `lace environment clear`; a team with one
-deployment has nothing to choose, and the command names that deployment's environment. **Create Stack** needs a team
+more than one environment goes on to the environment, and so does a team whose one deployment is in another
+environment than the one selected, which `lace team use` keeps. **Lace: Select Environment** picks among the
+environments of the selected team's deployments you may act in, or **No environment**, which runs `lace environment
+clear`; a team with one deployment has nothing to choose, and the command names that deployment's environment. With
+no team selected and an environment saved, it offers **No environment** alone. **Create Stack** needs a team
 selected: a stack of the organization is created with `lace stack create` in a terminal. For an organization with no
 team it offers **Open Portal** on the page that makes one. The status bar shows the selection: the organization, the
 team and the environment; the organization alone while no team is selected, when its tooltip says commands act in the
-organization; and "choose an environment" while the team's deployments are in more than one environment and none is
-selected. Clicking it selects an organization while none is selected, the environment while one is still to be
-chosen, and otherwise a team. When `LACE_ORGANIZATION`, `LACE_TEAM` or `LACE_ENVIRONMENT` is set in the engine's
-environment, that variable decides, and the pick says so.
+organization, with "environment" before an environment saved with it; and "choose an environment" while the team's
+deployments are in more than one environment and none is selected. Clicking it selects an organization while none is
+selected, the environment while one is still to be chosen, and otherwise a team. When `LACE_ORGANIZATION`,
+`LACE_TEAM` or `LACE_ENVIRONMENT` is set in the engine's environment, that variable decides, and the pick says so.
 
 A `lace login`, `lace logout`, `lace org use`, `lace team use`, `lace team clear`, `lace environment use` or `lace
 environment clear` run in VS Code's integrated terminal reaches the status

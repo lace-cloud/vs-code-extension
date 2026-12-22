@@ -94,22 +94,15 @@ export const organizationStack = (id: string, slug: string): Stack => ({
   environment: null,
 });
 
-// `lace team list` of an organization whose teams are `slugs`, each of id
-// `team_<slug>` with one deployment, in `production`, with the portal page
-// that creates a team.
+// `lace team list` of an organization whose teams are `slugs`, each with one
+// deployment, in `production`, which the developer may act in, on one page,
+// with the portal page that creates a team.
 export const teams = (...slugs: string[]): JsonOf<'team list'> => ({
   items: slugs.map((slug) => ({
-    id: `team_${slug}`,
     slug,
     name: slug[0].toUpperCase() + slug.slice(1),
-    orgId: 'org_1',
     description: '',
-    createdBy: { kind: 'user', id: 'usr_1', name: 'Pat Example' },
-    createdAt: '2026-09-01T00:00:00Z',
-    updatedAt: '2026-09-01T00:00:00Z',
-    role: 'admin',
-    memberCount: 3,
-    deployments: [deploymentRef(slug)],
+    deployments: [{ environment: 'production', reader: { mayAct: true } }],
   })),
   nextCursor: null,
   hasMore: false,
