@@ -50,6 +50,18 @@ export async function everyPage<T>(
   }
 }
 
+// Where `stack` lies, as `lace stack describe` and `lace stack create` print
+// its Team and Environment lines: its deployment's team by its slug, or, for
+// an administration stack, the API's words in the team's place; then the
+// environment, where it lies in one.
+export const placeLines = ({
+  teamSlug,
+  environment,
+}: Pick<Stack, 'teamSlug' | 'environment'>): string[] => [
+  `Team: ${teamSlug ?? STACK_NO_DEPLOYMENT_WORDS}`,
+  ...(environment === null ? [] : [`Environment: ${environment}`]),
+];
+
 // Whose `stack` is, as Lace's stack label names it beside the stack: its
 // deployment, by its team's slug and its environment's name
 // (`deploymentWords`, "platform (production)"); for an administration stack,
@@ -66,9 +78,8 @@ export function ownerWords(stack: Pick<Stack, 'teamSlug' | 'environment'>): stri
 export const selectedTeam = async (home: Pick<CommandsPort, 'invoke'>): Promise<string | null> =>
   (await commandDocument(home, 'team current', {})).slug;
 
-// Whose stack `lace stack create` makes with `team` selected, as its help
-// says it: a stack in the selected team's deployment. Given a deployment's
-// words (`ownerWords`), it names the deployment a created stack lies in.
+// Whose stack `lace stack create` makes with the team whose slug is `team`
+// selected, as its help says it: a stack in the selected team's deployment.
 export const createsWords = (team: string): string => `in team ${team}`;
 
 // What Create Stack on a module directory says with no team selected, where

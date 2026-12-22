@@ -192,7 +192,7 @@ describe('Create Stack on a version of a Registry module', () => {
     expect(t.progress).toEqual([{ title: TITLE, ended: true }]);
     expect(t.messages).toContainEqual({
       level: 'info',
-      text: 'Created stack edge in team platform (production)',
+      text: 'Created stack edge (Team: platform, Environment: production)',
       buttons: [],
     });
     // Its tick is what reads the Stacks tree again.
@@ -202,9 +202,11 @@ describe('Create Stack on a version of a Registry module', () => {
   // The team and the environment are the CLI's to send when the create
   // runs: one selected in a terminal while the prompts were open is the
   // stack's. Catches a notice that names the team read before the prompts
-  // where the stack lies in another's deployment, and one that names the
-  // team alone where the team deploys to several environments.
-  test('its notice names the deployment of the stack the CLI answers, its team and its environment, whatever team was selected when it began', async () => {
+  // where the stack lies in another's deployment, one that names the team
+  // alone where the team deploys to several environments, and one that calls
+  // the deployment a team, where `lace stack create` prints its Team and
+  // Environment lines.
+  test('its notice names where the stack the CLI answers lies, its team and its environment as stack create prints them, whatever team was selected when it began', async () => {
     const t = setup(
       {
         'connection list': { documents: [CONNECTIONS] },
@@ -217,7 +219,7 @@ describe('Create Stack on a version of a Registry module', () => {
     expect(t.progress).toEqual([{ title: TITLE, ended: true }]);
     expect(t.messages).toContainEqual({
       level: 'info',
-      text: 'Created stack edge in team data (staging)',
+      text: 'Created stack edge (Team: data, Environment: staging)',
       buttons: [],
     });
     // The stack names its own deployment: no read follows its answer.

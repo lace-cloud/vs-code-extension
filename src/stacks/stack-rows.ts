@@ -9,7 +9,6 @@ import {
   type JsonOf,
   type RunOutcome,
   type RunSlot,
-  STACK_NO_DEPLOYMENT_WORDS,
   type StackRef,
 } from '@lace-cloud/canvas/engine';
 import { deploymentWords, planLineText } from '@lace-cloud/ui/format';
@@ -20,7 +19,7 @@ import { connectionWords } from '../vscode/connection-words';
 import { type Offer, offersFor } from '../vscode/offers';
 import { nameWithSlug, rowDescription } from '../vscode/slug-beside';
 import { moduleRelease } from './stack-from-version';
-import { ownerWords } from './stack-owner';
+import { ownerWords, placeLines } from './stack-owner';
 
 export type Stack = JsonOf<'stack list'>['items'][number];
 export type Run = JsonOf<'run list'>['items'][number];
@@ -130,20 +129,12 @@ const connectionLine = ({ connection, connectionId }: Stack): string =>
 
 // Who a stack shares outputs with, one line a standing share, as `lace stack describe` lists
 // them under Shared with: the deployment by its team's slug and its environment
-// (`deploymentWords`), the outputs it may read and since when.
+// (`deploymentWords`: "search (staging)"), the outputs it may read and since when.
 const sharedLines = ({ sharedWith }: Stack): string[] =>
   sharedWith.map(
     ({ deployment, outputs, since }) =>
-      `Shared with team ${deploymentWords(deployment.teamSlug, deployment.environment)}: ${outputs.join(', ')}, since ${since}`,
+      `Shared with ${deploymentWords(deployment.teamSlug, deployment.environment)}: ${outputs.join(', ')}, since ${since}`,
   );
-
-// Where a stack lies, as `lace stack describe` prints its Team and Environment lines: its
-// deployment's team by its slug, or, for an administration stack, the API's words in the team's
-// place; then the environment, where it lies in one.
-const placeLines = ({ teamSlug, environment }: Stack): string[] => [
-  `Team: ${teamSlug ?? STACK_NO_DEPLOYMENT_WORDS}`,
-  ...(environment === null ? [] : [`Environment: ${environment}`]),
-];
 
 // A stack row: its name, and its slug where it differs, the deployment it lies in, whether it is
 // the stack picked for its module, the module release it is made from, where its connection

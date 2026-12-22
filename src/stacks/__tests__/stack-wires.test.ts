@@ -245,7 +245,7 @@ describe('Wire and Unwire', () => {
   // Catches a wire spelt as the CLI does not read it (`<input>=<stack>.<output>`),
   // or one that names the stack by anything but its id.
   test('are stack update with --wire <input>=<stack id>.<output> and --unwire <input>', () => {
-    const wire = wireAction(dns, 'zone_id', { id: 'stk_z', slug: 'zone' }, 'zone_id');
+    const wire = wireAction(dns, 'zone_id', stack('stk_z', 'zone'), 'zone_id');
     const unwire = unwireAction(dns, 'zone_id');
     for (const action of [wire, unwire]) {
       expect(action.binding).toMatchObject({ kind: 'command', path: 'stack update' });

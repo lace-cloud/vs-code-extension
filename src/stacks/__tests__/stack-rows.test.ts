@@ -251,7 +251,8 @@ describe("a stack row's look", () => {
   // The shares as `lace stack describe` lists them under Shared with.
   // Catches a stack that shares outputs with another deployment saying
   // nothing of it, a share named by its team alone where the team deploys to
-  // several environments, and a stack that shares none saying it shares.
+  // several environments, a deployment called a team, and a stack that
+  // shares none saying it shares.
   test('its tooltip says who it shares outputs with, each deployment by its team and environment with the outputs it may read and since when, where it shares any', () => {
     const shared: Stack = {
       ...named,
@@ -265,7 +266,7 @@ describe("a stack row's look", () => {
       ],
     };
     expect(stackLook(shared, false, null).tooltip.split('\n').at(-1)).toBe(
-      'Shared with team search (staging): api_address, region, since 2026-12-02T08:00:00Z',
+      'Shared with search (staging): api_address, region, since 2026-12-02T08:00:00Z',
     );
     const unshared = stackLook(named, false, null).tooltip.split('\n');
     expect(unshared.some((line) => line.startsWith('Shared with'))).toBe(false);

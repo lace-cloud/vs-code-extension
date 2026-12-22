@@ -15,9 +15,9 @@
 // lists and the connection prompt cannot: it says so before it asks
 // anything, naming the command that creates one and offering Select Team,
 // and runs nothing. It reads no directory, so it runs in the developer's
-// home. Its notice says the stack was created and the deployment it lies in,
-// as the stack the CLI answers names it (`ownerWords`), and its tick reads
-// the Stacks tree again, which lists the stack under From the Registry. A
+// home. Its notice says the stack was created and where it lies, as `lace
+// stack create` prints the stack it answers (`placeLines`), and its tick
+// reads the Stacks tree again, which lists the stack under From the Registry. A
 // read of its own that fails, or a run that rejects, is said as the window's
 // notices say a failure, with the ways out its reason names.
 import { type ActionContribution, defineCommand } from '@lace-cloud/canvas/engine';
@@ -28,7 +28,7 @@ import type { RunnerHost } from '../engine/runner-host';
 import { moduleKey, type PlacedModule } from '../protocol/registry-protocol';
 import { notice, type OfferActions, offersFor } from '../vscode/offers';
 import { type RunProgressApi, runUnderProgress } from '../vscode/run-progress';
-import { createsWords, noOrganizationStackOf, ownerWords, selectedTeam } from './stack-owner';
+import { createsWords, noOrganizationStackOf, placeLines, selectedTeam } from './stack-owner';
 
 // Makes a stack from a module at one of its versions.
 export type CreateStack = (module: PlacedModule) => Promise<void>;
@@ -39,14 +39,12 @@ export type CreateStack = (module: PlacedModule) => Promise<void>;
 export const moduleRelease = ({ author, name, system, version }: PlacedModule): string =>
   `module/${author}/${name}/${system}@${version}`;
 
-// Create Stack on `module` with `team` selected: `stack create` from its
-// release, the slug and the connection left to the runner's form. Its notice
-// names the deployment the stack the CLI answers lies in, by that stack's own
-// team and environment (`ownerWords`), whatever team was selected when the
-// run began. The document's type allows an administration stack, in no
-// deployment; no create this window sends is answered with one, since a
-// deployment's connection, the only kind its prompt offers, admits its
-// deployment's stacks alone, so that stack is said with no deployment.
+// Create Stack on `module` with the team whose slug is `team` selected:
+// `stack create` from its release, the slug and the connection left to the
+// runner's form. Its notice says where the stack the CLI answers lies, its
+// Team and Environment lines as `lace stack create` prints them
+// (`placeLines`), from that stack's own document, whatever team was selected
+// when the run began.
 export function stackFromVersionAction(module: PlacedModule, team: string): ActionContribution {
   const release = moduleRelease(module);
   return {
@@ -61,13 +59,11 @@ export function stackFromVersionAction(module: PlacedModule, team: string): Acti
       invalidates: true,
       result: {
         kind: 'notify',
-        consume: (rt, e) => {
-          const created = `Created stack ${e.slug}`;
+        consume: (rt, e) =>
           rt.ports.presenter.notify(
             'info',
-            e.deploymentId === null ? created : `${created} ${createsWords(ownerWords(e))}`,
-          );
-        },
+            `Created stack ${e.slug} (${placeLines(e).join(', ')})`,
+          ),
       },
     }),
   };

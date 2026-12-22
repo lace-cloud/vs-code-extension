@@ -3332,7 +3332,7 @@ describe("a stack made from a Registry module's version", () => {
     );
     expect(t.messages.map(({ level, text }) => [level, text])).toContainEqual([
       'info',
-      'Wired zone_id of dns to zone.zone_id',
+      'Wired zone_id of platform/dns (production) to platform/zone.zone_id (production)',
     ]);
     expect(t.redrawn).toContainEqual([inputs]);
     expect(drawn(t, await t.children(inputs))[0]).toEqual({
@@ -3340,6 +3340,49 @@ describe("a stack made from a Registry module's version", () => {
       description: 'wired to platform/zone.zone_id (production)',
       contextValue: 'laceInput wired',
     });
+  });
+
+  // A wire's upstream may lie in another deployment, or in none. Catches a
+  // notice that names either stack by its slug alone, where the input rows
+  // name it by its team and environment, so a team's stacks of one slug in
+  // two environments read alike.
+  test.each<[string, Pick<Stack, 'deploymentId' | 'teamSlug' | 'environment'>, string]>([
+    [
+      'a stack of another deployment',
+      { deploymentId: 'dep_data_staging', teamSlug: 'data', environment: 'staging' },
+      'data/zone.zone_id (staging)',
+    ],
+    [
+      'an administration stack',
+      { deploymentId: null, teamSlug: null, environment: null },
+      'zone.zone_id',
+    ],
+  ])("Wire's notice names the stack it wired and %s it reads as the input rows do", async (_upstream, place, words) => {
+    const upstream: Stack = { ...zone, ...place };
+    const t = setup({
+      root: prod,
+      scripts: {
+        ...prodListed,
+        ...described,
+        ...noRuns,
+        'output list': {
+          documents: [{ outputs: [{ name: 'zone_id', type: 'string', sensitive: false }] }],
+        },
+        'stack update': { documents: [dns(ZONE_WIRE)] },
+      },
+      made: [dns(null), upstream],
+      picks: ['zone', 'zone_id'],
+    });
+    const { rows } = await inputsOf(t);
+
+    await t.command(STACK_COMMANDS.wireInput, rows[0]);
+    await settled();
+    await settled();
+
+    expect(t.messages.map(({ level, text }) => [level, text])).toContainEqual([
+      'info',
+      `Wired zone_id of platform/dns (production) to ${words}`,
+    ]);
   });
 
   // With no team selected `stack list` lists the stacks of every deployment

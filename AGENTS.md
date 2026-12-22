@@ -81,7 +81,7 @@ each other: every contributed command, view and tool is one a feature registers,
 | Where a cloud connection reaches, in the clouds' own words: the account it is in, by what its cloud calls one (`@lace-cloud/ui/format`'s `accountNoun`) and its id, and the account hosting a cluster, as the CLI's `account` and `host` name them | `vscode/connection-words.ts` (`connectionWords`) | the connection prompt, the Stacks tree's stack rows, the stack pick |
 | Which stacks are made from a Registry module's version (`fromModuleVersion`, by the stack's source), and how such a release is named: the module's address and the version as the Registry writes it, the source's `registryVersion` (`releaseWords`); the stack a run names, with who plans it (`stackRef`) | `stacks/stack-rows.ts` | the Stacks tree, the stack pick, Wire and Unwire |
 | The inputs of a stack made from a Registry module's version, what an input row says, and Wire and Unwire on them: their `stack update` bindings and runs; every stack `stack list` lists, every page of it (`listedStacks`) | `stacks/stack-wires.ts` (`stackWires`, `stackInputs`, `inputLook`) | the Stacks tree |
-| Whose a stack is, in Lace's words: the deployment it lies in, by its team's slug and its environment's name as the stack's document names them (`teamSlug`, `environment`), or the API's words for an administration stack, the organization's own (`ownerWords`); the team a command sends now (`selectedTeam`), whose stack `stack create` makes with it (`createsWords`) and what Create Stack says with none selected; every page of a list, 500 a page as the CLI's own read of the teams asks, failing where a page says more follow and names no cursor (`everyPage`) | `stacks/stack-owner.ts` | the Stacks tree, the stack pick, Wire, Create Stack, Create Stack on a version; the account's reads of `team list` (`everyPage`) |
+| Whose a stack is, in Lace's words: the deployment it lies in, by its team's slug and its environment's name as the stack's document names them (`teamSlug`, `environment`), or the API's words for an administration stack, the organization's own (`ownerWords`); where it lies as `lace stack describe` and `lace stack create` print it, its Team and Environment lines (`placeLines`); the team a command sends now (`selectedTeam`), whose stack `stack create` makes with it (`createsWords`) and what Create Stack says with none selected; every page of a list, 500 a page as the CLI's own read of the teams asks, failing where a page says more follow and names no cursor (`everyPage`) | `stacks/stack-owner.ts` | the Stacks tree, the stack pick, Wire, Create Stack, Create Stack on a version; the account's reads of `team list` (`everyPage`) |
 | Create Stack on a Registry module's version: its `stack create` binding and run | `stacks/stack-from-version.ts` (`stackFromVersion`) | the registry sidebar, module detail |
 | Which stack of a root a stack command no row names acts on | `stacks/stack-pick.ts` (`pickStack`) | the palette's Preview, Apply and Scan; Import Existing Resources |
 | Import Existing Resources on a root | `stacks/import-resources.ts` (`resourceImporter`) | the canvas's source-refused banner, the palette |
@@ -312,9 +312,9 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   version, the form asking for the slug and the connection as Create Stack's does. The stack lies in the selected
   team's deployment: the team `team current` reports is read before the run, and the run's title, which its progress
   and both prompts carry, says whose stack it makes (`createsWords`: "Create stack in team platform from …"). Its
-  notice says the stack was created and whose it is by the stack the CLI answers, never by the team read before the
-  prompts: the deployment its document names, by its team and its environment (`ownerWords`), so a stack created is
-  always said. Its tick reads the Stacks tree again. A
+  notice says the stack was created and where it lies by the stack the CLI answers, never by the team read before the
+  prompts: its Team and Environment lines as `lace stack create` prints them (`placeLines`: "Created stack edge (Team:
+  platform, Environment: production)"), so a stack created is always said. Its tick reads the Stacks tree again. A
   create the CLI or the API refuses is their notice, and a read of the create's own that fails, or a run that
   rejects, is the shared notice of `vscode/offers.ts` with the ways out its reason names, never a line in a log
   alone; the Stacks view's Create Stack says a failed read of the selection the same way.
@@ -385,7 +385,9 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   lists, or asks for the output's name when it lists none (a stack that has not applied, whose wire a plan checks), and
   runs `stack update <stack> --wire <input>=<stack id>.<output>`; Unwire runs `stack update <stack> --unwire <input>`;
   each through the window's runner under a progress notification ("Wire <input>: <stack>"), over a `RunCtx` naming the
-  stack alone, in the home. What the CLI or the API refuses (a loop through the wires, an input set on the stack,
+  stack alone, in the home. Wire's notice names the stack the CLI answers and the upstream with its output as the input
+  rows name a wire's upstream (`wiredWords`: "Wired zone_id of platform/dns (production) to platform/zone.zone_id
+  (production)"; the slug alone for an administration stack). What the CLI or the API refuses (a loop through the wires, an input set on the stack,
   an output the applied state does not hold or its deployment does not share) is their notice. Each edit's tick reads the tree again, as an apply's does;
   a read that finds a stack's wires, where they read from, values, inputs not applied yet or version changed redraws its Inputs row, the one
   object the tree keeps for it while it holds the stack's row.
