@@ -11,10 +11,11 @@
 // the window holds after), each with the output it is wired
 // to (the stack's `wires`, said from where the stack's document says it reads
 // it, `wiredFrom`, in `lace stack describe`'s words: the upstream as
-// `team/slug`, its slug alone for a stack of no team, that the output is not
-// shared with this team while the stack's team may not read it, and that the
-// stack no longer exists for an upstream whose record is gone, named by the
-// id the wire holds) or the value set on it (`variables`), then each
+// `team/slug` with its deployment's environment, its slug alone for an
+// administration stack, that the output is not shared with this deployment
+// while the stack's deployment may not read it, and that the stack no longer
+// exists for an upstream whose record is gone, named by the id the wire
+// holds) or the value set on it (`variables`), then each
 // input the version does not declare that the stack wires, which a plan
 // refuses until the wire is removed, or holds otherwise than its last apply
 // carried. An input the stack holds otherwise than its last apply carried
@@ -24,14 +25,17 @@
 //
 // Wire (`lace stack update <stack> --wire <input>=<stack>.<output>`) picks
 // the stack whose output the input reads among the other stacks every page
-// of `lace stack list` lists (the selected team's, or, with no team
-// selected, those of every team the developer reads and the organization's
-// own), then the output among those
+// of `lace stack list` lists (those of the selected team's deployments, or,
+// with no team selected, those of every deployment the developer reads and
+// the organization's administration stacks), each saying the deployment it
+// lies in, then the output among those
 // `lace output list --stack` lists for it; a stack that lists none (it has
 // not applied yet) is asked for the output's name, which a plan checks when
-// it reads the wire. What the CLI or the API refuses (a loop through the
-// wires, an input set on the stack, an output the stack's applied state does
-// not hold or its team does not share) is refused in their words. Unwire
+// it reads the wire. Its notice names the stack wired and the output it
+// reads as the input rows name a wire's upstream (`wiredWords`). What the CLI
+// or the API refuses (a loop through the wires, an input set on the stack, an
+// output the stack's applied state does not hold or its deployment does not
+// share) is refused in their words. Unwire
 // (`lace stack update <stack> --unwire <input>`) is on a wired input alone,
 // as the CLI refuses it on any other. Each edit names the stack by its id
 // and runs in the developer's home, since it reads no directory; its tick
@@ -51,7 +55,7 @@ import { registryReads } from '../registry/registry-reads';
 import { notice, type OfferActions, offersFor } from '../vscode/offers';
 import { pickFrom } from '../vscode/pick';
 import { type RunProgressApi, runUnderProgress } from '../vscode/run-progress';
-import { everyPage, listScope, ownerIn } from './stack-owner';
+import { everyPage } from './stack-owner';
 import {
   fromModuleVersion,
   type ModuleVersion,
@@ -98,14 +102,33 @@ export function stackInputs(
   ];
 }
 
+// The deployment a stack lies in, as a wire's `wiredFrom` names one: its
+// team's slug and its environment; null for an administration stack, which
+// lies in no deployment.
+type Deployment = Stack['wiredFrom'][string]['deployment'];
+
+// A stack as `lace stack describe` names a wire's upstream under Inputs: as
+// `--wire` takes it, `team/slug`, then `.output` where one of its outputs is
+// named, then the environment of its deployment; the slug alone, with the
+// output, for an administration stack.
+function wiredWords(slug: string, deployment: Deployment, output?: string): string {
+  const named = output === undefined ? slug : `${slug}.${output}`;
+  return deployment === null
+    ? named
+    : `${deployment.teamSlug}/${named} (${deployment.environment})`;
+}
+
+// The deployment `stack` lies in, as `wiredWords` takes it.
+const deploymentOf = ({ teamSlug, environment }: Pick<Stack, 'teamSlug' | 'environment'>) =>
+  teamSlug === null || environment === null ? null : { teamSlug, environment };
+
 // A wire as `lace stack describe` prints it under Inputs, from where the
 // stack's document says the input reads (`from`, its `wiredFrom` entry): the
-// upstream as `--wire` takes it, `team/slug`, its slug alone for a stack of
-// no team, then the output, and "(not shared with this team)" while the
-// stack's team may not read that output, whose plan is refused until a share
-// names it again or the input is unwired. An upstream whose record no longer
-// exists has no slug: it is named by the id the wire holds, and said to be
-// gone.
+// upstream and its output (`wiredWords`), and "(not shared with this
+// deployment)" while the stack's deployment may not read that output, whose
+// plan is refused until a share names it again or the input is unwired. An
+// upstream whose record no longer exists has no slug: it is named by the id
+// the wire holds, and said to be gone.
 function wireWords(
   { stack, output }: NonNullable<StackInput['wire']>,
   from: Stack['wiredFrom'][string] | undefined,
@@ -113,8 +136,9 @@ function wireWords(
   if (from === undefined || from.stackSlug === null) {
     return `wired to ${stack}.${output} (the stack no longer exists)`;
   }
-  const upstream = from.team === null ? from.stackSlug : `${from.team.slug}/${from.stackSlug}`;
-  return `wired to ${upstream}.${output}${from.readable ? '' : ' (not shared with this team)'}`;
+  const { deployment, stackSlug, readable } = from;
+  const upstream = wiredWords(stackSlug, deployment, output);
+  return `wired to ${upstream}${readable ? '' : ' (not shared with this deployment)'}`;
 }
 
 // `words` as a line of a tooltip starts, its first letter a capital.
@@ -183,10 +207,12 @@ export function inputsLook(stack: Stack): RowLook {
 }
 
 // Wire `input` of `stack` to the output `output` of the stack `upstream`.
+// Its notice names the stack the CLI answers and the upstream as the input
+// rows do (`wiredWords`).
 export function wireAction(
   stack: Pick<Stack, 'id'>,
   input: string,
-  upstream: Pick<Stack, 'id' | 'slug'>,
+  upstream: Pick<Stack, 'id' | 'slug' | 'teamSlug' | 'environment'>,
   output: string,
 ): ActionContribution {
   return {
@@ -202,11 +228,11 @@ export function wireAction(
       invalidates: true,
       result: {
         kind: 'notify',
-        consume: (rt, updated) =>
-          rt.ports.presenter.notify(
-            'info',
-            `Wired ${input} of ${updated.slug} to ${upstream.slug}.${output}`,
-          ),
+        consume: (rt, updated) => {
+          const wired = wiredWords(updated.slug, deploymentOf(updated));
+          const read = wiredWords(upstream.slug, deploymentOf(upstream), output);
+          rt.ports.presenter.notify('info', `Wired ${input} of ${wired} to ${read}`);
+        },
       },
     }),
   };
@@ -259,10 +285,10 @@ export type StackWires = {
 };
 
 // Every stack `lace stack list` lists, every page of it read in the
-// developer's home: the selected team's, or, with no team selected, those of
-// every team the developer reads and, for an org admin, the organization's
-// own; the stacks deployed from a directory and those made from a Registry
-// module's version alike.
+// developer's home: those of the selected team's deployments, or, with no
+// team selected, those of every deployment the developer reads and, for an
+// org admin, the organization's administration stacks; the stacks deployed
+// from a directory and those made from a Registry module's version alike.
 export function listedStacks(home: Pick<CommandsPort, 'invoke'>): Promise<Stack[]> {
   return everyPage('stack list', (page) => commandDocument(home, 'stack list', page));
 }
@@ -292,20 +318,19 @@ export function stackWires(options: StackWiresOptions): StackWires {
 
   // The stack whose output `input` of `stack` reads: a pick of the other
   // stacks `stack list` lists, on screen while they are listed, each saying
-  // whose it is where the list spans the organization, as the list's TEAM
-  // column does with no team selected.
+  // the deployment it lies in, as the list's STACK column does.
   async function pickUpstream(stack: Stack, input: string): Promise<Stack | undefined> {
     const chosen = await pickFrom(
       api.window,
       commands
         .anywhere()
-        .then((home) => Promise.all([listedStacks(home), listScope(home)]))
-        .then(([items, scope]) => ({
+        .then(listedStacks)
+        .then((items) => ({
           items: items
             .filter((each) => each.id !== stack.id)
             .map((each) => ({
               label: each.name,
-              description: stackDescription(each, false, [], ownerIn(scope, each)),
+              description: stackDescription(each, false),
               stack: each,
             })),
           none: () =>

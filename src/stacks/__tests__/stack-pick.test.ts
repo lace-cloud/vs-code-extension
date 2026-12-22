@@ -9,7 +9,7 @@ import { fakeQuickPicks } from '../../vscode/__tests__/fake-quick-pick';
 import type { OfferActions } from '../../vscode/offers';
 import { stackPick } from '../stack-pick';
 import { stackRef } from '../stack-rows';
-import { memento, stack, stacks, teams } from './stack-fixtures';
+import { memento, organizationStack, stack, stacks } from './stack-fixtures';
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -20,11 +20,7 @@ function setup(
   scripts: Parameters<typeof fakeCommands>[0],
   options: { pick?: string; answer?: string } = {},
 ) {
-  // The team `platform` is selected, unless the test says otherwise.
-  const commands = fakeCommands({
-    'team current': { documents: [{ slug: 'platform', source: 'config' }] },
-    ...scripts,
-  });
+  const commands = fakeCommands(scripts);
   const messages: { level: string; text: string; buttons: string[] }[] = [];
   const message = (level: string) =>
     vi.fn(async (text: string, ...buttons: Button[]) => {
@@ -46,6 +42,7 @@ function setup(
     signIn: vi.fn(),
     selectOrganization: vi.fn(),
     selectTeam: vi.fn(),
+    selectEnvironment: vi.fn(),
     openPortal: vi.fn(),
     install: vi.fn(),
     openRecord: vi.fn(),
@@ -72,42 +69,52 @@ describe('the stack pick', () => {
     expect(await t.pickStack(prod, 'import into')).toEqual(stackRef(stack('stk_2', 'qa')));
     expect(t.commands.invoked).toEqual([
       { cwd: '/home/dev', path: 'stack list', args: { source: fsPath('/work/repo/infra/prod') } },
-      { cwd: '/home/dev', path: 'team current', args: {} },
     ]);
     const [pick] = t.picks;
     expect(pick.items.map(({ label, description }) => ({ label, description }))).toEqual([
-      { label: 'Prod', description: 'prod · picked for this module' },
-      { label: 'Qa', description: 'qa' },
+      { label: 'Prod', description: 'prod · platform (production) · picked for this module' },
+      { label: 'Qa', description: 'qa · platform (production)' },
     ]);
     expect(pick.placeholder).toBe('The stack deployed from infra/prod to import into');
   });
 
-  // With no team selected `stack list --source` lists the stacks of every
-  // team the developer reads that deploy the directory. Catches two teams'
-  // stacks of one name listed alike, with nothing to tell them apart by.
-  test('with no team selected, says whose each stack is, as stack list does in its TEAM column', async () => {
+  // `stack list --source` lists the stacks of every deployment that deploys
+  // the directory: a team's in two environments, another team's, and an
+  // administration stack. Catches stacks of one name listed alike, with
+  // nothing to tell them apart by, and a read beside the list to name them.
+  test('says the deployment each stack lies in, its team and its environment, as stack list does in its STACK column', async () => {
     const t = setup(
       {
         'stack list': {
           documents: [
             stacks(
-              { ...stack('stk_1', 'prod'), teamId: 'team_platform' },
-              { ...stack('stk_2', 'prod'), teamId: 'team_data' },
+              stack('stk_1', 'prod'),
+              {
+                ...stack('stk_2', 'prod'),
+                deploymentId: 'dep_platform_staging',
+                environment: 'staging',
+              },
+              {
+                ...stack('stk_3', 'prod'),
+                deploymentId: 'dep_data_production',
+                teamSlug: 'data',
+              },
+              organizationStack('stk_4', 'prod'),
             ),
           ],
         },
-        'team current': { documents: [{ slug: null, source: null }] },
-        'team list': { documents: [teams('platform', 'data')] },
       },
       { pick: 'prod' },
     );
     await t.pickStack(prod, 'preview');
     expect(t.picks[0].items.map(({ label, description }) => ({ label, description }))).toEqual([
-      { label: 'Prod', description: 'prod · platform' },
-      { label: 'Prod', description: 'prod · data' },
+      { label: 'Prod', description: 'prod · platform (production)' },
+      { label: 'Prod', description: 'prod · platform (staging)' },
+      { label: 'Prod', description: 'prod · data (production)' },
+      { label: 'Prod', description: 'prod · Belongs to the organization' },
     ]);
-    // The teams are read once beside the list, never once a stack.
-    expect(t.commands.paths()).toEqual(['stack list', 'team current', 'team list']);
+    // Each stack names its own deployment: nothing is read beside the list.
+    expect(t.commands.paths()).toEqual(['stack list']);
   });
 
   test('names a stack whose name is its slug once', async () => {
@@ -128,8 +135,8 @@ describe('the stack pick', () => {
     await t.pickStack(prod, 'preview');
 
     expect(t.picks[0].items.map(({ label, description }) => ({ label, description }))).toEqual([
-      { label: 'prod', description: 'picked for this module' },
-      { label: 'qa', description: '' },
+      { label: 'prod', description: 'platform (production) · picked for this module' },
+      { label: 'qa', description: 'platform (production)' },
     ]);
   });
 

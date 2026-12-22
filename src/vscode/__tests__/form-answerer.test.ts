@@ -30,10 +30,10 @@ const ACCOUNTS: Readonly<Record<string, string>> = {
   kubernetes: 'prod-1',
 };
 
-// A team's connection as `lace connection list` lists it: the cloud it is in,
-// the API's status (`pending`, `connected` or `error`), the reason its last
-// check gave, null for none, the account it is in and the account that hosts
-// it, null for none.
+// A connection of the team `platform`'s deployment in `production` as `lace
+// connection list` lists it: the cloud it is in, the API's status (`pending`,
+// `connected` or `error`), the reason its last check gave, null for none, the
+// account it is in and the account that hosts it, null for none.
 const connection = (
   id: string,
   name: string,
@@ -44,9 +44,9 @@ const connection = (
 ) => ({
   id,
   name,
-  team_id: 'team_platform',
+  deploymentId: 'dep_platform_production',
   cloud,
-  kind: 'team',
+  kind: 'deployment',
   account: { cloud, id: ACCOUNTS[cloud] },
   host,
   status,
@@ -120,6 +120,7 @@ function setup(options: Options = {}) {
     signIn: vi.fn(),
     selectOrganization: vi.fn(),
     selectTeam: vi.fn(),
+    selectEnvironment: vi.fn(),
     openPortal: vi.fn(),
     install: vi.fn(),
     openRecord: vi.fn(),

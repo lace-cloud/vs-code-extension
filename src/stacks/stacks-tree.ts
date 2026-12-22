@@ -5,11 +5,13 @@
 // and no directory deploys, so `--source` lists none of them (every page of
 // `lace stack list`, kept by their source). A stack made from a version is
 // no stack of the root's module: selecting it picks nothing for the root.
-// The lists are the selected team's; with no team selected they are the
-// organization's, the stacks of every team the developer reads and, for an
-// org admin, the organization's own, and each row says whose it is, as
-// `lace stack list` does in its TEAM column (`ownerWords`), its team named
-// from one read of `lace team list` beside the lists.
+// The lists are of the selected team's deployments; with no team selected
+// they span the organization, the stacks of every deployment the developer
+// reads and, for an org admin, the organization's administration stacks.
+// Each row says the deployment its stack lies in, by its team and its
+// environment, as Lace's stack label names it, "<stack> · <team>
+// (<environment>)" (`stackLook`), read from the stack itself, so a team's
+// stacks of one slug in two environments are told apart.
 // The view's description names the root (`rootLabel`, among
 // the workspace's folders open when the tree is read), then the team the
 // lists are of, or the organization with none selected; it follows the
@@ -41,13 +43,14 @@
 // title bar's: the package's `create` binding run through the runner over
 // the view's root, under a progress notification until its run ends
 // (`runUnderProgress`), titled, as its prompts are, with whose stack it
-// makes (`createsWords`): the selected team's, as `lace team current`
-// reports it before the run. With no team selected `stack create` would ask
-// for a stack of the organization, which the API admits from a published
-// module release alone, never a directory: Create Stack says so before it
-// asks anything, offering Select Team, and runs nothing. The runner's form asks for what `stack
-// create` needs; the package's notice says the stack was created, and its
-// tick reads the tree again, which lists it.
+// makes (`createsWords`): a stack in the selected team's deployment, the
+// team as `lace team current` reports it before the run. With no team
+// selected `stack create` would ask for a stack of the organization, which
+// the API admits from a published module release alone, never a directory:
+// Create Stack says so before it asks anything, offering Select Team, and
+// runs nothing. The runner's form asks for what `stack create` needs; the
+// package's notice says the stack was created, and its tick reads the tree
+// again, which lists it.
 //
 // A stack made from a Registry module's version lists, before its runs, the
 // inputs its version declares and the inputs it wires or has not applied yet
@@ -140,14 +143,7 @@ import { onDidEndLaceCommand } from '../vscode/lace-command-lines';
 import { notice, type OfferActions, offersFor, runNotice } from '../vscode/offers';
 import { runUnderProgress } from '../vscode/run-progress';
 import type { RunOutput } from './run-output';
-import {
-  createsWords,
-  NO_ORGANIZATION_STACK_OF_A_DIRECTORY,
-  ownerWords,
-  selectedTeam,
-  type TeamSlugs,
-  teamSlugs,
-} from './stack-owner';
+import { createsWords, NO_ORGANIZATION_STACK_OF_A_DIRECTORY, selectedTeam } from './stack-owner';
 import type { PickStack } from './stack-pick';
 import {
   admittedLines,
@@ -273,26 +269,15 @@ const sameInputs = (a: Stack, b: Stack): boolean =>
   JSON.stringify([a.wires, a.wiredFrom, a.variables, a.unappliedInputs, a.source]) ===
   JSON.stringify([b.wires, b.wiredFrom, b.variables, b.unappliedInputs, b.source]);
 
-// Whose stacks one read of the lists is of, as the view says it: `words`,
-// what its description says after the root, the selected team's slug, or the
-// organization with none selected; and, with none selected, the slug of each
-// team the developer reads (`teams`), which names each row's team.
-type Whose = { words?: string; teams?: TeamSlugs };
-
-// The team selected now (`selectedTeam`), and with none selected the
-// organization `lace org current` reports beside one read of its teams
-// (`teamSlugs`), each read in the developer's home.
-async function whoseLists(home: Pick<CommandsPort, 'invoke'>): Promise<Whose> {
+// Whose stacks one read of the lists is of, as the view's description says
+// it after the root: the team selected now (`selectedTeam`), by its slug, or,
+// with none selected, the organization `lace org current` reports, each read
+// in the developer's home; undefined where neither is selected.
+async function whoseLists(home: Pick<CommandsPort, 'invoke'>): Promise<string | undefined> {
   const team = await selectedTeam(home);
-  if (team !== null) return { words: team };
-  const [organization, teams] = await Promise.all([
-    commandDocument(home, 'org current', {}),
-    teamSlugs(home),
-  ]);
-  return {
-    ...(organization.slug === null ? {} : { words: `organization ${organization.slug}` }),
-    teams,
-  };
+  if (team !== null) return team;
+  const organization = await commandDocument(home, 'org current', {});
+  return organization.slug === null ? undefined : `organization ${organization.slug}`;
 }
 
 // A stack row's place among the tree's rows: deployed from the root, or made
@@ -337,10 +322,6 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
   // children of, by stack id: the object a read that changed the stack's
   // inputs redraws.
   const inputsRows = new Map<string, Extract<Row, { kind: 'inputs' }>>();
-  // The slug of each team the developer reads, as last read with no team
-  // selected, which names whose each stack row is; undefined with a team
-  // selected, when every row is that team's.
-  let owners: TeamSlugs | undefined;
 
   // The runs the tree holds of each stack VS Code has asked runs of, by stack
   // id: the read of them started last (`at`, in the order reads of runs
@@ -492,14 +473,14 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
   // candidate (`lace.stacks.choice`), the root it names, the view's state
   // and message, and the root's stacks, then the stacks made from a Registry
   // module's version, with the runs of each stack whose runs are held, read
-  // again with it, and whose stacks they are (`scope`); or why there are
+  // again with it, and whose stacks they are (`whose`); or why there are
   // none. A read that failed, whatever step failed, holds no stack and says
   // why by the failure's reason, else its message (`failed`, whose welcome
   // offers Retry).
   type TreeRead = {
     choice: boolean;
     root: AuthoringRoot | undefined;
-    scope: Whose;
+    whose?: string;
     state: StacksState;
     message?: string;
     stacks: readonly StackRow[];
@@ -523,7 +504,6 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
           return {
             choice,
             root: undefined,
-            scope: {},
             state: rootlessState(found),
             stacks: [],
             runs: new Map(),
@@ -537,7 +517,7 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       // Every page of `stack list` holds the stacks made from a Registry
       // module's version, which `--source` never lists, since no directory
       // deploys one.
-      const [listed, all, scope] = await Promise.all([
+      const [listed, all, whose] = await Promise.all([
         commandDocument(anywhere, 'stack list', { source: rootPath(at) }),
         listedStacks(anywhere),
         whoseLists(anywhere),
@@ -556,7 +536,7 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       return {
         choice,
         root: at,
-        scope,
+        whose,
         state: listed.items.length === 0 ? 'noStack' : 'stacks',
         stacks,
         runs,
@@ -566,7 +546,6 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
       return {
         choice,
         root: of,
-        scope: {},
         state,
         message: state === 'failed' ? failureText(error) : undefined,
         stacks: [],
@@ -596,11 +575,10 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
     heldRoot = tree.root;
     view.description =
       tree.root &&
-      [rootLabel(tree.root, sources.folders()), tree.scope.words]
+      [rootLabel(tree.root, sources.folders()), tree.whose]
         .filter((part) => part !== undefined)
         .join(' · ');
     setState(tree.state, tree.message);
-    owners = tree.scope.teams;
     if (!sameStacks) {
       shown = new Map(tree.stacks.map((row) => [row.stack.id, row]));
       inputsRows.clear();
@@ -738,8 +716,7 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
     if (row.kind === 'input') return inputLook(row.input, row.of.stack);
     if (row.kind === 'stack') {
       const picked = rootState.stack(row.root)?.id === row.stack.id;
-      const owner = owners && ownerWords(row.stack, owners);
-      return stackLook(row.stack, picked, slotOf(row.stack.id), owner);
+      return stackLook(row.stack, picked, slotOf(row.stack.id));
     }
     if (row.kind === 'run') return runLook(row.run);
     if (row.kind === 'registry') {

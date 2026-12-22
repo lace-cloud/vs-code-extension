@@ -16,7 +16,14 @@ import {
   stackLook,
   stackRef,
 } from '../stack-rows';
-import { PLANNED_BY_RUNNER, PLANNED_HERE, run, stack, teamRef } from './stack-fixtures';
+import {
+  deploymentRef,
+  organizationStack,
+  PLANNED_BY_RUNNER,
+  PLANNED_HERE,
+  run,
+  stack,
+} from './stack-fixtures';
 
 // The Advisories of a preview: none, from one bound Agent that answered,
 // with the lines `lace stack preview` prints for them.
@@ -155,22 +162,57 @@ describe("a stack row's look", () => {
   test('names the slug beside a name that differs from it', () => {
     const look = stackLook(stack('stk_1', 'prod'), true, null);
     expect(look.label).toBe('Prod');
-    expect(look.description).toBe('prod · picked for this module');
+    expect(look.description).toBe('prod · platform (production) · picked for this module');
     expect(look.tooltip.split('\n')[0]).toBe('Stack: Prod (prod)');
   });
 
   test('names a name that is its slug once, in the row and in its tooltip', () => {
-    expect(stackLook(named, false, null).description).toBe('');
-    expect(stackLook(named, true, null).description).toBe('picked for this module');
+    expect(stackLook(named, false, null).description).toBe('platform (production)');
+    expect(stackLook(named, true, null).description).toBe(
+      'platform (production) · picked for this module',
+    );
     expect(stackLook(drifted, true, null).description).toBe(
-      'picked for this module · drift drifted (1)',
+      'platform (production) · picked for this module · drift drifted (1)',
     );
     expect(stackLook(named, false, null).tooltip.split('\n')[0]).toBe('Stack: prod');
   });
 
+  // Lace's stack label names a stack "<stack> · <team> (<environment>)",
+  // and `lace stack describe` prints its Team and Environment lines. Catches
+  // a team's stacks of one slug in two environments drawn alike, a row that
+  // names its team only while no team is selected, and an administration
+  // stack named as a team's.
+  test('says the deployment it lies in first, in the row and on the Team and Environment lines of its tooltip', () => {
+    const staging = { ...named, environmentId: 'env_staging', environment: 'staging' };
+    const look = stackLook(staging, false, null);
+    expect(look.description).toBe('platform (staging)');
+    expect(look.tooltip.split('\n').slice(0, 3)).toEqual([
+      'Stack: prod',
+      'Team: platform',
+      'Environment: staging',
+    ]);
+    const administration = { ...organizationStack('stk_2', 'shared'), name: 'shared' };
+    const own = stackLook(administration, false, null);
+    expect(own.description).toBe('Belongs to the organization');
+    expect(own.tooltip.split('\n').slice(0, 3)).toEqual([
+      'Stack: shared',
+      'Team: Belongs to the organization',
+      'Source: https://github.com/acme/repo infra/prod',
+    ]);
+    const placed = {
+      ...administration,
+      environmentId: 'env_production',
+      environment: 'production',
+    };
+    expect(stackLook(placed, false, null).description).toBe(
+      'Belongs to the organization (production)',
+    );
+    expect(stackLook(placed, false, null).tooltip.split('\n')[2]).toBe('Environment: production');
+  });
+
   test('says what a stack is bound to: a directory of a repository, a release of a module as --source-module names it with the version as the Registry writes it, or none', () => {
     const sourceOf = (source: Stack['source']) =>
-      stackLook({ ...named, source }, false, null).tooltip.split('\n')[1];
+      stackLook({ ...named, source }, false, null).tooltip.split('\n')[3];
     expect(sourceOf(named.source)).toBe('Source: https://github.com/acme/repo infra/prod');
     expect(
       sourceOf({
@@ -178,61 +220,48 @@ describe("a stack row's look", () => {
         author: 'lace',
         name: 'aws-role',
         system: 'aws',
-        version: '1.4.0',
         registryVersion: 'v1.4.0',
       }),
     ).toBe('Source: module/lace/aws-role/aws@v1.4.0');
     expect(sourceOf(null)).toBe('Source: none');
   });
 
-  // A team's connection as `lace stack list` names it beside the stack.
+  // A deployment's connection as `lace stack list` names it beside the stack.
   const awsProd: Stack['connection'] = {
     name: 'aws-prod',
-    kind: 'team',
-    cloud: 'aws',
     account: { cloud: 'aws', id: '123456789012' },
     host: null,
-    credentialReach: 'team',
   };
 
   test('says where its connection reaches in the cloud words, in the row and in its tooltip', () => {
     const look = stackLook({ ...named, connection: awsProd }, true, null);
-    expect(look.description).toBe('picked for this module · AWS account 123456789012');
-    expect(look.tooltip.split('\n')[2]).toBe('Connection: aws-prod (AWS account 123456789012)');
+    expect(look.description).toBe(
+      'platform (production) · picked for this module · AWS account 123456789012',
+    );
+    expect(look.tooltip.split('\n')[4]).toBe('Connection: aws-prod (AWS account 123456789012)');
     expect(stackLook({ ...drifted, connection: awsProd }, false, null).description).toBe(
-      'AWS account 123456789012 · drift drifted (1)',
+      'platform (production) · AWS account 123456789012 · drift drifted (1)',
     );
   });
 
-  // Catches a row of a list that spans the organization not saying whose
-  // the stack is, and one of a selected team's list saying it, where every
-  // row would name that one team.
-  test('says whose it is first, in the row and on a Team line of its tooltip, only where it is told whose', () => {
-    const look = stackLook({ ...named, connection: awsProd }, true, null, 'platform');
-    expect(look.description).toBe('platform · picked for this module · AWS account 123456789012');
-    expect(look.tooltip.split('\n').slice(0, 2)).toEqual(['Stack: prod', 'Team: platform']);
-    const unsaid = stackLook(named, false, null);
-    expect(unsaid.description).toBe('');
-    expect(unsaid.tooltip.split('\n').some((line) => line.startsWith('Team:'))).toBe(false);
-  });
-
   // The shares as `lace stack describe` lists them under Shared with.
-  // Catches a stack that shares outputs with another team saying nothing of
-  // it, and a stack that shares none saying it shares.
-  test('its tooltip says who it shares outputs with, each team with the outputs it may read and since when, where it shares any', () => {
+  // Catches a stack that shares outputs with another deployment saying
+  // nothing of it, a share named by its team alone where the team deploys to
+  // several environments, a deployment called a team, and a stack that
+  // shares none saying it shares.
+  test('its tooltip says who it shares outputs with, each deployment by its team and environment with the outputs it may read and since when, where it shares any', () => {
     const shared: Stack = {
       ...named,
       sharedWith: [
         {
-          team: teamRef('search'),
+          deployment: deploymentRef('search', 'staging'),
           outputs: ['api_address', 'region'],
           since: '2026-12-02T08:00:00Z',
-          updatedAt: '2026-12-03T08:00:00Z',
         },
       ],
     };
     expect(stackLook(shared, false, null).tooltip.split('\n').at(-1)).toBe(
-      'Shared with team search: api_address, region, since 2026-12-02T08:00:00Z',
+      'Shared with search (staging): api_address, region, since 2026-12-02T08:00:00Z',
     );
     const unshared = stackLook(named, false, null).tooltip.split('\n');
     expect(unshared.some((line) => line.startsWith('Shared with'))).toBe(false);
@@ -240,8 +269,8 @@ describe("a stack row's look", () => {
 
   test('names the connection by its id where the document names no connection', () => {
     const look = stackLook({ ...named, connectionId: 'conn_9' }, false, null);
-    expect(look.description).toBe('');
-    expect(look.tooltip.split('\n')[2]).toBe('Connection: conn_9');
+    expect(look.description).toBe('platform (production)');
+    expect(look.tooltip.split('\n')[4]).toBe('Connection: conn_9');
   });
 
   test('a stack made from a module version leads with that release, the version as the Registry writes it, never the terraform form', () => {
@@ -258,15 +287,15 @@ describe("a stack row's look", () => {
       plannedBy: PLANNED_BY_RUNNER,
       connection: {
         name: 'akamai-prod',
-        kind: 'team',
+        kind: 'deployment' as const,
         cloud: 'linode',
         account: { cloud: 'linode', id: 'E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B' },
         host: null,
-        credentialReach: 'team',
+        credentialReach: 'deployment' as const,
       },
     };
     expect(stackLook(made, false, null).description).toBe(
-      'acme/network/linode v1.2.0 · Akamai Cloud account E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B',
+      'platform (production) · acme/network/linode v1.2.0 · Akamai Cloud account E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B',
     );
     expect(fromModuleVersion(made)).toBe(true);
     expect(fromModuleVersion(named)).toBe(false);
@@ -466,7 +495,6 @@ describe('what an apply held for approval says', () => {
         kind: 'awaiting-approval',
         changeRequest: {
           id: 'chg_1',
-          state: 'pending',
           stateWords: 'awaiting approval',
           requirements,
           records,
@@ -475,41 +503,26 @@ describe('what an apply held for approval says', () => {
       run: url === undefined ? null : run('run_1', 'awaiting_approval', { url }),
     });
   const jsm = (fields: Partial<Record>): Record => ({
-    id: 'crec_jsm',
-    changeManagementSystemId: 'cms_jsm',
-    kind: 'jsm',
     systemWords: 'Jira Service Management',
     externalRef: 'CHG-42',
     externalUrl: 'https://acme.atlassian.net/browse/CHG-42',
-    state: 'open',
-    decision: null,
-    shownState: 'awaiting_decision',
     line: 'Jira Service Management CHG-42: awaiting its decision, https://acme.atlassian.net/browse/CHG-42',
     ...fields,
   });
   const byJsm: Requirement = {
     id: 'creq_jsm',
-    state: 'pending',
-    shownState: 'pending',
     shownStateWords: 'awaiting approval',
-    decidedBy: 'ecm',
     deciderWords: 'decided in Jira Service Management CHG-42',
-    recordId: 'crec_jsm',
   };
-  // A requirement Lace decides, in `state`, which it shows as it is, with
-  // the words the CLI prints for it.
-  const byLace = (state: string, shownStateWords: string): Requirement => ({
+  // A requirement Lace decides, with the words the CLI prints for its state.
+  const byLace = (shownStateWords: string): Requirement => ({
     id: 'creq_policy',
-    state,
-    shownState: state,
     shownStateWords,
-    decidedBy: 'lace',
     deciderWords: 'decided in Lace',
-    recordId: null,
   });
 
   test('a change request Lace alone decides names its requirement, and offers nothing to open', () => {
-    expect(awaiting([byLace('pending', 'awaiting approval')], [])).toEqual({
+    expect(awaiting([byLace('awaiting approval')], [])).toEqual({
       level: 'info',
       text: 'The change to prod awaits approval: change request chg_1, awaiting approval. Requirement creq_policy: awaiting approval, decided in Lace.',
       offers: [],
@@ -517,7 +530,7 @@ describe('what an apply held for approval says', () => {
   });
 
   test('a requirement a change-management system decides names the record that settles it, the record its state, the system’s decision and its page, and offers the page', () => {
-    expect(awaiting([byLace('approved', 'approved'), byJsm], [jsm({})])).toEqual({
+    expect(awaiting([byLace('approved'), byJsm], [jsm({})])).toEqual({
       level: 'info',
       text: 'The change to prod awaits approval: change request chg_1, awaiting approval. Requirement creq_policy: approved, decided in Lace. Requirement creq_jsm: awaiting approval, decided in Jira Service Management CHG-42. Record Jira Service Management CHG-42: awaiting its decision, https://acme.atlassian.net/browse/CHG-42.',
       offers: [
@@ -550,8 +563,6 @@ describe('what an apply held for approval says', () => {
           jsm({
             externalRef: null,
             externalUrl: null,
-            state: null,
-            shownState: 'not_opened',
             line: 'Jira Service Management: not opened yet',
           }),
         ],
@@ -567,7 +578,7 @@ describe('what an apply held for approval says', () => {
   // change request's or a requirement's, whose shown state's code and words
   // differ.
   test('says the words the CLI carries for each state, never its code', () => {
-    const { text } = awaiting([byLace('pending', 'awaiting approval'), byJsm], []);
+    const { text } = awaiting([byLace('awaiting approval'), byJsm], []);
     expect(text).toContain('change request chg_1, awaiting approval.');
     expect(text).toContain('Requirement creq_policy: awaiting approval, decided in Lace.');
     expect(text).toContain(
@@ -582,8 +593,6 @@ describe('what an apply held for approval says', () => {
   test('a record with no page offers nothing to open', () => {
     const notRead = jsm({
       externalUrl: null,
-      state: null,
-      shownState: 'not_read',
       line: 'Jira Service Management CHG-42: not read yet',
     });
     const { text, offers } = awaiting([byJsm], [notRead]);
