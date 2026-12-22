@@ -1,7 +1,8 @@
 // What the window offers beside a notice. Beside a failed command's: one
-// action per way out the failure's reason names, read from the failure
-// document and never from the message; a reason with no way out the host
-// can take offers nothing, and the message says what happened. A notice of
+// action per way out the failure's reason names, and, for a failure the API
+// decided, its code (`apiCode`), each read from the failure document and
+// never from the message; a reason or code with no way out the host can
+// take offers nothing, and the message says what happened. A notice of
 // a failure about a run or a root offers, after those, each package action
 // that answers the failure (`FailureAnswer`, bound to the failed run's own
 // `RunCtx`, or to one naming the root); the one chosen runs as every run a
@@ -12,9 +13,11 @@
 // palette's Validate of a tree a Run refuses. Beside an apply held for
 // approval: the held Run's page in the portal, and the page of each record a
 // change-management system keeps of its change request, where the record
-// carries one. Beside a list that holds nothing yet (a team's cloud
+// carries one. Beside a list that holds nothing yet (the deployments' cloud
 // connections): the portal page that adds one, as the list names it. Beside
 // a Create Stack that needs a team selected: Select Team, the team pick.
+// Beside a request the API refused for the environment it named or did not
+// name: Select Environment, the environment pick.
 //
 // Validate acts on a root: a notice that names the root the failure is
 // about offers Validate on that root, the palette's Validate. A notice of
@@ -32,6 +35,9 @@ export type Offer =
   | { kind: 'selectOrganization' }
   // The team pick, beside a notice that says what needs a team selected.
   | { kind: 'selectTeam' }
+  // The environment pick, beside a refusal of the environment a request
+  // named or did not name.
+  | { kind: 'selectEnvironment' }
   | { kind: 'validate' }
   // A page in the portal: where what a list lacks is added, as the list
   // names it, or the held Run's, where its requirements are decided.
@@ -44,7 +50,7 @@ export type Offer =
   | { kind: 'openRecord'; record: string; url: string };
 
 type OfferKind = Offer['kind'];
-// The offers a failure's reason names.
+// The offers a failure's reason or the API's code names.
 type WayOut = Exclude<OfferKind, 'selectTeam' | 'openPortal' | 'openRecord'>;
 
 // Each reason with its ways out. `unauthenticated` is a command that needs
@@ -65,10 +71,26 @@ const OFFERS: ByReason<readonly WayOut[]> = {
   tool_missing: ['install'],
 };
 
+// The API's own codes with their ways out, read from a failure's `apiCode`,
+// which a failure the API decided carries beside Lace's `unspecified`
+// reason. `environment_required` refuses a request that names no
+// environment for a team with deployments in more than one, and
+// `environment_has_no_deployment` one that names an environment the team
+// has no deployment in: each is answered by choosing the environment.
+const API_OFFERS: Readonly<Record<string, readonly WayOut[]>> = {
+  environment_required: ['selectEnvironment'],
+  environment_has_no_deployment: ['selectEnvironment'],
+};
+
+// The ways out `failure`'s API code names; none for a failure Lace decided.
+const apiWays = ({ apiCode }: CommandFailure): readonly WayOut[] =>
+  apiCode !== undefined && Object.hasOwn(API_OFFERS, apiCode) ? API_OFFERS[apiCode] : [];
+
 export const OFFER_LABELS: Readonly<Record<Exclude<OfferKind, 'openRecord'>, string>> = {
   signIn: 'Sign In',
   selectOrganization: 'Select Organization',
   selectTeam: 'Select Team',
+  selectEnvironment: 'Select Environment',
   validate: 'Validate',
   openPortal: 'Open Portal',
   install: 'Install',
@@ -81,7 +103,8 @@ function offerLabel(offer: Offer): string {
 
 export function offersFor(failure: CommandFailure | undefined): Offer[] {
   if (!failure) return [];
-  return (byReason(OFFERS, failure.reason) ?? []).flatMap((kind): Offer[] => {
+  const ways = [...(byReason(OFFERS, failure.reason) ?? []), ...apiWays(failure)];
+  return ways.flatMap((kind): Offer[] => {
     if (kind !== 'install') return [{ kind }];
     return failure.url === undefined ? [] : [{ kind, url: failure.url }];
   });

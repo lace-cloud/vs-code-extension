@@ -89,6 +89,7 @@ function setup(
 ) {
   const { commands, invoked, held } = fakeCommands({
     'org current': { documents: [{ slug: 'acme-org', source: 'config' }] },
+    'environment current': { documents: [{ slug: null, source: null }] },
     ...answers,
   });
   const api = {
@@ -499,7 +500,8 @@ describe('the registry sidebar', () => {
 });
 
 // A developer signed in whom a terminal outside the window changes
-// (`lace org use`, `lace team use`), with no focus to tell the window.
+// (`lace org use`, `lace team use`, `lace environment use`), with no focus to
+// tell the window.
 describe('a read the developer or the view starts asks the account to read itself first', () => {
   function outsideSetup(failing: { organization?: boolean; whoami?: boolean } = {}) {
     const account = {

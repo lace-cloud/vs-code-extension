@@ -25,11 +25,14 @@ const commandsYielding = (documents: unknown[], fails?: Error) =>
     'module fmt': { documents, fails },
   }).port;
 
+// `lace module scan`'s document as the CLI prints it, and as the host reads
+// it: the tool by its name and version alone.
 const SCAN = {
   treeHash: 'h',
   tool: { name: 'tfsec', version: 'v1.28.13', path: '/home/dev/.lace/bin/tfsec', source: 'cache' },
   diagnostics: [],
 };
+const SCANNED = { ...SCAN, tool: { name: 'tfsec', version: 'v1.28.13' } };
 const NO_TOOL: CommandFailure = {
   reason: 'tool_missing',
   message: 'tfsec is not installed',
@@ -46,7 +49,7 @@ describe('a command outcome', () => {
   test('is the document of a command that exited 0', async () => {
     expect(await commandOutcome(commandsYielding([SCAN]), 'module scan', {})).toEqual({
       kind: 'result',
-      document: SCAN,
+      document: SCANNED,
       exitCode: 0,
     });
   });
@@ -57,7 +60,7 @@ describe('a command outcome', () => {
       'module scan',
       {},
     );
-    expect(outcome).toEqual({ kind: 'result', document: SCAN, exitCode: 1 });
+    expect(outcome).toEqual({ kind: 'result', document: SCANNED, exitCode: 1 });
   });
 
   test('is the failure document of a command that could not render its result', async () => {
@@ -94,14 +97,14 @@ describe('a command outcome', () => {
 
 describe('a command document', () => {
   test('is the document of a command that rendered it, whatever its exit', async () => {
-    expect(await commandDocument(commandsYielding([SCAN]), 'module scan', {})).toEqual(SCAN);
+    expect(await commandDocument(commandsYielding([SCAN]), 'module scan', {})).toEqual(SCANNED);
     expect(
       await commandDocument(
         commandsYielding([SCAN], new CommandExitError(1, '')),
         'module scan',
         {},
       ),
-    ).toEqual(SCAN);
+    ).toEqual(SCANNED);
   });
 
   test('rejects a command that could not render one, saying its failure document and never its stderr', async () => {

@@ -20,6 +20,7 @@ const actions = (): OfferActions => ({
   signIn: vi.fn(),
   selectOrganization: vi.fn(),
   selectTeam: vi.fn(),
+  selectEnvironment: vi.fn(),
   openPortal: vi.fn(),
   install: vi.fn(),
   openRecord: vi.fn(),
@@ -47,6 +48,28 @@ describe('the ways out of a failure', () => {
     expect(offersFor(failure('tool_missing'))).toEqual([]);
     expect(offersFor(failure('unspecified'))).toEqual([]);
     expect(offersFor({ ...failure('unspecified'), apiCode: 'not_found' })).toEqual([]);
+  });
+
+  // The API's refusals of the environment a request named or did not name
+  // carry Lace's `unspecified` reason and the API's code. Catches either
+  // refusal shown with no way out, where choosing the environment is it, a
+  // code read as if it were a reason, and a credential the API refused
+  // offered anything but Sign In.
+  test("are read from the API's code where the API decided the failure: its environment refusals offer Select Environment", () => {
+    const refusedBy = (apiCode: string, reason: LaceReason = 'unspecified') => ({
+      reason,
+      message: 'text',
+      apiCode,
+    });
+    expect(offersFor(refusedBy('environment_required'))).toEqual([{ kind: 'selectEnvironment' }]);
+    expect(offersFor(refusedBy('environment_has_no_deployment'))).toEqual([
+      { kind: 'selectEnvironment' },
+    ]);
+    expect(offersFor({ reason: 'unspecified', message: 'environment_required' })).toEqual([]);
+    expect(offersFor(refusedBy('unauthenticated', 'unauthenticated'))).toEqual([
+      { kind: 'signIn' },
+    ]);
+    expect(offersFor(refusedBy('constructor'))).toEqual([]);
   });
 
   // The failure `lace module docs` ends on where terraform-docs is not
@@ -78,7 +101,7 @@ describe('the ways out of a failure', () => {
     expect(act.signIn).not.toHaveBeenCalled();
   });
 
-  // The portal page a list names for what it lacks (a team's cloud
+  // The portal page a list names for what it lacks (the deployments' cloud
   // connections) and a held Run's page are offered by the surface that holds
   // the page. Catches a page offered from a failure's reason, which names
   // none.

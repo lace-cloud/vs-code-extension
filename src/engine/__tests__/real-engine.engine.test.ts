@@ -1,9 +1,9 @@
 // A test's engine reads none of the developer's own state. Whatever the
 // shell that runs the tests holds when they start (a key and the server it
-// is for, a selected organization or team, a tool binary of the developer's
-// own, a cache directory), the engine of a test is signed out, selects
-// nothing, runs the tools the CLI pins and keeps its caches in the test's
-// home.
+// is for, a selected organization, team or environment, a tool binary of the
+// developer's own, a cache directory), the engine of a test is signed out,
+// selects nothing, runs the tools the CLI pins and keeps its caches in the
+// test's home.
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -113,9 +113,21 @@ describe.each(KEYS)('a developer whose key is in %s', (_where, shell) => {
   });
 });
 
-const SELECTIONS: [string, 'org current' | 'team current', Record<string, string>][] = [
+// Each catches a variable of the developer's selection that reaches a test's
+// engine, which would then act in the developer's organization, team or
+// environment.
+const SELECTIONS: [
+  string,
+  'org current' | 'team current' | 'environment current',
+  Record<string, string>,
+][] = [
   ['an organization in LACE_ORGANIZATION', 'org current', { LACE_ORGANIZATION: 'developer-org' }],
   ['a team in LACE_TEAM', 'team current', { LACE_TEAM: 'developer-team' }],
+  [
+    'an environment in LACE_ENVIRONMENT',
+    'environment current',
+    { LACE_ENVIRONMENT: 'developer-environment' },
+  ],
 ];
 
 describe.each(SELECTIONS)('a developer who selects %s', (_what, path, shell) => {
