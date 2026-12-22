@@ -26,11 +26,12 @@ describe('the registry sidebar on the real engine', () => {
     const [row] = (await reads.list()).items;
     const { author, name, system, version } = row;
 
+    // The read by address names the module by its author and name; the
+    // description names its system too.
     expect(documentOf(await reads.get(moduleKey(row)))).toMatchObject({
       axis: 'module',
       author,
       name,
-      system,
     });
     expect(documentOf(await reads.describe(moduleKey(row), version))).toMatchObject({
       author,
