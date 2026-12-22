@@ -92,13 +92,11 @@ describe('the stack pick', () => {
               {
                 ...stack('stk_2', 'prod'),
                 deploymentId: 'dep_platform_staging',
-                environmentId: 'env_staging',
                 environment: 'staging',
               },
               {
                 ...stack('stk_3', 'prod'),
                 deploymentId: 'dep_data_production',
-                teamId: 'team_data',
                 teamSlug: 'data',
               },
               organizationStack('stk_4', 'prod'),

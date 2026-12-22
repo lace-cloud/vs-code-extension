@@ -41,12 +41,8 @@ export const CLOUDS: [system: string, name: string][] = [
 export const LOGO = 'https://acme.example/logo.svg';
 
 export const authorProfile = (logoUrl: string | null): RegistryRow['authorProfile'] => ({
-  author: 'acme',
   displayName: 'ACME Corp',
   logoUrl,
-  description: null,
-  homepageUrl: null,
-  supportEmail: null,
 });
 
 export const GUIDE = 'https://portal.example/docs/registry-publishing';
@@ -64,7 +60,6 @@ export const versionEntry = (
 ): RegistryRecord['versions'][number] => ({
   version,
   status,
-  publishedAt: '2026-09-30T10:00:00Z',
 });
 
 export function record(
@@ -82,41 +77,14 @@ export function record(
     axis: 'module',
     author: latest.author,
     name: latest.name,
-    system: latest.system,
     treeHash: 'h',
-    repo: '',
-    commit: '',
     latest: {
-      id: latest.id,
-      axis: 'module',
-      provider: null,
-      author: latest.author,
-      name: latest.name,
       version: latest.version,
-      orgId: null,
-      visibility: 'public',
-      ownership: 'vendor',
-      displayName: latest.displayName,
       description: latest.description,
-      categories: latest.categories,
       readme: over.readme ?? null,
       authorProfile: null,
-      domains: [],
-      publishedFrom: null,
       status: latest.status,
       publishedAt: '2026-09-30T10:00:00Z',
-      publishedBy: null,
-      createdAt: '2026-09-30T10:00:00Z',
-      updatedAt: '2026-09-30T10:00:00Z',
-      system: latest.system,
-      sourceAddress: latest.sourceAddress,
-      sourceVersion: latest.version,
-      treeHash: 'h',
-      publisherVerdict: 'lace',
-      publisherModules: null,
-      attestedAt: null,
-      repository: null,
-      commit: null,
     },
     versions: (over.versions ?? ['v2.0.0', 'v1.1.0', 'v1.0.0']).map((version) =>
       versionEntry(version, over.deprecated?.includes(version) ? 'deprecated' : 'published'),

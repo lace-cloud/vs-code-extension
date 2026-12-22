@@ -778,10 +778,11 @@ describe('the teams past the first page', () => {
     });
     await account.selectTeam();
     expect(picks[0].items.map((item) => item.label)).toEqual(['Platform', 'Data', 'No team']);
-    expect(since().filter((c) => c.path === 'team list').map((c) => c.args)).toEqual([
-      { limit: 500 },
-      { limit: 500, cursor: 'c2' },
-    ]);
+    expect(
+      since()
+        .filter((c) => c.path === 'team list')
+        .map((c) => c.args),
+    ).toEqual([{ limit: 500 }, { limit: 500, cursor: 'c2' }]);
   });
 
   // Catches a team past the first page that Select Environment calls one
@@ -1205,7 +1206,7 @@ describe("the status bar over the team's deployments", () => {
   // Catches a status that never says an environment is still to be chosen,
   // whose click asks for a team again, and one that does not follow an
   // environment chosen in the window.
-  test('reads the selected team\'s deployments: asks for an environment while one is needed, and its click selects it', async () => {
+  test("reads the selected team's deployments: asks for an environment while one is needed, and its click selects it", async () => {
     const scripts: Scripts = {
       ...signedIn(),
       'team list': { documents: [PLACED] },

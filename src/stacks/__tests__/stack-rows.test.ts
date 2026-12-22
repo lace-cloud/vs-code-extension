@@ -220,7 +220,6 @@ describe("a stack row's look", () => {
         author: 'lace',
         name: 'aws-role',
         system: 'aws',
-        version: '1.4.0',
         registryVersion: 'v1.4.0',
       }),
     ).toBe('Source: module/lace/aws-role/aws@v1.4.0');
@@ -230,11 +229,8 @@ describe("a stack row's look", () => {
   // A deployment's connection as `lace stack list` names it beside the stack.
   const awsProd: Stack['connection'] = {
     name: 'aws-prod',
-    kind: 'deployment',
-    cloud: 'aws',
     account: { cloud: 'aws', id: '123456789012' },
     host: null,
-    credentialReach: 'deployment',
   };
 
   test('says where its connection reaches in the cloud words, in the row and in its tooltip', () => {
@@ -261,7 +257,6 @@ describe("a stack row's look", () => {
           deployment: deploymentRef('search', 'staging'),
           outputs: ['api_address', 'region'],
           since: '2026-12-02T08:00:00Z',
-          updatedAt: '2026-12-03T08:00:00Z',
         },
       ],
     };
@@ -500,7 +495,6 @@ describe('what an apply held for approval says', () => {
         kind: 'awaiting-approval',
         changeRequest: {
           id: 'chg_1',
-          state: 'pending',
           stateWords: 'awaiting approval',
           requirements,
           records,
@@ -509,41 +503,26 @@ describe('what an apply held for approval says', () => {
       run: url === undefined ? null : run('run_1', 'awaiting_approval', { url }),
     });
   const jsm = (fields: Partial<Record>): Record => ({
-    id: 'crec_jsm',
-    changeManagementSystemId: 'cms_jsm',
-    kind: 'jsm',
     systemWords: 'Jira Service Management',
     externalRef: 'CHG-42',
     externalUrl: 'https://acme.atlassian.net/browse/CHG-42',
-    state: 'open',
-    decision: null,
-    shownState: 'awaiting_decision',
     line: 'Jira Service Management CHG-42: awaiting its decision, https://acme.atlassian.net/browse/CHG-42',
     ...fields,
   });
   const byJsm: Requirement = {
     id: 'creq_jsm',
-    state: 'pending',
-    shownState: 'pending',
     shownStateWords: 'awaiting approval',
-    decidedBy: 'ecm',
     deciderWords: 'decided in Jira Service Management CHG-42',
-    recordId: 'crec_jsm',
   };
-  // A requirement Lace decides, in `state`, which it shows as it is, with
-  // the words the CLI prints for it.
-  const byLace = (state: string, shownStateWords: string): Requirement => ({
+  // A requirement Lace decides, with the words the CLI prints for its state.
+  const byLace = (shownStateWords: string): Requirement => ({
     id: 'creq_policy',
-    state,
-    shownState: state,
     shownStateWords,
-    decidedBy: 'lace',
     deciderWords: 'decided in Lace',
-    recordId: null,
   });
 
   test('a change request Lace alone decides names its requirement, and offers nothing to open', () => {
-    expect(awaiting([byLace('pending', 'awaiting approval')], [])).toEqual({
+    expect(awaiting([byLace('awaiting approval')], [])).toEqual({
       level: 'info',
       text: 'The change to prod awaits approval: change request chg_1, awaiting approval. Requirement creq_policy: awaiting approval, decided in Lace.',
       offers: [],
@@ -551,7 +530,7 @@ describe('what an apply held for approval says', () => {
   });
 
   test('a requirement a change-management system decides names the record that settles it, the record its state, the system’s decision and its page, and offers the page', () => {
-    expect(awaiting([byLace('approved', 'approved'), byJsm], [jsm({})])).toEqual({
+    expect(awaiting([byLace('approved'), byJsm], [jsm({})])).toEqual({
       level: 'info',
       text: 'The change to prod awaits approval: change request chg_1, awaiting approval. Requirement creq_policy: approved, decided in Lace. Requirement creq_jsm: awaiting approval, decided in Jira Service Management CHG-42. Record Jira Service Management CHG-42: awaiting its decision, https://acme.atlassian.net/browse/CHG-42.',
       offers: [
@@ -584,8 +563,6 @@ describe('what an apply held for approval says', () => {
           jsm({
             externalRef: null,
             externalUrl: null,
-            state: null,
-            shownState: 'not_opened',
             line: 'Jira Service Management: not opened yet',
           }),
         ],
@@ -601,7 +578,7 @@ describe('what an apply held for approval says', () => {
   // change request's or a requirement's, whose shown state's code and words
   // differ.
   test('says the words the CLI carries for each state, never its code', () => {
-    const { text } = awaiting([byLace('pending', 'awaiting approval'), byJsm], []);
+    const { text } = awaiting([byLace('awaiting approval'), byJsm], []);
     expect(text).toContain('change request chg_1, awaiting approval.');
     expect(text).toContain('Requirement creq_policy: awaiting approval, decided in Lace.');
     expect(text).toContain(
@@ -616,8 +593,6 @@ describe('what an apply held for approval says', () => {
   test('a record with no page offers nothing to open', () => {
     const notRead = jsm({
       externalUrl: null,
-      state: null,
-      shownState: 'not_read',
       line: 'Jira Service Management CHG-42: not read yet',
     });
     const { text, offers } = awaiting([byJsm], [notRead]);

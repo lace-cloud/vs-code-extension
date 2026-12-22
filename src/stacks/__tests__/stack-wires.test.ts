@@ -32,7 +32,6 @@ const dns: Stack = {
     author: 'acme',
     name: 'dns',
     system: 'cloudflare',
-    version: '1.2.0',
     registryVersion: 'v1.2.0',
   },
   plannedBy: PLANNED_BY_RUNNER,
@@ -43,9 +42,7 @@ const dns: Stack = {
 // `platform`'s deployment in `production`, whose output the stack's
 // deployment may read, unless `over` says otherwise.
 const from = (over: Partial<Stack['wiredFrom'][string]> = {}): Stack['wiredFrom'][string] => ({
-  stackId: 'stk_z',
   stackSlug: 'zone',
-  stackName: 'Zone',
   deployment: deploymentRef('platform'),
   readable: true,
   ...over,
@@ -115,7 +112,7 @@ describe('the inputs of a stack made from a module version', () => {
     });
     const legacy = inputLook(
       { name: 'legacy', wire: { stack: 'stk_gone', output: 'old' } },
-      { ...dns, wiredFrom: { legacy: from({ stackId: 'stk_gone', ...GONE }) } },
+      { ...dns, wiredFrom: { legacy: from(GONE) } },
     );
     expect(legacy.tooltip).toBe(
       [

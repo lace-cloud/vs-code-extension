@@ -292,7 +292,7 @@ export function createCanvasPanels(options: CanvasPanelsOptions): CanvasPanels {
     let close: (() => void) | undefined;
     panel.onDidDispose(() => {
       closed = true;
-      const at = panels.findIndex((candidate) => candidate === entry);
+      const at = entry === undefined ? -1 : panels.indexOf(entry);
       if (at >= 0) panels.splice(at, 1);
       close?.();
     });

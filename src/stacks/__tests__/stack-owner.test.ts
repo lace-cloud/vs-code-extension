@@ -16,7 +16,6 @@ describe('whose a stack is', () => {
     expect(
       ownerWords({
         ...organizationStack('stk_2', 'shared'),
-        environmentId: 'env_production',
         environment: 'production',
       }),
     ).toBe('Belongs to the organization (production)');

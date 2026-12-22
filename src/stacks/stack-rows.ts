@@ -4,12 +4,12 @@
 // module's version, each row's label, icon and actions,
 // an apply's outcome as a notice with what it offers, the provider versions
 // its Run ran under an admission, and a preview as a document.
-import {
-  type CommandFailure,
-  type JsonOf,
-  type RunOutcome,
-  type RunSlot,
-  type StackRef,
+import type {
+  CommandFailure,
+  JsonOf,
+  RunOutcome,
+  RunSlot,
+  StackRef,
 } from '@lace-cloud/canvas/engine';
 import { deploymentWords, planLineText } from '@lace-cloud/ui/format';
 import { type ByReason, byReason } from '../engine/command-outcome';

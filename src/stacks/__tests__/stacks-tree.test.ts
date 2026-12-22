@@ -689,7 +689,6 @@ describe('the stacks of the current root', () => {
             stacks(stack('stk_1', 'web'), {
               ...stack('stk_3', 'web'),
               deploymentId: 'dep_platform_staging',
-              environmentId: 'env_staging',
               environment: 'staging',
             }),
           ],
@@ -2867,17 +2866,13 @@ describe("the stacks made from a Registry module's version", () => {
       author: 'acme',
       name: 'network',
       system,
-      version: '1.2.0',
       registryVersion: 'v1.2.0',
     },
     plannedBy: PLANNED_BY_RUNNER,
     connection: {
       name: `${slug}-connection`,
-      kind: 'deployment',
-      cloud: system,
       account: { cloud: system, id: account },
       host: null,
-      credentialReach: 'deployment',
     },
   });
   const AKAMAI_ACCOUNT = 'E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B';
@@ -3053,7 +3048,6 @@ describe("a stack made from a Registry module's version", () => {
       author: 'acme',
       name: 'dns',
       system: 'cloudflare',
-      version: '1.2.0',
       registryVersion: 'v1.2.0',
     },
     plannedBy: PLANNED_BY_RUNNER,
@@ -3163,7 +3157,8 @@ describe("a stack made from a Registry module's version", () => {
       { label: 'ttl', description: 'set on the stack', contextValue: 'laceInput' },
       {
         label: 'legacy',
-        description: 'wired to platform/zone.old (production) · not declared by acme/dns/cloudflare v1.2.0',
+        description:
+          'wired to platform/zone.old (production) · not declared by acme/dns/cloudflare v1.2.0',
         contextValue: 'laceInput wired',
       },
     ]);
@@ -3265,7 +3260,8 @@ describe("a stack made from a Registry module's version", () => {
       { label: 'registry_unavailable', description: '', contextValue: '' },
       {
         label: 'zone_id',
-        description: 'wired to platform/zone.zone_id (production) · not declared by acme/dns/cloudflare v1.2.0',
+        description:
+          'wired to platform/zone.zone_id (production) · not declared by acme/dns/cloudflare v1.2.0',
         contextValue: 'laceInput wired',
       },
     ]);
@@ -3399,13 +3395,11 @@ describe("a stack made from a Registry module's version", () => {
         {
           ...stack('stk_x', 'zone'),
           deploymentId: 'dep_platform_staging',
-          environmentId: 'env_staging',
           environment: 'staging',
         },
         {
           ...stack('stk_y', 'zone'),
           deploymentId: 'dep_data_production',
-          teamId: 'team_data',
           teamSlug: 'data',
         },
       ],
