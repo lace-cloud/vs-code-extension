@@ -16,12 +16,12 @@ import {
 import { commandDocument, commandOutcome } from '../../engine/command-outcome';
 import { type Answerer, binding, createRunnerHost } from '../../engine/runner-host';
 import { refusedState } from '../stack-rows';
-import { PLANNED_HERE } from './stack-fixtures';
+import { SENT_TREE } from './stack-fixtures';
 
-// A stack of each module directory, which this machine plans from the
-// directory its command runs in.
-const STACK_A = { id: 'stk_a', slug: 'a', plannedBy: PLANNED_HERE };
-const STACK_B = { id: 'stk_b', slug: 'b', plannedBy: PLANNED_HERE };
+// A stack of each module directory, which a Runner plans from the
+// files a command sends from the directory it runs in.
+const STACK_A = { id: 'stk_a', slug: 'a', planTree: SENT_TREE };
+const STACK_B = { id: 'stk_b', slug: 'b', planTree: SENT_TREE };
 
 // A git repository with two module directories.
 function twoRoots(): { a: string; b: string } {
@@ -83,15 +83,14 @@ describe('one runner for the window', () => {
     await commandDocument(await commands.at(a), 'module validate', {});
     await commandDocument(await commands.at(a), 'module lock', {});
 
-    // A preview reads the Stack it names before anything in its root (a
-    // Runner plans a Stack whose source is a published module version, and
-    // its preview reads nothing on this machine), so signed out it ends at
+    // A preview reads the Stack it names before anything in its root (the
+    // Stack's source decides whether the preview sends the root's files), so signed out it ends at
     // the credential, in an uncertified root too.
     expect(await previewRefusal(a, STACK_A)).toBe('unauthenticated');
     expect(await previewRefusal(b, STACK_B)).toBe('unauthenticated');
 
     // An apply reads the Stack it names before anything in its root (the
-    // Stack's source decides whether this machine or a Runner plans it), so
+    // Stack's source decides whether the apply sends the root's files), so
     // signed out it ends at the credential, in an uncertified root too.
     await runner.run(binding('apply'), { root: b, stack: STACK_B });
     expect(reasonOf(await settledRun(runner))).toBe('unauthenticated');

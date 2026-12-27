@@ -19,9 +19,9 @@ import {
 import {
   deploymentRef,
   organizationStack,
-  PLANNED_BY_RUNNER,
-  PLANNED_HERE,
+  PUBLISHED_TREE,
   run,
+  SENT_TREE,
   stack,
 } from './stack-fixtures';
 
@@ -36,20 +36,11 @@ const NO_ADVISORIES = {
   human: 'Advisories: none',
 };
 
-// The plan of a preview as terraform shows it, which ends with terraform's
-// own summary of it.
-const HUMAN = [
-  'Terraform will perform the following actions:',
-  '',
-  '  # aws_s3_bucket.b will be created',
-  '  + resource "aws_s3_bucket" "b" {',
-  '      + bucket = "b"',
-  '    }',
-  '',
-  'Plan: 1 to add, 0 to change, 0 to destroy.',
-].join('\n');
+// The plan of a preview as the CLI words it: its Plan line, then each
+// resource it changes.
+const HUMAN = 'Plan: +1\n  + aws_s3_bucket.b';
 
-// A preview of a plan made on this machine whose gate resolution is awaiting
+// A preview of a plan made from the files it sent, whose gate resolution is awaiting
 // approval, which `lace stack preview` words "approval required", decided by
 // one Binding's rule, with the lines it prints for it, unless `more` says
 // otherwise.
@@ -61,10 +52,16 @@ const preview = (
     stack: { id: 'stk_1', slug: 'prod' },
     treeHash: 'h1',
     plan: {
-      summary: { resourceImport: 0, resourceAdd: 1, resourceChange: 0, resourceDestroy: 0 },
+      summary: {
+        resourceImport: 0,
+        resourceAdd: 1,
+        resourceChange: 0,
+        resourceDestroy: 0,
+        outputChange: 0,
+      },
       human: HUMAN,
     },
-    plannedBy: PLANNED_HERE,
+    planTree: SENT_TREE,
     resolution: {
       mode: 'awaiting_approval',
       modeWords: 'approval required',
@@ -98,37 +95,27 @@ const part = (text: string, heading: string): string[] => {
 const gate = (text: string): string[] => part(text, 'Gate:');
 
 describe("a preview's document", () => {
-  test("holds the plan as terraform shows it, whose summary is the document's one Plan line, then the gate's resolution", () => {
+  test("holds the plan as the CLI words it, with the document's one Plan line, then the gate's resolution", () => {
     const text = previewText(preview());
     const lines = text.split('\n');
-    expect(lines.filter((line) => line.startsWith('Plan:'))).toEqual([
-      'Plan: 1 to add, 0 to change, 0 to destroy.',
-    ]);
-    expect(lines.slice(0, 11)).toEqual(['Preview of prod (tree h1)', '', ...HUMAN.split('\n'), '']);
+    expect(lines.filter((line) => line.startsWith('Plan:'))).toEqual(['Plan: +1']);
+    expect(lines.slice(0, 5)).toEqual(['Preview of prod (tree h1)', '', ...HUMAN.split('\n'), '']);
     expect(gate(text)).toEqual([
       'Gate: approval required',
       '      Binding prod-gate — rule "prod-apply" decided',
     ]);
   });
 
-  test("ends with who planned it, after the Advisories, which follow the gate's resolution", () => {
-    expect(
-      previewText(preview()).endsWith('\n\nAdvisories: none\n\nPlanned on this machine\n'),
-    ).toBe(true);
+  test("ends with the tree a Runner planned it from, after the Advisories, which follow the gate's resolution", () => {
+    expect(previewText(preview()).endsWith(`\n\nAdvisories: none\n\n${SENT_TREE.human}\n`)).toBe(
+      true,
+    );
   });
 
-  // Catches a Runner's plan drawn as one made on this machine, or a planner
-  // the document leaves out: a Runner's preview carries its plan as its Plan
-  // line, and who planned it in the words the CLI carries.
-  test("holds a Runner's plan as its Plan line, and says a Runner planned it", () => {
-    const planned = preview();
-    const text = previewText({
-      ...planned,
-      plan: { ...planned.plan, human: 'Plan: +1' },
-      plannedBy: PLANNED_BY_RUNNER,
-    });
-    expect(text.split('\n').slice(0, 4)).toEqual(['Preview of prod (tree h1)', '', 'Plan: +1', '']);
-    expect(text.endsWith('\n\nAdvisories: none\n\nPlanned by a Runner\n')).toBe(true);
+  // Catches the tree left out, or one tree's words said of the other.
+  test('says a plan of a published version was made from that version', () => {
+    const text = previewText({ ...preview(), planTree: PUBLISHED_TREE });
+    expect(text.endsWith(`\n\nAdvisories: none\n\n${PUBLISHED_TREE.human}\n`)).toBe(true);
   });
 
   // Catches the extension composing its own gate or Advisories lines: from
@@ -284,7 +271,7 @@ describe("a stack row's look", () => {
         version: '1.2.0',
         registryVersion: 'v1.2.0',
       },
-      plannedBy: PLANNED_BY_RUNNER,
+      planTree: PUBLISHED_TREE,
       connection: {
         name: 'akamai-prod',
         kind: 'deployment' as const,
@@ -302,10 +289,10 @@ describe("a stack row's look", () => {
     expect(fromModuleVersion({ ...named, source: null })).toBe(false);
   });
 
-  // Who plans the stack decides where its plan reads its tree: a ref without
-  // it runs a module-version stack's Preview and Apply as one this machine
-  // plans, which needs a root it has none of.
-  test('names the stack a run acts on by its id, its slug and who plans it', () => {
+  // The tree decides whether a command needs a root: a ref without it runs a
+  // module-version stack's Preview and Apply as one planned from sent files,
+  // which needs a root it has none of.
+  test('names the stack a run acts on by its id, its slug and the tree it is planned from', () => {
     const release = {
       kind: 'module_version' as const,
       author: 'acme',
@@ -314,12 +301,12 @@ describe("a stack row's look", () => {
       version: '1.2.0',
       registryVersion: 'v1.2.0',
     };
-    const edge = { ...stack('stk_8', 'edge'), source: release, plannedBy: PLANNED_BY_RUNNER };
-    expect(stackRef(edge)).toEqual({ id: 'stk_8', slug: 'edge', plannedBy: PLANNED_BY_RUNNER });
+    const edge = { ...stack('stk_8', 'edge'), source: release, planTree: PUBLISHED_TREE };
+    expect(stackRef(edge)).toEqual({ id: 'stk_8', slug: 'edge', planTree: PUBLISHED_TREE });
     expect(stackRef({ ...stack('stk_1', 'prod'), source: null })).toEqual({
       id: 'stk_1',
       slug: 'prod',
-      plannedBy: PLANNED_HERE,
+      planTree: SENT_TREE,
     });
   });
 });
@@ -379,6 +366,21 @@ describe("a run row's plan", () => {
     expect(described('plan_succeeded', [3, 1, 0, 1])).toBe('plan ready · 3 to import +1 −1');
     expect(described('plan_succeeded', [null, 0, 0, 0])).toBe('plan ready · no changes');
     expect(described('cancelled', [null, null, null, null])).toBe('cancelled');
+  });
+
+  // Catches the plan's change of outputs left out of the Plan line: a plan that
+  // changes an output, or one whose record does not say, read as no change.
+  test('says "no resource changes" where the plan changes an output, or does not say', () => {
+    const described = (planOutputChange: number | null) =>
+      runLook({
+        ...run('run_1', 'plan_succeeded'),
+        planResourceAdd: 0,
+        planResourceChange: 0,
+        planOutputChange,
+      }).description;
+    expect(described(0)).toBe('plan ready · no changes');
+    expect(described(1)).toBe('plan ready · no resource changes');
+    expect(described(null)).toBe('plan ready · no resource changes');
   });
 
   // Catches a tooltip that drops the Plan line the row's description shows,

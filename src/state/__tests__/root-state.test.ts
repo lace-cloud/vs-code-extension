@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type * as vscode from 'vscode';
 import { folder } from '../../roots/__tests__/fake-uri';
 import type { AuthoringRoot } from '../../roots/authoring-roots';
-import { PLANNED_HERE } from '../../stacks/__tests__/stack-fixtures';
+import { SENT_TREE } from '../../stacks/__tests__/stack-fixtures';
 import { createRootState } from '../root-state';
 
 function memento(): vscode.Memento {
@@ -19,9 +19,9 @@ function memento(): vscode.Memento {
 const repo = folder('/repo');
 const prod: AuthoringRoot = { folder: repo, relative: 'prod' };
 const dev: AuthoringRoot = { folder: repo, relative: 'dev' };
-// A stack deployed from a directory of a git repository, named with who plans
-// it: this machine.
-const deployed = (id: string, slug: string) => ({ id, slug, plannedBy: PLANNED_HERE });
+// A stack deployed from a directory of a git repository, planned from
+// the files a command sends.
+const deployed = (id: string, slug: string) => ({ id, slug, planTree: SENT_TREE });
 const PROD_STACK = deployed('stk_1', 'prod');
 const DEV_STACK = deployed('stk_2', 'dev');
 
@@ -49,7 +49,7 @@ describe('the picked stack', () => {
     );
   });
 
-  test('a kept record that is not a stack, as one kept without who plans it, reads as no pick', async () => {
+  test('a kept record that is not a stack, as one kept without the tree it is planned from, reads as no pick', async () => {
     const storage = memento();
     await createRootState(storage).pickStack(prod, PROD_STACK);
     const [key] = Object.keys(storage.get<Record<string, unknown>>('lace.roots', {}));

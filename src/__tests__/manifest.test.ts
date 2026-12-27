@@ -14,7 +14,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { CANVAS_SCHEME } from '../canvas/canvas-panels';
 import { engineSettings } from '../engine/engine';
 import { FEATURES, type WindowBase, windowHost } from '../features';
-import { PLANNED_BY_RUNNER, run, stack } from '../stacks/__tests__/stack-fixtures';
+import { PUBLISHED_TREE, run, stack } from '../stacks/__tests__/stack-fixtures';
 import { runLook } from '../stacks/stack-rows';
 import { inputLook } from '../stacks/stack-wires';
 import { PREVIEW_LANGUAGE } from '../stacks/stacks-tree';
@@ -175,7 +175,7 @@ const MADE = {
     version: '1.2.0',
     registryVersion: 'v1.2.0',
   },
-  plannedBy: PLANNED_BY_RUNNER,
+  planTree: PUBLISHED_TREE,
 };
 // Every state an input row draws, with the contextValue `inputLook` gives it.
 const INPUT_ROWS = [false, true].map((wired) => ({

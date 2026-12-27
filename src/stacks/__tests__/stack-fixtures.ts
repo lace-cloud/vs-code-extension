@@ -1,5 +1,5 @@
-// The documents the stack commands' tests script: who plans a stack, as `lace
-// stack list` names it beside each stack; a stack as `lace stack list` lists
+// The documents the stack commands' tests script: the tree a Runner plans a
+// stack from, as `lace stack list` names it beside each stack; a stack as `lace stack list` lists
 // it, and the list; a deployment as a stack's document names one; the teams
 // of an organization as `lace team list` lists them, each with its
 // deployments; a run as `lace run list` lists it, with its status in the
@@ -9,17 +9,17 @@ import type { JsonOf } from '@lace-cloud/canvas/engine';
 import type * as vscode from 'vscode';
 import type { Run, Stack } from '../stack-rows';
 
-// Who plans a stack (`plannedBy`), its code and the words the API declares
-// for it: the machine a command runs on, for a stack whose source is a tree a
-// developer holds or none, and a Runner, for a stack made from a Registry
-// module's version.
-export const PLANNED_HERE: Stack['plannedBy'] = {
-  kind: 'client',
-  human: 'Planned on this machine',
+// The tree a Runner plans a stack from (`planTree`), its code and the words
+// the API declares for it: the files a command sends, for a stack whose source
+// is a tree a developer holds or none, and the published version, for a stack
+// made from a Registry module's version.
+export const SENT_TREE: Stack['planTree'] = {
+  kind: 'sent',
+  human: 'Planned by a Runner from the files sent with each preview, apply or destroy',
 };
-export const PLANNED_BY_RUNNER: Stack['plannedBy'] = {
-  kind: 'runner',
-  human: 'Planned by a Runner',
+export const PUBLISHED_TREE: Stack['planTree'] = {
+  kind: 'published',
+  human: 'Planned by a Runner from the module version this stack is bound to',
 };
 
 // A deployment as a stack's document names one (`DeploymentRef`: a wire's
@@ -50,7 +50,7 @@ export const stack = (id: string, slug: string): Stack => ({
   slug,
   name: slug[0].toUpperCase() + slug.slice(1),
   source: { kind: 'git' as const, repoUrl: 'https://github.com/acme/repo', path: 'infra/prod' },
-  plannedBy: PLANNED_HERE,
+  planTree: SENT_TREE,
   variables: null,
   lastDriftScanAt: null,
   lastDriftStatus: null,
@@ -128,6 +128,7 @@ export const run = (
   planResourceAdd: 1,
   planResourceChange: 2,
   planResourceDestroy: 0,
+  planOutputChange: 0,
   startedAt: null,
   completedAt: more.completedAt ?? null,
   errorMessage: null,
