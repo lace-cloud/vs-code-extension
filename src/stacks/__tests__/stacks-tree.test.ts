@@ -2840,7 +2840,8 @@ describe("the view's progress", () => {
   });
 
   // Catches a preview that waits for a runner with nothing said of the wait,
-  // or no way to stop it.
+  // or no way to stop it, or a stop shown as a failure in the command's own
+  // progress lines.
   test('a preview says it waits for a runner, under a notification whose Cancel stops the wait', async () => {
     const t = setup({ root: prod, scripts: { ...listed, 'stack preview': { held: true } } });
     const [row] = await t.children();
@@ -2854,10 +2855,12 @@ describe("the view's progress", () => {
     shown.cancel();
     await settled();
     expect(t.commands.held[0].cancelled).toBe(1);
-    t.commands.held[0].finish([]);
+    t.commands.held[0].finish([], new CommandExitError(130, 'Plan requested: preq_1\n'));
     await previewing;
+    await settled();
     expect(shown.ended).toBe(true);
     expect(t.opened).toEqual([]);
+    expect(t.messages).toEqual([]);
   });
 
   // A follow is a subscription to a run's logs, not a command under way.
