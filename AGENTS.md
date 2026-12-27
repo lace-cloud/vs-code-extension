@@ -56,7 +56,7 @@ each other: every contributed command, view and tool is one a feature registers,
 | Running a package binding (Stacks rows, stack palette commands, Create Stack, a Registry version's Create Stack, Wire and Unwire, Import Existing Resources, a failure's package answer); a run's form, what its context was answered, and its end | `engine/runner-host.ts` | the Stacks tree, Create Stack on a version, Wire and Unwire, Import Existing Resources, the offers, the canvas panels, the palette's Validate |
 | How a run's form is answered: one VS Code prompt per argument name | `vscode/form-answerer.ts` (`formAnswerer`) | the window's runner |
 | A quick pick whose items come from a read: on screen at once, busy, and filled when the read settles; a read that finds none closes it and runs the caller's own empty path, and one that fails closes it and rejects for the caller's notice | `vscode/pick.ts` (`pickFrom`) | the organization, team and environment picks, the stack pick, the connection prompt, Add Module to Canvas |
-| A run a trigger starts, under a progress notification until it ends; the title of a run's progress and prompts | `vscode/run-progress.ts` (`runUnderProgress`, `runTitle`) | Create Stack, Import Existing Resources, a run row's Cancel, a failure's package answer, the answerer |
+| A run a trigger starts, under a progress notification until it ends; the title of a run's progress and prompts | `vscode/run-progress.ts` (`runUnderProgress`, `runTitle`) | Preview, Create Stack, Import Existing Resources, a run row's Cancel, a failure's package answer, the answerer |
 | A CLI command's effect, as the CLI declares it: a `read` changes nothing, a `write` may change something before its stream ends, a `rewrite` writes the module's own Terraform files | the package's `COMMANDS` (`COMMANDS[path].effect`) | what a stream that ended under a command says (`failureSays`); `saveBuffersBefore` (`commands/terraform-buffers.ts`), which saves the root's dirty `.tf` editors before a rewrite, for the module commands and Import Existing Resources |
 | A command's outcome: its document or its failure, and every failure of it as a `CommandFailedError`: its `message`, the package's reading of the failure, and its `failure` document when it wrote one | `engine/command-outcome.ts` (`commandOutcome`) | every command's caller |
 | What a failed command says: its failure document's message when it wrote one, the CLI's stderr when it wrote none, its exit code when it wrote nothing at all, and for a stream that ended under it, by the command's effect, that a read is to be run again or that a write or a rewrite ran and may have made changes | the package's `failureSays`, which `commandOutcome` reads into its `CommandFailedError`, and sign-in for `lace login`'s own stream; `failureText` says a failure | every notice of a failed command, the Stacks view's message and rows |
@@ -166,11 +166,12 @@ over a restarted engine tells its ticks the same way. The host runs each binding
   again.
 - A run ends once nothing of it is pending: the runner's call, its form, its start after a submit (until the command
   starts, or the runner declines it: a confirmation answered no, or a refusal, which it states through `notify`), and
-  each invocation it started. `run` resolves when the runner's call does, with `ended`. A run a trigger starts (Create
+  each invocation it started. `run` resolves when the runner's call does, with `ended`. A run a trigger starts (Preview, Create
   Stack, a Registry version's Create Stack, Import Existing Resources, a run row's Cancel, a failure's package answer)
   runs under a progress notification
   until it ends (`vscode/run-progress.ts`), titled by its action and what it acts on, the run its target names, else the
-  stack, else the root (`runTitle`), the title its prompts carry too.
+  stack, else the root (`runTitle`), the title its prompts carry too. Preview's says it waits for a runner's plan, and
+  its Cancel cancels the preview (`Waiting`).
 - The window's presenter is told the `RunCtx` of the run a notice is about. A failure's notice offers the ways out its
   reason names, Validate on the run's root among them when that root is under a workspace folder, and after them each
   package action that answers the reason, as the package's `answering` lists them (`import-partial`, Import the rest,

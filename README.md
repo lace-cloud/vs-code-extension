@@ -217,8 +217,9 @@ module, picks another.
   version its run ran under your organization's admission is written there too, as `lace run get` prints it. An apply held for approval
   names the change request the run waits on: each requirement with its state and whether Lace or a change-management
   system decides it, and each record that system keeps, with its state and **Open** on the record's page.
-- **Preview** opens the plan, the gate's resolution, the Advisories of the Agents bound at Preview and what a runner
-  planned it from as a read-only Lace Plan document, whose lines wrap.
+- **Preview** waits for one of your organization's runners to make the plan, under a progress notification you can
+  cancel, then opens the plan, the gate's resolution, the Advisories of the Agents bound at Preview and what the runner
+  planned it from as a read-only Lace Plan document, whose lines wrap. Cancelling stops the wait, not the runner.
 - A stack command refused because the module has no current certification offers **Validate**, which validates that
   module. One refused because the module keeps no `.terraform.lock.hcl` offers **Lock providers**, which runs
   `lace module lock` in the module and names the lockfile it wrote, to commit before you run the command again.

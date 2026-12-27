@@ -2813,12 +2813,13 @@ describe("the view's progress", () => {
     const [row] = await t.children();
     const shown = overView(t).length;
 
-    await t.command(STACK_COMMANDS.preview, row);
+    const previewing = t.command(STACK_COMMANDS.preview, row);
     await settled();
     expect(overView(t).slice(shown)).toEqual([{ ended: false }]);
     expect(t.opened).toEqual([]);
 
     t.commands.held[0].finish([PROD_PREVIEW]);
+    await previewing;
     await settled();
     expect(overView(t).slice(shown)).toEqual([{ ended: true }]);
     expect(t.opened).toEqual([PROD_PREVIEW_TEXT]);
@@ -2829,11 +2830,33 @@ describe("the view's progress", () => {
     const [row] = await t.children();
     const shown = overView(t).length;
 
-    await t.command(STACK_COMMANDS.preview, row);
+    const previewing = t.command(STACK_COMMANDS.preview, row);
     await settled();
     t.commands.held[0].finish([], new CommandExitError(1, 'Error: no\n'));
+    await previewing;
     await settled();
     expect(overView(t).slice(shown)).toEqual([{ ended: true }]);
+    expect(t.opened).toEqual([]);
+  });
+
+  // Catches a preview that waits for a runner with nothing said of the wait,
+  // or no way to stop it.
+  test('a preview says it waits for a runner, under a notification whose Cancel stops the wait', async () => {
+    const t = setup({ root: prod, scripts: { ...listed, 'stack preview': { held: true } } });
+    const [row] = await t.children();
+
+    const previewing = t.command(STACK_COMMANDS.preview, row);
+    await settled();
+    const [shown] = t.progress.filter(({ title }) => title === 'Preview: prod');
+    expect(shown.ended).toBe(false);
+    expect(shown.reports).toEqual(["waiting for a runner's plan"]);
+
+    shown.cancel();
+    await settled();
+    expect(t.commands.held[0].cancelled).toBe(1);
+    t.commands.held[0].finish([]);
+    await previewing;
+    expect(shown.ended).toBe(true);
     expect(t.opened).toEqual([]);
   });
 
