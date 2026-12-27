@@ -54,6 +54,8 @@ import {
   type ActionTarget,
   answering,
   CORE_COMMAND_ACTIONS,
+  CommandDetachedError,
+  CommandExitError,
   type CommandFailure,
   type CommandRun,
   type CommandsPort,
@@ -65,6 +67,9 @@ import {
   type ResultStore,
   type RunCtx,
 } from '@lace-cloud/canvas/engine';
+
+// The exit code of a `lace` command its caller stopped.
+const INTERRUPTED = 130;
 
 // The arguments a run still needs, as the runner asks a host for them.
 export type Form = NonNullable<PendingForm>;
@@ -195,7 +200,10 @@ export function createRunnerHost(options: RunnerHostOptions): RunnerHost {
   // `port` with each invocation held by the run that started it, from its
   // start to the end of its events, however they end. The call reaches
   // `port` whole: the working directory the runner names for a
-  // root-declaring binding included.
+  // root-declaring binding included. A cancelled `lace stack preview` exits
+  // 130 with its progress lines on stderr. That is the stop the person asked
+  // for, so its run ends as detached: the slot empties and nothing is said.
+  // An apply's exit reaches the run slot whole, which draws it as cancelled.
   const heldByRun = (port: CommandsPort): CommandsPort => ({
     available: () => port.available(),
     invoke(...call) {
@@ -204,14 +212,26 @@ export function createRunnerHost(options: RunnerHostOptions): RunnerHost {
       if (!run) return invocation;
       hold(run);
       startSettled(run);
+      let cancelled = false;
       const events = async function* () {
         try {
           yield* invocation.events;
+        } catch (error) {
+          const stopped =
+            cancelled &&
+            call[0] === 'stack preview' &&
+            error instanceof CommandExitError &&
+            error.code === INTERRUPTED;
+          throw stopped ? new CommandDetachedError() : error;
         } finally {
           release(run);
         }
       };
-      return { events: events(), cancel: () => invocation.cancel() };
+      const cancel = () => {
+        cancelled = true;
+        return invocation.cancel();
+      };
+      return { events: events(), cancel };
     },
   });
 

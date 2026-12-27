@@ -25,7 +25,7 @@
 // A row's actions are the package's bindings — Preview, Apply and Scan for
 // drift on a stack, Follow logs and Cancel on a run — each run through the
 // window's runner over a `RunCtx` naming the root and the stack, the stack
-// with who plans it (`stackRef`), so a stack a runner plans from a Registry
+// with the tree a runner plans it from (`stackRef`), so a stack a runner plans from a Registry
 // module's version is previewed and applied with nothing read from the root;
 // the tree restates no argument and no confirmation. The tree opens no
 // session: the commands run on the Terraform on disk. Open in portal opens the
@@ -197,6 +197,9 @@ export const STACK_COMMANDS = {
 // How many of a stack's runs its row lists.
 const RECENT_RUNS = 10;
 const SHOW_OUTPUT = 'Show Output';
+// What a preview's progress says while it runs ("Preview waits for one of your
+// organization's runners", `lace stack preview --help`).
+const PREVIEW_WAITS = "waiting for a runner's plan";
 
 type StackRow = { kind: 'stack'; root: AuthoringRoot; stack: Stack };
 
@@ -811,6 +814,20 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
     await runner.run(action, { root: rootPath(of), stack });
   }
 
+  // A preview: under a progress notification that says a runner makes the
+  // plan, which waits until one is free, and whose Cancel stops the wait.
+  async function preview(of: AuthoringRoot, stack: StackRef): Promise<void> {
+    const ctx: RunCtx = { root: rootPath(of), stack };
+    await runUnderProgress(
+      api,
+      runner,
+      BINDINGS.preview,
+      ctx,
+      {},
+      { message: PREVIEW_WAITS, cancel: () => void runner.cancel('preview') },
+    );
+  }
+
   // An apply: under a progress notification until the run slot settles,
   // then the provider versions its Run ran under an admission, written to
   // the stack's Output channel, and what it settled as, with the ways out
@@ -973,9 +990,7 @@ export function stacksTree(options: StacksTreeOptions): vscode.Disposable {
         const chosen = await rootToAct(picking, api.window, 'show the stacks of');
         if (chosen) show(chosen);
       },
-      [STACK_COMMANDS.preview]: onStack('preview', (of, stack) =>
-        runOnStack(BINDINGS.preview, of, stack),
-      ),
+      [STACK_COMMANDS.preview]: onStack('preview', preview),
       [STACK_COMMANDS.apply]: onStack('apply', apply),
       [STACK_COMMANDS.scan]: onStack('scan', (of, stack) => runOnStack(BINDINGS.scan, of, stack)),
       [STACK_COMMANDS.followLogs]: onRun(async (row) => {

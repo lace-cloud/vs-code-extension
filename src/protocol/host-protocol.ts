@@ -196,24 +196,25 @@ function failureOf(value: unknown): CommandFailure | null {
   }
 }
 
-// Who plans a stack, as `stack list` carries it: its code, `client` for the
-// machine a command runs on or `runner` for a Runner, and the words a person
-// reads for it; null for anything else.
-function plannedByOf(value: unknown): StackRef['plannedBy'] | null {
+// The tree a Runner plans a stack from, as `stack list` carries it: its code,
+// `sent` for the files a command sends or `published` for the module version
+// the stack is made from, and the words a person reads for it; null for
+// anything else.
+function planTreeOf(value: unknown): StackRef['planTree'] | null {
   if (!record(value)) return null;
   const { kind, human } = value;
-  return (kind === 'client' || kind === 'runner') && typeof human === 'string'
+  return (kind === 'sent' || kind === 'published') && typeof human === 'string'
     ? { kind, human }
     : null;
 }
 
-// A stack as a frame names it: its id, its slug and who plans it. The
-// window's kept pick is read with it too, so a record that is not one is no
+// A stack as a frame names it: its id, its slug and the tree it is planned
+// from. The window's kept pick is read with it too, so a record that is not one is no
 // pick.
 export function stackRefOf(value: unknown): StackRef | null {
   if (!record(value) || typeof value.id !== 'string' || typeof value.slug !== 'string') return null;
-  const plannedBy = plannedByOf(value.plannedBy);
-  return plannedBy === null ? null : { id: value.id, slug: value.slug, plannedBy };
+  const planTree = planTreeOf(value.planTree);
+  return planTree === null ? null : { id: value.id, slug: value.slug, planTree };
 }
 
 export function pageEventOf(value: unknown): PageEvent | null {

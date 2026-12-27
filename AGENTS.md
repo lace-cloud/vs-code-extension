@@ -56,7 +56,7 @@ each other: every contributed command, view and tool is one a feature registers,
 | Running a package binding (Stacks rows, stack palette commands, Create Stack, a Registry version's Create Stack, Wire and Unwire, Import Existing Resources, a failure's package answer); a run's form, what its context was answered, and its end | `engine/runner-host.ts` | the Stacks tree, Create Stack on a version, Wire and Unwire, Import Existing Resources, the offers, the canvas panels, the palette's Validate |
 | How a run's form is answered: one VS Code prompt per argument name | `vscode/form-answerer.ts` (`formAnswerer`) | the window's runner |
 | A quick pick whose items come from a read: on screen at once, busy, and filled when the read settles; a read that finds none closes it and runs the caller's own empty path, and one that fails closes it and rejects for the caller's notice | `vscode/pick.ts` (`pickFrom`) | the organization, team and environment picks, the stack pick, the connection prompt, Add Module to Canvas |
-| A run a trigger starts, under a progress notification until it ends; the title of a run's progress and prompts | `vscode/run-progress.ts` (`runUnderProgress`, `runTitle`) | Create Stack, Import Existing Resources, a run row's Cancel, a failure's package answer, the answerer |
+| A run a trigger starts, under a progress notification until it ends; the title of a run's progress and prompts | `vscode/run-progress.ts` (`runUnderProgress`, `runTitle`) | Preview, Create Stack, Import Existing Resources, a run row's Cancel, a failure's package answer, the answerer |
 | A CLI command's effect, as the CLI declares it: a `read` changes nothing, a `write` may change something before its stream ends, a `rewrite` writes the module's own Terraform files | the package's `COMMANDS` (`COMMANDS[path].effect`) | what a stream that ended under a command says (`failureSays`); `saveBuffersBefore` (`commands/terraform-buffers.ts`), which saves the root's dirty `.tf` editors before a rewrite, for the module commands and Import Existing Resources |
 | A command's outcome: its document or its failure, and every failure of it as a `CommandFailedError`: its `message`, the package's reading of the failure, and its `failure` document when it wrote one | `engine/command-outcome.ts` (`commandOutcome`) | every command's caller |
 | What a failed command says: its failure document's message when it wrote one, the CLI's stderr when it wrote none, its exit code when it wrote nothing at all, and for a stream that ended under it, by the command's effect, that a read is to be run again or that a write or a rewrite ran and may have made changes | the package's `failureSays`, which `commandOutcome` reads into its `CommandFailedError`, and sign-in for `lace login`'s own stream; `failureText` says a failure | every notice of a failed command, the Stacks view's message and rows |
@@ -79,7 +79,7 @@ each other: every contributed command, view and tool is one a feature registers,
 | A slug-bearing row's slug beside its name: the slug only where it differs from the name, in its one-line description (then its markers, joined with ' · ') and in a tooltip's name (`Name (slug)`) | `vscode/slug-beside.ts` (`rowDescription`, `nameWithSlug`) | the organization, team, environment and stack picks, the Stacks tree's stack rows |
 | What a settled apply says and offers | `stacks/stack-rows.ts` (`outcomeNotice`) | the Stacks tree's apply |
 | Where a cloud connection reaches, in the clouds' own words: the account it is in, by what its cloud calls one (`@lace-cloud/ui/format`'s `accountNoun`) and its id, and the account hosting a cluster, as the CLI's `account` and `host` name them | `vscode/connection-words.ts` (`connectionWords`) | the connection prompt, the Stacks tree's stack rows, the stack pick |
-| Which stacks are made from a Registry module's version (`fromModuleVersion`, by the stack's source), and how such a release is named: the module's address and the version as the Registry writes it, the source's `registryVersion` (`releaseWords`); the stack a run names, with who plans it (`stackRef`) | `stacks/stack-rows.ts` | the Stacks tree, the stack pick, Wire and Unwire |
+| Which stacks are made from a Registry module's version (`fromModuleVersion`, by the stack's source), and how such a release is named: the module's address and the version as the Registry writes it, the source's `registryVersion` (`releaseWords`); the stack a run names, with the tree a runner plans it from (`stackRef`) | `stacks/stack-rows.ts` | the Stacks tree, the stack pick, Wire and Unwire |
 | The inputs of a stack made from a Registry module's version, what an input row says, and Wire and Unwire on them: their `stack update` bindings and runs; every stack `stack list` lists, every page of it (`listedStacks`) | `stacks/stack-wires.ts` (`stackWires`, `stackInputs`, `inputLook`) | the Stacks tree |
 | Whose a stack is, in Lace's words: the deployment it lies in, by its team's slug and its environment's name as the stack's document names them (`teamSlug`, `environment`), or the API's words for an administration stack, the organization's own (`ownerWords`); where it lies as `lace stack describe` and `lace stack create` print it, its Team and Environment lines (`placeLines`); the team a command sends now (`selectedTeam`), whose stack `stack create` makes with it (`createsWords`) and what Create Stack says with none selected; every page of a list, 500 a page as the CLI's own read of the teams asks, failing where a page says more follow and names no cursor (`everyPage`) | `stacks/stack-owner.ts` | the Stacks tree, the stack pick, Wire, Create Stack, Create Stack on a version; the account's reads of `team list` (`everyPage`) |
 | Create Stack on a Registry module's version: its `stack create` binding and run | `stacks/stack-from-version.ts` (`stackFromVersion`) | the registry sidebar, module detail |
@@ -95,7 +95,7 @@ demand by the first caller. The binary is the `lace` on `PATH`, where the CLI's 
 `lace.exe` (Node runs no `.cmd` or `.bat` without a shell). VS Code answers an unset setting with the manifest's
 default, never the code's fallback, so the two are one value (`src/__tests__/manifest.test.ts`). The engine is spawned
 with a stdin pipe the manager holds and exits when it closes, so an extension host that dies takes its engine, sessions
-and locks with it. The extension speaks engine protocol 39 (`@lace-cloud/proto`'s `ENGINE_PROTOCOL_VERSION`), the
+and locks with it. The extension speaks engine protocol 40 (`@lace-cloud/proto`'s `ENGINE_PROTOCOL_VERSION`), the
 protocol of the CLI release `LACE_CLI_VERSION` names, and the handshake's protocol version and engine contract
 (`ENGINE_CONTRACT`) decide compatibility: `@lace-cloud/host` refuses an engine of another protocol or another contract
 with `EngineIdentityMismatchError`, and the message names which side to update, or, for an engine of this protocol built
@@ -142,9 +142,10 @@ validate` when Terraform found errors), and that is a result.
 
 **The runner host** is the window's one `createActionRunner` over the home port and one result store. The Stacks tree,
 the stack palette commands, Create Stack and Import Existing Resources run the package's bindings through it with a
-`RunCtx` naming the root and the stack, the stack with who plans it (`stackRef`); a Registry version's Create Stack runs
-its own binding of `stack create`, made with the package's `defineCommand`, over a `RunCtx` naming neither, and Wire and
-Unwire their own bindings of `stack update`, made the same way, over a `RunCtx` naming the stack alone; the binding owns the arguments, the confirmation and
+`RunCtx` naming the root and the stack, the stack with the tree a runner plans it from (`stackRef`); a Registry
+version's Create Stack runs its own binding of `stack create`, made with the package's `defineCommand`, over a `RunCtx`
+naming neither, and Wire and Unwire their own bindings of `stack update`, made the same way, over a `RunCtx` naming the
+stack alone; the binding owns the arguments, the confirmation and
 the result folding, and the host draws the store. A binding that declares the root runs in it. What is under way is the store's to say, and the
 Stacks view is the one place that asks it whether any command is, through the package's `commandUnderWay`; the host
 keeps no count of its own. `onDidTick` tells each tick of the store with the command run the runner's own tick event
@@ -165,11 +166,12 @@ over a restarted engine tells its ticks the same way. The host runs each binding
   again.
 - A run ends once nothing of it is pending: the runner's call, its form, its start after a submit (until the command
   starts, or the runner declines it: a confirmation answered no, or a refusal, which it states through `notify`), and
-  each invocation it started. `run` resolves when the runner's call does, with `ended`. A run a trigger starts (Create
+  each invocation it started. `run` resolves when the runner's call does, with `ended`. A run a trigger starts (Preview, Create
   Stack, a Registry version's Create Stack, Import Existing Resources, a run row's Cancel, a failure's package answer)
   runs under a progress notification
   until it ends (`vscode/run-progress.ts`), titled by its action and what it acts on, the run its target names, else the
-  stack, else the root (`runTitle`), the title its prompts carry too.
+  stack, else the root (`runTitle`), the title its prompts carry too. Preview's says it waits for a runner's plan, and
+  its Cancel cancels the preview (`Waiting`).
 - The window's presenter is told the `RunCtx` of the run a notice is about. A failure's notice offers the ways out its
   reason names, Validate on the run's root among them when that root is under a workspace folder, and after them each
   package action that answers the reason, as the package's `answering` lists them (`import-partial`, Import the rest,
@@ -363,9 +365,9 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   and its environment's name (`<team> (<environment>)`), or "Belongs to the organization", the words the API's
   document declares on a Stack's `deploymentId` for a stack in no deployment (`x-null-words`). The stack pick and
   Wire's pick of a stack say whose each stack is the same way.
-- A stack made from a Registry module's version is named in every `RunCtx` the tree builds with who plans it, a Runner
-  (`stackRef`, its `plannedBy`), so the package's bindings take its way: Preview and Apply run it with nothing read from
-  the root, a runner planning it from its version. Its row lists, before its runs, **Inputs** (`stacks/stack-wires.ts`):
+- A stack made from a Registry module's version is named in every `RunCtx` the tree builds with the tree a runner
+  plans it from, that version (`stackRef`, its `planTree`), so the package's bindings take its way: Preview and Apply
+  run it with nothing read from the root. Its row lists, before its runs, **Inputs** (`stacks/stack-wires.ts`):
   each input its version declares, as `registry describe` of the version reads it, the version named as the Registry
   writes it (the source's `registryVersion`; the source's `version` is the terraform form, which the Registry does not
   resolve), read once per version while the window runs (a read that failed is read again at the next ask, and says why
@@ -450,10 +452,9 @@ the other side is untrusted and parsed out of `unknown` before a field is read.
   its reference and its page is offered as **Open <system> <reference>**, the system named in the words the CLI carries
   (`systemWords`), which opens that page. A preview opens as a read-only `lace-preview:` document once its plan lands:
   each part as `lace stack preview` prints it and its JSON carries it (`plan.human`, `resolution.human`,
-  `advisories.human`, `plannedBy.human`), composing none: the plan as terraform shows it on this machine, ending with
-  terraform's own summary, or a Runner's plan as its Plan line; the gate's resolution; the Advisories; and who planned
-  it. The document is set to the language `lace-plan` as it opens; the manifest contributes that language with no file
-  of its own and with `editor.wordWrap` on, so its lines wrap.
+  `advisories.human`, `planTree.human`), composing none: the plan as its Plan line and the resources it changes; the
+  gate's resolution; the Advisories; and the tree a Runner planned it from. The document is set to the language
+  `lace-plan` as it opens; the manifest contributes that language with no file of its own and with `editor.wordWrap` on, so its lines wrap.
 - When the view names no root, the context key `lace.stacks.state` selects the welcome view by the reason `findRoot`
   gives (`rootlessState`): `noFolder` (Open Folder, VS Code's own `workbench.action.files.openFolder`), `noModule` (Open
   Canvas starts one), `severalModules` (Choose Module). When the stacks cannot be listed, or a read of the tree fails at

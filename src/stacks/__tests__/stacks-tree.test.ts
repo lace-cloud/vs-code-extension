@@ -51,10 +51,10 @@ import {
   deploymentRef,
   memento,
   organizationStack,
-  PLANNED_BY_RUNNER,
-  PLANNED_HERE,
+  PUBLISHED_TREE,
   run,
   runs,
+  SENT_TREE,
   stack,
   stacks,
 } from './stack-fixtures';
@@ -112,39 +112,56 @@ const NO_GATE = {
   bindings: [],
   human: 'Gate: auto-apply — no binding decided',
 };
-// A preview of prod, planned on this machine: one bucket to add, an
+// A preview of prod, planned from the files it sent: one bucket to add, an
 // auto-applying gate, no Agent bound.
 const PROD_PREVIEW = {
   stack: { id: 'stk_1', slug: 'prod' },
   treeHash: 'h1',
   plan: {
-    summary: { resourceImport: 0, resourceAdd: 1, resourceChange: 0, resourceDestroy: 0 },
+    summary: {
+      resourceImport: 0,
+      resourceAdd: 1,
+      resourceChange: 0,
+      resourceDestroy: 0,
+      outputChange: 0,
+    },
     human: '+ aws_s3_bucket.b',
   },
   resolution: NO_GATE,
   advisories: NO_AGENT,
-  plannedBy: PLANNED_HERE,
+  planTree: SENT_TREE,
 };
-const PROD_PREVIEW_TEXT =
-  'Preview of prod (tree h1)\n\n+ aws_s3_bucket.b\n\nGate: auto-apply — no binding decided\n\nAdvisories: no Agent is installed and bound at Preview\n\nPlanned on this machine\n';
-// A preview that plans nothing, made on this machine, of the stack `ident`
+const PROD_PREVIEW_TEXT = `Preview of prod (tree h1)\n\n+ aws_s3_bucket.b\n\nGate: auto-apply — no binding decided\n\nAdvisories: no Agent is installed and bound at Preview\n\n${SENT_TREE.human}\n`;
+// A preview that plans nothing, made from the files it sent, of the stack `ident`
 // names.
 const emptyPreview = (ident: { id: string; slug: string }) => ({
   stack: ident,
   treeHash: 'h1',
   plan: {
-    summary: { resourceImport: 0, resourceAdd: 0, resourceChange: 0, resourceDestroy: 0 },
+    summary: {
+      resourceImport: 0,
+      resourceAdd: 0,
+      resourceChange: 0,
+      resourceDestroy: 0,
+      outputChange: 0,
+    },
     human: '',
   },
   resolution: NO_GATE,
   advisories: NO_AGENT,
-  plannedBy: PLANNED_HERE,
+  planTree: SENT_TREE,
 });
 const COMPLETED = '2026-09-01T01:00:00Z';
 const applyResult = (error: string | null = null) => ({
   type: 'result',
   run: run('run_9', error ? 'apply_failed' : 'apply_succeeded', { completedAt: COMPLETED }),
-  summary: { resourceImport: 0, resourceAdd: 1, resourceChange: 0, resourceDestroy: 0 },
+  summary: {
+    resourceImport: 0,
+    resourceAdd: 1,
+    resourceChange: 0,
+    resourceDestroy: 0,
+    outputChange: 0,
+  },
   error,
 });
 // A failure document whose message is its reason.
@@ -1597,7 +1614,7 @@ describe('a stack row', () => {
     const [row] = await t.children();
     t.view.selection.fire({ selection: [row] });
     await settled();
-    expect(t.rootState.stack(prod)).toEqual({ id: 'stk_1', slug: 'prod', plannedBy: PLANNED_HERE });
+    expect(t.rootState.stack(prod)).toEqual({ id: 'stk_1', slug: 'prod', planTree: SENT_TREE });
     expect(t.item(row)).toMatchObject({
       description: 'prod · platform (production) · picked for this module',
       iconPath: { id: 'layers-active' },
@@ -2796,12 +2813,13 @@ describe("the view's progress", () => {
     const [row] = await t.children();
     const shown = overView(t).length;
 
-    await t.command(STACK_COMMANDS.preview, row);
+    const previewing = t.command(STACK_COMMANDS.preview, row);
     await settled();
     expect(overView(t).slice(shown)).toEqual([{ ended: false }]);
     expect(t.opened).toEqual([]);
 
     t.commands.held[0].finish([PROD_PREVIEW]);
+    await previewing;
     await settled();
     expect(overView(t).slice(shown)).toEqual([{ ended: true }]);
     expect(t.opened).toEqual([PROD_PREVIEW_TEXT]);
@@ -2812,12 +2830,37 @@ describe("the view's progress", () => {
     const [row] = await t.children();
     const shown = overView(t).length;
 
-    await t.command(STACK_COMMANDS.preview, row);
+    const previewing = t.command(STACK_COMMANDS.preview, row);
     await settled();
     t.commands.held[0].finish([], new CommandExitError(1, 'Error: no\n'));
+    await previewing;
     await settled();
     expect(overView(t).slice(shown)).toEqual([{ ended: true }]);
     expect(t.opened).toEqual([]);
+  });
+
+  // Catches a preview that waits for a runner with nothing said of the wait,
+  // or no way to stop it, or a stop shown as a failure in the command's own
+  // progress lines.
+  test('a preview says it waits for a runner, under a notification whose Cancel stops the wait', async () => {
+    const t = setup({ root: prod, scripts: { ...listed, 'stack preview': { held: true } } });
+    const [row] = await t.children();
+
+    const previewing = t.command(STACK_COMMANDS.preview, row);
+    await settled();
+    const [shown] = t.progress.filter(({ title }) => title === 'Preview: prod');
+    expect(shown.ended).toBe(false);
+    expect(shown.reports).toEqual(["waiting for a runner's plan"]);
+
+    shown.cancel();
+    await settled();
+    expect(t.commands.held[0].cancelled).toBe(1);
+    t.commands.held[0].finish([], new CommandExitError(130, 'Plan requested: preq_1\n'));
+    await previewing;
+    await settled();
+    expect(shown.ended).toBe(true);
+    expect(t.opened).toEqual([]);
+    expect(t.messages).toEqual([]);
   });
 
   // A follow is a subscription to a run's logs, not a command under way.
@@ -2868,7 +2911,7 @@ describe("the stacks made from a Registry module's version", () => {
       system,
       registryVersion: 'v1.2.0',
     },
-    plannedBy: PLANNED_BY_RUNNER,
+    planTree: PUBLISHED_TREE,
     connection: {
       name: `${slug}-connection`,
       account: { cloud: system, id: account },
@@ -3050,7 +3093,7 @@ describe("a stack made from a Registry module's version", () => {
       system: 'cloudflare',
       registryVersion: 'v1.2.0',
     },
-    plannedBy: PLANNED_BY_RUNNER,
+    planTree: PUBLISHED_TREE,
     wires,
     wiredFrom: Object.fromEntries(
       Object.keys(wires ?? {}).map((input) => [
@@ -3091,7 +3134,13 @@ describe("a stack made from a Registry module's version", () => {
     stack: { id: 'stk_8', slug: 'dns' },
     treeHash: 'h8',
     plan: {
-      summary: { resourceImport: 0, resourceAdd: 1, resourceChange: 0, resourceDestroy: 0 },
+      summary: {
+        resourceImport: 0,
+        resourceAdd: 1,
+        resourceChange: 0,
+        resourceDestroy: 0,
+        outputChange: 0,
+      },
       human: 'Plan: +1',
     },
     resolution: NO_GATE,
@@ -3102,12 +3151,12 @@ describe("a stack made from a Registry module's version", () => {
       pending: 0,
       human: 'Advisories: none',
     },
-    plannedBy: PLANNED_BY_RUNNER,
+    planTree: PUBLISHED_TREE,
   };
 
-  // Catches a stack whose Preview or Apply needs the root a runner never
-  // reads, or a Runner's Preview drawn as one this machine planned.
-  test('Preview and Apply run it in the home, reading no root, and its Preview says a Runner planned it', async () => {
+  // Catches a stack whose Preview or Apply needs a root its version's plan
+  // never reads, or its Preview said to be planned from sent files.
+  test('Preview and Apply run it in the home, reading no root, and its Preview says it was planned from its version', async () => {
     const t = setup({
       root: prod,
       scripts: {
@@ -3123,7 +3172,7 @@ describe("a stack made from a Registry module's version", () => {
     await t.command(STACK_COMMANDS.preview, row);
     await settled();
     expect(t.opened).toEqual([
-      'Preview of dns (tree h8)\n\nPlan: +1\n\nGate: auto-apply — no binding decided\n\nAdvisories: none\n\nPlanned by a Runner\n',
+      `Preview of dns (tree h8)\n\nPlan: +1\n\nGate: auto-apply — no binding decided\n\nAdvisories: none\n\n${PUBLISHED_TREE.human}\n`,
     ]);
 
     await t.command(STACK_COMMANDS.apply, row);

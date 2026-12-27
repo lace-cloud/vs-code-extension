@@ -9,7 +9,7 @@ import {
   type RunCtx,
 } from '@lace-cloud/canvas/engine';
 import { describe, expect, test, vi } from 'vitest';
-import { PLANNED_HERE, run, stack } from '../../stacks/__tests__/stack-fixtures';
+import { run, SENT_TREE, stack } from '../../stacks/__tests__/stack-fixtures';
 import { createRunnerHost, type FailureAnswer, type Form } from '../runner-host';
 import { fakeCommands, type Invoked, refused, VALID_SOURCE } from './fake-commands';
 
@@ -20,13 +20,19 @@ const action = (id: string) => {
 };
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const STACK = { id: 'stk_1', slug: 'prod', plannedBy: PLANNED_HERE };
+const STACK = { id: 'stk_1', slug: 'prod', planTree: SENT_TREE };
 // What `drift scan` renders for a scan it triggered and did not wait on.
 const SCAN_TRIGGERED = { stack: STACK, triggered: true, reason: null, settled: null };
 const RESULT = {
   type: 'result',
   run: run('run_1', 'apply_succeeded'),
-  summary: { resourceImport: 0, resourceAdd: 1, resourceChange: 0, resourceDestroy: 0 },
+  summary: {
+    resourceImport: 0,
+    resourceAdd: 1,
+    resourceChange: 0,
+    resourceDestroy: 0,
+    outputChange: 0,
+  },
   error: null,
 };
 
@@ -159,7 +165,7 @@ describe('the runner host', () => {
     const prod = { root: '/repo/prod', stack: STACK };
     const staging = {
       root: '/repo/staging',
-      stack: { id: 'stk_2', slug: 'staging', plannedBy: PLANNED_HERE },
+      stack: { id: 'stk_2', slug: 'staging', planTree: SENT_TREE },
     };
 
     await runners.run(action('scan'), prod);
@@ -218,7 +224,7 @@ describe('the runner host', () => {
     await runners.run(action('apply'), { root: '/repo/a', stack: STACK });
     await runners.run(action('apply'), {
       root: '/repo/b',
-      stack: { id: 'stk_2', slug: 'b', plannedBy: PLANNED_HERE },
+      stack: { id: 'stk_2', slug: 'b', planTree: SENT_TREE },
     });
     expect(window.commands.invoked).toHaveLength(1);
     expect(presenter.notify).toHaveBeenCalledWith('warn', 'A run is in progress');
@@ -250,7 +256,7 @@ describe('the runner host', () => {
 
     await runners.run(action('scan'), { stack: STACK });
     await runners.run(action('scan'), {
-      stack: { id: 'stk_2', slug: 'qa', plannedBy: PLANNED_HERE },
+      stack: { id: 'stk_2', slug: 'qa', planTree: SENT_TREE },
     });
     expect(running()).toEqual([
       ['stack:stk_1', 'drift scan'],
