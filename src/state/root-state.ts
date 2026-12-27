@@ -37,7 +37,7 @@ export function createRootState(state: vscode.Memento): RootState {
   return {
     stack: (root) => stackRefOf(kept(root).stack) ?? undefined,
     async pickStack(root, stack) {
-      await keep(root, { stack: { id: stack.id, slug: stack.slug, plannedBy: stack.plannedBy } });
+      await keep(root, { stack: { id: stack.id, slug: stack.slug, planTree: stack.planTree } });
       for (const each of [...listeners]) if (sameRoot(each.root, root)) each.listener(stack);
     },
     onDidPickStack(root, listener) {

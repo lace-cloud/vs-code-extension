@@ -25,7 +25,7 @@
 // A row's actions are the package's bindings — Preview, Apply and Scan for
 // drift on a stack, Follow logs and Cancel on a run — each run through the
 // window's runner over a `RunCtx` naming the root and the stack, the stack
-// with who plans it (`stackRef`), so a stack a runner plans from a Registry
+// with the tree a runner plans it from (`stackRef`), so a stack a runner plans from a Registry
 // module's version is previewed and applied with nothing read from the root;
 // the tree restates no argument and no confirmation. The tree opens no
 // session: the commands run on the Terraform on disk. Open in portal opens the

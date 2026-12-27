@@ -60,11 +60,12 @@ export function rootlessState(found: Rootless): StacksState {
   return ROOTLESS[found.kind];
 }
 
-// The stack a run names: its id, its slug and who plans it (`plannedBy`), which
-// decides where its plan reads its tree (a runner plans a stack made from a
-// Registry module's version, so Preview, Apply and Destroy run it with no
-// root, a runner planning it from that version).
-export const stackRef = ({ id, slug, plannedBy }: Stack): StackRef => ({ id, slug, plannedBy });
+// The stack a run names: its id, its slug and the tree a runner plans it from
+// (`planTree`), which decides whether a command needs a root: a stack made from
+// a Registry module's version is planned from that version, so Preview, Apply
+// and Destroy run it with no root; any other is planned from the files the
+// command sends from its root.
+export const stackRef = ({ id, slug, planTree }: Stack): StackRef => ({ id, slug, planTree });
 
 export type RowLook = {
   label: string;
@@ -186,13 +187,16 @@ const STATUS_ICONS: Readonly<Record<string, string>> = {
 };
 
 // A Run's plan as the Plan line writes it (`planLineText`: `1 to import +3 ~1
-// −1`, `no changes`), as `lace run get` prints it, once the Run is planned;
-// its totals are null until then, and a Run not yet planned has none.
+// −1`; `no changes`, or `no resource changes` where the plan changes an output
+// or its record does not say whether it does), as `lace run get` prints it,
+// once the Run is planned; its resource totals are null until then, and a Run
+// not yet planned has none.
 function planLine({
   planResourceImport,
   planResourceAdd,
   planResourceChange,
   planResourceDestroy,
+  planOutputChange,
 }: Run): string[] {
   return planResourceAdd === null || planResourceChange === null || planResourceDestroy === null
     ? []
@@ -202,6 +206,7 @@ function planLine({
           resourceAdd: planResourceAdd,
           resourceChange: planResourceChange,
           resourceDestroy: planResourceDestroy,
+          outputChange: planOutputChange,
         }),
       ];
 }
@@ -349,17 +354,16 @@ export function admittedLines({ run }: Pick<SettledRun, 'run'>): string[] {
 type Preview = JsonOf<'stack preview'>;
 
 // A preview as a read-only document: its title, then each part as `lace
-// stack preview` prints it and `-o json` carries it (`human`): the plan, as
-// terraform shows it on this machine, which ends with terraform's own summary
-// of it, or a Runner's plan as its Plan line; the gate's resolution; the
-// Advisories; and who planned it.
+// stack preview` prints it and `-o json` carries it (`human`): the plan,
+// as its Plan line and the resources it changes; the gate's resolution; the
+// Advisories; and the tree a Runner planned it from.
 export function previewText({
   stack,
   treeHash,
   plan,
   resolution,
   advisories,
-  plannedBy,
+  planTree,
 }: Preview): string {
   return [
     `Preview of ${stack.slug} (tree ${treeHash})`,
@@ -370,7 +374,7 @@ export function previewText({
     '',
     advisories.human,
     '',
-    plannedBy.human,
+    planTree.human,
     '',
   ].join('\n');
 }
